@@ -23,7 +23,10 @@ defmodule Sequent.Identity do
   @type text :: term()
 
   @typedoc "What a function is known by."
-  @type key :: {:function, module(), atom(), arity()} | {:content, pos_integer()}
+  @type key ::
+          {:function, module(), atom(), arity()}
+          | {:function, Program.side(), module(), atom(), arity()}
+          | {:content, pos_integer()}
 
   @typep reading :: %{
            program: Program.t(),
@@ -44,8 +47,26 @@ defmodule Sequent.Identity do
 
     case Program.recall(program, {:content, function}) do
       {:ok, number} -> {:content, number}
-      :error -> {:function, module, name, arity}
+      :error -> by_name(program, function)
     end
+  end
+
+  # Without readable code there is only the name. If the machine code of the module changed, the function may have
+  # changed too, so then the version is part of what it is known by.
+  defp by_name(program, {side, module, name, arity}) do
+    if Program.two_versions?(program, module) and not Program.same_code?(program, module) and
+         could_exist?(program, {side, module, name, arity}),
+       do: {:function, side, module, name, arity},
+       else: {:function, module, name, arity}
+  end
+
+  # In a module that can be read, a function that is not there does not exist, apart from those that every module has.
+  defp could_exist?(program, {_, module, name, _}) do
+    name in [:__info__, :module_info] or
+      Enum.any?(
+        [:new, :old],
+        &(Program.problem(program, &1, module) not in [nil, :not_in_version])
+      )
   end
 
   @doc "Do both versions have a function with this content?"
@@ -71,7 +92,7 @@ defmodule Sequent.Identity do
         {function, {text, Enum.map(calls, &Map.get(aliases, &1, &1))}}
       end)
 
-    groups = texts |> number(fn {text, _} -> text end) |> split(texts)
+    groups = texts |> number(fn {text, _} -> text end) |> split(texts, program)
 
     groups =
       Enum.reduce(aliases, groups, fn {from, to}, groups -> Map.put(groups, from, groups[to]) end)
@@ -107,25 +128,24 @@ defmodule Sequent.Identity do
     Map.new(groups)
   end
 
-  defp split(groups, texts) do
+  defp split(groups, texts, program) do
     texts = Map.new(texts, fn {function, {_, calls}} -> {function, {groups[function], calls}} end)
-    split(groups, texts, count(groups))
+    split(groups, texts, program, count(groups))
   end
 
-  defp split(groups, texts, count) do
+  defp split(groups, texts, program, count) do
     next =
-      number(texts, fn {text, calls} -> {text, Enum.map(calls, &(groups[&1] || outside(&1)))} end)
+      number(texts, fn {text, calls} ->
+        {text, Enum.map(calls, &(groups[&1] || by_name(program, &1)))}
+      end)
 
     case count(next) do
       ^count -> groups
-      more -> split(next, texts, more)
+      more -> split(next, texts, program, more)
     end
   end
 
   defp count(groups), do: groups |> Map.values() |> Enum.uniq() |> length()
-
-  # A function of another package is known by its name. One that is missing is missing under that name.
-  defp outside({_, module, name, arity}), do: {module, name, arity}
 
   @doc """
   Was the function itself edited?

@@ -123,6 +123,14 @@ defmodule Sequent.Program do
   def problem(program, side, module), do: info(program, side, module).problem
 
   @doc """
+  Is a module that both versions have the same machine code in both? A module that only one of them has is not.
+  """
+  @spec same_code?(t(), module()) :: boolean()
+  def same_code?(program, module) do
+    info(program, :new, module).digest == info(program, :old, module).digest
+  end
+
+  @doc """
   The side that a module belongs to when it is reached from `side`.
 
   Code of the old version calls the old version of other modules, as far as there is one.
@@ -199,6 +207,7 @@ defmodule Sequent.Program do
       functions: read.clauses |> Map.keys() |> Enum.sort(),
       exports: read.exports,
       file: read.file,
+      digest: read.digest,
       problem: read.problem
     }
 
@@ -208,7 +217,7 @@ defmodule Sequent.Program do
   end
 
   defp store_problem(program, side, module, problem) do
-    info = %{functions: [], exports: MapSet.new(), file: nil, problem: problem}
+    info = %{functions: [], exports: MapSet.new(), file: nil, digest: nil, problem: problem}
     :ets.insert(program.table, {{:module, side, module}, info})
   end
 

@@ -50,7 +50,8 @@ defmodule Sequent.Against do
           edited: [mfa()],
           added: [mfa()],
           removed: [mfa()],
-          specs: [mfa()]
+          specs: [mfa()],
+          unreadable: [module()]
         }
 
   # Two helpers are compared when one of them took the place of the other. A large change has many such pairs.
@@ -80,7 +81,8 @@ defmodule Sequent.Against do
   @doc """
   Lists what changed. Only functions whose own text changed count as edited, not all those that call them.
 
-  Functions that Elixir adds to a module are left out, apart from the defaults of a struct.
+  `unreadable` lists the modules whose machine code changed although there is no code to read, such as a module that
+  is written in Erlang. Nothing can be said about those.
   """
   @spec changes(Program.t()) :: changes()
   def changes(program) do
@@ -89,11 +91,26 @@ defmodule Sequent.Against do
     exported = fn side, set -> Enum.filter(set, &exported?(program, side, &1)) end
 
     %{
-      edited: both |> Enum.filter(&Identity.edited?(program, &1)) |> Enum.sort(),
+      edited:
+        both |> Enum.filter(&Identity.edited?(program, &1)) |> without_builders() |> Enum.sort(),
       added: :new |> exported.(MapSet.difference(new, old)) |> Enum.sort(),
       removed: :old |> exported.(MapSet.difference(old, new)) |> Enum.sort(),
-      specs: both |> Enum.filter(&spec_changed?(program, &1)) |> Enum.sort()
+      specs: both |> Enum.filter(&spec_changed?(program, &1)) |> Enum.sort(),
+      unreadable: Enum.filter(Program.modules(program, :new), &unreadable?(program, &1))
     }
+  end
+
+  # `__struct__/1` repeats the defaults, so it changes whenever `__struct__/0` does.
+  defp without_builders(edited) do
+    structs = for {module, :__struct__, 0} <- edited, do: {module, :__struct__, 1}
+    edited -- structs
+  end
+
+  defp unreadable?(program, module) do
+    problems = for side <- [:new, :old], do: Program.problem(program, side, module)
+
+    :not_in_version not in problems and problems != [nil, nil] and
+      not Program.same_code?(program, module)
   end
 
   @doc "The modules in which some function has another text, or that only one version has."
@@ -104,7 +121,7 @@ defmodule Sequent.Against do
     Enum.filter(Enum.uniq(new ++ old), fn module ->
       names = for side <- [:new, :old], do: Program.functions(program, side, module)
 
-      match?([same, same], names) == false or
+      unreadable?(program, module) or match?([same, same], names) == false or
         Enum.any?(hd(names), fn {name, arity} ->
           Identity.edited?(program, {module, name, arity})
         end)
@@ -114,8 +131,6 @@ defmodule Sequent.Against do
   defp functions(program, side) do
     for module <- Program.modules(program, side),
         {name, arity} <- Program.functions(program, side, module),
-        (name == :__struct__ and arity == 0) or
-          not String.starts_with?(Atom.to_string(name), "__"),
         into: MapSet.new(),
         do: {module, name, arity}
   end
@@ -404,6 +419,40 @@ defmodule Sequent.Against do
     )
   end
 
+  # A function that was not edited behaves the same when the changed functions that it leads to do. So an answer leans
+  # on those, and not on what lies in between.
+  defp changed_below(program, function) do
+    {found, _} = changed_below(program, function, {[], MapSet.new()})
+    found
+  end
+
+  defp changed_below(program, {module, name, arity} = function, {found, seen}) do
+    both = for side <- [:new, :old], do: {side, module, name, arity}
+
+    cond do
+      function in seen ->
+        {found, seen}
+
+      not Enum.all?(both, &Program.defined?(program, &1)) or Identity.edited?(program, function) ->
+        {[function | found], MapSet.put(seen, function)}
+
+      true ->
+        {_, calls} = Identity.text(program, hd(both))
+
+        changed =
+          for {_, module, name, arity} <- calls,
+              changed?(program, {module, name, arity}),
+              do: {module, name, arity}
+
+        Enum.reduce(changed, {found, MapSet.put(seen, function)}, &changed_below(program, &1, &2))
+    end
+  end
+
+  defp changed?(program, {module, name, arity}) do
+    [new, old] = for side <- [:new, :old], do: Identity.of(program, {side, module, name, arity})
+    new != old
+  end
+
   defp both_have_specs?(program, {module, name, arity}) do
     Enum.all?(
       [:new, :old],
@@ -458,7 +507,8 @@ defmodule Sequent.Against do
   end
 
   defp assumptions(state, function) do
-    same = for other <- state.assumed, other != function, do: {:same, other}
+    leads_to = state.assumed |> Enum.flat_map(&changed_below(state.program, &1)) |> Enum.uniq()
+    same = for other <- leads_to, other != function, do: {:same, other}
 
     specs =
       for {_, module, name, arity} <- state.trusted,

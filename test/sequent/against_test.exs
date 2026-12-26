@@ -130,7 +130,80 @@ defmodule Sequent.AgainstTest do
              edited: [],
              added: [],
              removed: [],
-             specs: []
+             specs: [],
+             unreadable: []
            }
+  end
+
+  defp verdicts(old, new, unread \\ []) do
+    program = Versions.program(old, new, unread: unread)
+    {:ok, answers} = Against.run(program, Against.changes(program).edited, jobs: 2)
+
+    for answer <- answers,
+        do: {elem(elem(answer.claim, 1), 1), answer.verdict, answer.assumptions}
+  end
+
+  test "an answer leans on edited functions, also when others lie in between" do
+    old = """
+    defmodule Between do
+      def top(x), do: {middle(x), 1 + 1}
+      def middle(x), do: [bottom(x)]
+      def bottom(x), do: if(is_nil(x), do: 0, else: x)
+    end
+    """
+
+    top = String.replace(old, "1 + 1", "2")
+
+    good =
+      String.replace(
+        top,
+        "if(is_nil(x), do: 0, else: x)",
+        "(case x do nil -> 0; other -> other end)"
+      )
+
+    bad = String.replace(top, "if(is_nil(x), do: 0, else: x)", "x || 0")
+
+    assert verdicts(old, good) == [{:bottom, :proved, []}, {:top, :proved, []}]
+
+    assert [{:bottom, :unknown, _}, {:top, :proved_if, [same: {Between, :bottom, 1}]}] =
+             verdicts(old, bad)
+  end
+
+  # The same module, compiled from Erlang, returning `result`.
+  defp erlang(result) do
+    forms = [
+      {:attribute, 1, :module, :outside_erlang},
+      {:attribute, 1, :export, [value: 0]},
+      {:function, 1, :value, 0, [{:clause, 1, [], [], [{:integer, 1, result}]}]}
+    ]
+
+    {:ok, _, binary} = :compile.forms(forms, [:debug_info])
+    binary
+  end
+
+  test "a call into changed code that cannot be read is not the same" do
+    old = "defmodule Calls do def run(x), do: {:outside_erlang.value(), x, 1 + 1} end"
+    new = String.replace(old, "1 + 1", "2")
+
+    run = fn first, second ->
+      program =
+        Program.new(
+          old: [erlang(first) | Versions.compile(old)],
+          new: [erlang(second) | Versions.compile(new)]
+        )
+
+      changes = Against.changes(program)
+      {:ok, [answer]} = Against.run(program, changes.edited)
+      {changes.unreadable, answer.verdict}
+    end
+
+    assert run.(1, 1) == {[], :proved}
+    assert run.(1, 2) == {[:outside_erlang], :unknown}
+  end
+
+  test "functions that a macro wrote are compared like all others" do
+    old = "defmodule Written do def __schema__(:fields), do: [:a] end"
+    new = "defmodule Written do def __schema__(:fields), do: [:a, :b] end"
+    assert [{:__schema__, :unknown, _}] = verdicts(old, new)
   end
 end

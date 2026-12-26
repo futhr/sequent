@@ -13,8 +13,8 @@ defmodule Sequent.Reader do
   A module that was not written in Elixir has no clauses here, but its `@spec`s and types are read.
   """
 
-  @enforce_keys [:module, :file, :clauses, :exports, :specs, :types]
-  defstruct [:module, :file, :clauses, :exports, :specs, :types, :problem]
+  @enforce_keys [:module, :file, :clauses, :exports, :specs, :types, :digest]
+  defstruct [:module, :file, :clauses, :exports, :specs, :types, :digest, :problem]
 
   @typedoc "One clause: metadata, argument patterns, guards and body, as the compiler stores them."
   @type clause :: {keyword(), [Macro.t()], [Macro.t()], Macro.t()}
@@ -33,6 +33,7 @@ defmodule Sequent.Reader do
           exports: MapSet.t(name()),
           specs: %{name() => [signature()]},
           types: %{name() => type()},
+          digest: binary(),
           problem: problem() | nil
         }
 
@@ -116,8 +117,15 @@ defmodule Sequent.Reader do
       exports: MapSet.new(exports),
       specs: specs(binary),
       types: types(binary),
+      digest: digest(binary),
       problem: problem
     }
+  end
+
+  # Equal digests mean equal machine code.
+  defp digest(binary) do
+    {:ok, {_, digest}} = :beam_lib.md5(binary)
+    digest
   end
 
   defp specs(binary) do
