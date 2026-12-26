@@ -113,6 +113,16 @@ questions come without being asked, for every public function with a `@spec` in 
 
 `refuted` always comes from a real call. `unknown` never means that your code is wrong.
 
+## Leave it running
+
+```console
+$ mix sequent --watch
+```
+
+stays open and checks again each time that you save a file. Break something on purpose, such as `price - div(...)` into `price + div(...)`,
+and you see the failing call. Undo it, and the same claim comes back as `proved`. Answers that did not change are only counted, so what you
+read is what your last edit did.
+
 ## Run it in CI
 
 ```yaml

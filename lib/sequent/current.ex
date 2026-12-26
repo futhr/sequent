@@ -9,9 +9,11 @@ defmodule Sequent.Current do
   alias Sequent.Check
   alias Sequent.Index
   alias Sequent.Kept
+  alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Project
   alias Sequent.Revision
+  alias Sequent.Spare
   alias Sequent.Store
   alias Sequent.Sweep
 
@@ -35,7 +37,7 @@ defmodule Sequent.Current do
   Reads the project for as long as a function runs.
 
   Options: `:runs` and `:jobs`, as for the command, and `:fresh`. With `fresh: true` nothing from earlier runs is used, and
-  nothing is kept.
+  nothing is kept. `:spare` is a `Sequent.Spare` from which the second VM is taken.
   """
   @spec open(Project.t(), keyword(), (t() -> result)) :: result when result: term()
   def open(project, options, fun) do
@@ -116,13 +118,22 @@ defmodule Sequent.Current do
 
   # Runs something for which the code of the project has to be there.
   defp with_code(current, extra, fun) do
-    paths = current.project.beams |> Enum.map(&Path.dirname/1) |> Enum.uniq()
+    start = fn ->
+      if spare = current.options[:spare],
+        do: Spare.take(spare),
+        else: Peer.start(paths(current.project))
+    end
 
-    Project.with_peer(paths ++ current.project.libraries, [], fn peer ->
+    Project.with_peer(start, fn peer ->
       settings = Keyword.take(current.options, [:runs, :jobs])
       fun.([peer: peer, store: current.store] ++ extra ++ settings)
     end)
   end
+
+  @doc "The folders with the compiled code of the project and of its packages."
+  @spec paths(Project.t()) :: [Path.t()]
+  def paths(project),
+    do: (project.beams |> Enum.map(&Path.dirname/1) |> Enum.uniq()) ++ project.libraries
 
   defp by_module({:ok, answers}, modules) do
     found = Enum.group_by(answers, fn %{claim: {_, {module, _, _}}} -> module end)

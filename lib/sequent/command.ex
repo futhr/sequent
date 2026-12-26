@@ -7,16 +7,20 @@ defmodule Sequent.Command do
 
   alias Sequent.Against
   alias Sequent.Against.Changes
+  alias Sequent.Answer
   alias Sequent.Current
   alias Sequent.Index
   alias Sequent.Kept
+  alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Project
   alias Sequent.Reader
   alias Sequent.Report
   alias Sequent.Revision
   alias Sequent.Settings
+  alias Sequent.Spare
   alias Sequent.Store
+  alias Sequent.Watch
 
   @switches [
     against: :string,
@@ -25,6 +29,7 @@ defmodule Sequent.Command do
     allow: :keep,
     sweep: :boolean,
     explain: :string,
+    watch: :boolean,
     strict: :boolean,
     all: :boolean,
     fresh: :boolean,
@@ -50,13 +55,21 @@ defmodule Sequent.Command do
          {:ok, project} <- Project.current(),
          {:ok, settings} <- Settings.read(project.root) do
       options = Enum.map(settings.allow, &{:allow, &1}) ++ options
-      asked = %{options: options, files: files, settings: settings, write: write, warn: warn}
+
+      asked = %{
+        options: options,
+        files: files,
+        settings: settings,
+        changed: [],
+        write: write,
+        warn: warn
+      }
 
       cond do
         options[:against] -> against(project, asked)
-        options[:sweep] -> sweep(project, asked)
         options[:explain] -> explain_claims(project, asked)
-        true -> check(project, asked)
+        options[:watch] -> watch(project, asked)
+        true -> with {:ok, code, _} <- one_version(project, asked, %{}), do: code
       end
     end
     |> case do
@@ -95,23 +108,21 @@ defmodule Sequent.Command do
 
   defp mistake(options, []) do
     allowable = if options[:against], do: ["open", "same_if"], else: @allowable
+    given = fn names -> Enum.count(names, &(options[&1] not in [nil, false])) end
 
-    cond do
-      Enum.count([:against, :sweep, :explain], &options[&1]) > 1 ->
-        "Give one of --against REVISION, --sweep and --explain NAME. See `mix help sequent`."
+    mistakes = [
+      {given.([:against, :sweep, :explain]) > 1,
+       "Give one of --against REVISION, --sweep and --explain NAME. See `mix help sequent`."},
+      {given.([:watch]) == 1 and given.([:against, :explain, :format]) > 0,
+       "--watch goes alone or with --sweep. See `mix help sequent`."},
+      {Keyword.get_values(options, :allow) -- allowable != [],
+       "--allow takes #{Enum.map_join(allowable, " or ", &"`#{&1}`")} here, each of them once."},
+      {options[:format] not in [nil, "json"], "--format takes `json`."},
+      {Enum.any?([:runs, :jobs], &(is_integer(options[&1]) and options[&1] < 1)),
+       "--runs and --jobs take a number above 0."}
+    ]
 
-      Keyword.get_values(options, :allow) -- allowable != [] ->
-        "--allow takes #{Enum.map_join(allowable, " or ", &"`#{&1}`")} here, each of them once."
-
-      options[:format] not in [nil, "json"] ->
-        "--format takes `json`."
-
-      Enum.any?([:runs, :jobs], &(is_integer(options[&1]) and options[&1] < 1)) ->
-        "--runs and --jobs take a number above 0."
-
-      true ->
-        nil
-    end
+    Enum.find_value(mistakes, fn {made?, message} -> if made?, do: message end)
   end
 
   # -- Two versions ------------------------------------------------------------------------------
@@ -151,7 +162,7 @@ defmodule Sequent.Command do
       versions = for side <- [new, old], do: Enum.map(side, &Store.key/1)
 
       Kept.all(store, {question, versions, Index.base(project.libraries)}, fn ->
-        Project.with_peer(project.libraries, peer_options, fn peer ->
+        Project.with_peer(fn -> Peer.start(project.libraries, peer_options) end, fn peer ->
           settings = [peer: peer, store: store] ++ Keyword.take(options, [:runs, :jobs])
           Against.run(program, changes.edited, settings)
         end)
@@ -230,38 +241,48 @@ defmodule Sequent.Command do
 
   # -- One version -------------------------------------------------------------------------------
 
-  defp sweep(project, %{options: options, write: write} = asked) do
-    Current.open(project, options, fn current ->
-      modules = Current.modules(current, asked.files, fn _ -> true end)
-      show = shown(current, asked, &(&1.verdict in [:refuted, :aborted]))
-
-      with {:ok, answers} <- Current.sweep(current, modules, watcher(options, show)) do
-        finish(options, answers, show)
-        if not json?(options), do: write.(Report.summary(answers))
-        if options[:strict], do: code(answers, asked), else: 0
-      end
-    end)
-  end
-
-  defp check(project, %{write: write} = asked) do
+  # `before` has the answers of the round before, when the project is watched. Then only what is new is shown, and what is wrong.
+  # The third part of the result has the answers of this one.
+  defp one_version(project, asked, before) do
     Current.open(project, asked.options, fn current ->
-      case Current.modules(current, asked.files, & &1.written) do
-        [] ->
-          write.([
-            "Nothing is written yet: no module says `use Sequent`.\n",
-            "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
-          ])
-
-          0
-
-        modules ->
-          check_modules(current, modules, asked)
-      end
+      if asked.options[:sweep],
+        do: sweep(current, asked, before),
+        else: check(current, asked, before)
     end)
   end
 
-  defp check_modules(current, modules, %{options: options, write: write} = asked) do
-    show = shown(current, asked, &(&1.verdict != :proved and accepted(asked, &1) == nil))
+  defp sweep(current, %{options: options, write: write} = asked, before) do
+    modules = Current.modules(current, asked.files, fn _ -> true end)
+    show = shown(current, asked, before, &(&1.verdict in [:refuted, :aborted]))
+
+    with {:ok, answers} <- Current.sweep(current, modules, watcher(options, show)) do
+      finish(options, answers, show)
+
+      if not json?(options),
+        do: write.([as_before(answers, asked, before), Report.summary(answers)])
+
+      {:ok, if(options[:strict], do: code(answers, asked), else: 0), by_claim(answers)}
+    end
+  end
+
+  defp check(current, asked, before) do
+    case Current.modules(current, asked.files, & &1.written) do
+      [] ->
+        asked.write.([
+          "Nothing is written yet: no module says `use Sequent`.\n",
+          "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
+        ])
+
+        {:ok, 0, %{}}
+
+      modules ->
+        check_modules(current, modules, asked, before)
+    end
+  end
+
+  defp check_modules(current, modules, %{options: options, write: write} = asked, before) do
+    show =
+      shown(current, asked, before, &(&1.verdict != :proved and accepted(asked, &1) == nil))
 
     with {:ok, answers} <- Current.check(current, modules, watcher(options, show)),
          {:ok, unchecked} <- Current.unchecked(current, modules) do
@@ -274,6 +295,7 @@ defmodule Sequent.Command do
         asked.warn.(Report.stale(stale))
       else
         write.([
+          as_before(answers, asked, before),
           Report.summary(answers),
           Report.accepted(accepted),
           Report.unchecked(unchecked),
@@ -281,9 +303,71 @@ defmodule Sequent.Command do
         ])
       end
 
-      with 0 <- code(answers, asked), do: if(stale == [], do: 0, else: 2)
+      code = with 0 <- code(answers, asked), do: if(stale == [], do: 0, else: 2)
+      {:ok, code, by_claim(answers)}
     end
   end
+
+  # -- Again after each change -------------------------------------------------------------------
+
+  # Two laws can have the same name, if they take different arguments. So can one claim be there for several examples.
+  defp by_claim(answers), do: Enum.group_by(answers, & &1.claim)
+
+  defp news?(before, answer),
+    do: not Enum.any?(Map.get(before, answer.claim, []), &Answer.same?(&1, answer))
+
+  defp as_before(_, _, before) when before == %{}, do: []
+
+  defp as_before(answers, asked, before),
+    do: answers |> Enum.count(&(not shown?(asked, before, &1, nil))) |> Report.as_before()
+
+  # This ends only when the project itself changes, or with Ctrl+C.
+  defp watch(project, asked) do
+    # What was saved while the project was compiled for the first time is seen now, and compiled below.
+    seen = Watch.look(watched(project))
+    {:ok, spare} = Spare.start_link(Current.paths(project))
+
+    try do
+      asked = put_in(asked.options[:spare], spare)
+      watch(project, asked, seen, [], %{})
+    after
+      Spare.stop(spare)
+    end
+  end
+
+  defp watch(project, asked, seen, changed, before) do
+    started = System.monotonic_time(:millisecond)
+
+    if changed != [],
+      do: asked.write.(Report.changed(changed, NaiveDateTime.to_time(NaiveDateTime.local_now())))
+
+    answers =
+      with {:ok, project} <- Project.again(project),
+           {:ok, settings} <- Settings.read(project.root),
+           asked = %{asked | settings: settings, changed: changed},
+           {:ok, _, answers} <- one_version(project, asked, before) do
+        answers
+      else
+        :error ->
+          before
+
+        {:error, message} ->
+          asked.warn.(["aborted    ", message, "\n"])
+          before
+      end
+
+    asked.write.(Report.waiting(System.monotonic_time(:millisecond) - started))
+    {changed, now} = Watch.wait(watched(project), seen)
+
+    if Enum.any?(changed, &(&1 in project.settings)) do
+      {:error, "#{Enum.join(changed, ", ")} changed. Start `mix sequent --watch` again."}
+    else
+      Watch.renew(changed, seen, now)
+      watch(project, asked, now, changed, answers)
+    end
+  end
+
+  defp watched(project), do: [Settings.file_name() | project.sources ++ project.settings]
 
   # -- One name ----------------------------------------------------------------------------------
 
@@ -360,13 +444,23 @@ defmodule Sequent.Command do
   defp json?(options), do: options[:format] == "json"
 
   # Writes one answer, when it is one that is shown.
-  defp shown(current, %{options: options, write: write} = asked, shown?) do
+  defp shown(current, %{options: options, write: write} = asked, before, shown?) do
     if json?(options),
       do: &write.(Report.json(current.program, &1, accepted(asked, &1))),
       else: fn answer ->
-        if options[:all] == true or shown?.(answer),
+        if shown?(asked, before, answer, shown?),
           do: write.(Report.claim(current.program, answer, accepted(asked, answer)))
       end
+  end
+
+  defp shown?(asked, before, answer, shown?) when before == %{},
+    do: asked.options[:all] == true or shown?.(answer)
+
+  # While somebody works on a file, what is wrong there is said each time. Elsewhere only news is of interest, and here it is
+  # news as well that something is proved.
+  defp shown?(asked, before, answer, _) do
+    (answer.verdict in [:refuted, :aborted] and answer.file in asked.changed) or
+      news?(before, answer)
   end
 
   # In a terminal, results show as they arrive. Elsewhere they keep the order of the source.

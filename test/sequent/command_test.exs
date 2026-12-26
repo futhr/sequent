@@ -145,7 +145,8 @@ defmodule Sequent.CommandTest do
       explain_json: ["--explain", "Card", "--format", "json"],
       explain_nothing: ["--explain", "Card.nothing"],
       explain_nowhere: ["--explain", "Cards.share"],
-      typo: ["--agianst", "main"]
+      typo: ["--agianst", "main"],
+      watch_two: ["--watch", "--against", "main"]
     }
 
     first = mix(folder, ["--against", "main", "--jobs", "2"])
@@ -445,6 +446,10 @@ defmodule Sequent.CommandTest do
 
     assert Enum.map(changed, &String.trim/1) ==
              ["M lib/calm.ex", "M lib/shop.ex", "?? lib/card.ex", "?? lib/careless.ex"]
+  end
+
+  test "watching goes with one version only", %{watch_two: watch} do
+    assert {"aborted    --watch goes alone or with --sweep." <> _, 3} = report(watch, "aborted")
   end
 
   test "exit codes can be relaxed, but never for a difference" do

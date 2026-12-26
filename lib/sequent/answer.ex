@@ -125,6 +125,25 @@ defmodule Sequent.Answer do
           time: non_neg_integer()
         }
 
+  @doc """
+  Do two answers about the same claim say the same? An edit moves lines, and that alone is no news.
+
+      iex> answer = %Sequent.Answer{claim: {:law, {Shop, :adds_up, 2}}, verdict: :proved, line: 4}
+      iex> {Sequent.Answer.same?(answer, %{answer | line: 9}), Sequent.Answer.same?(answer, %{answer | verdict: :unknown})}
+      {true, false}
+  """
+  @spec same?(t(), t()) :: boolean()
+  def same?(a, b), do: news(a) == news(b)
+
+  defp news(answer) do
+    {answer.verdict, answer.kind, answer.example,
+     MapSet.new(answer.assumptions, &without_position/1), MapSet.new(answer.unknowns, & &1.what),
+     MapSet.new(answer.sites, & &1.reason)}
+  end
+
+  defp without_position({kind, what, _}) when kind in [:returns, :walk], do: {kind, what}
+  defp without_position(assumption), do: assumption
+
   # From strongest to weakest.
   @order [:proved, :proved_if, :proved_if_returns, :unknown, :aborted, :refuted]
 

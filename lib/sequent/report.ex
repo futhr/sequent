@@ -393,6 +393,23 @@ defmodule Sequent.Report do
   def accepted(0), do: []
   def accepted(count), do: "\nAccepted in #{Settings.file_name()}: #{count}\n"
 
+  @doc "The line above what is said after a change, with the names of the files."
+  @spec changed([Path.t()], Time.t()) :: iodata()
+  def changed(files, time) do
+    {shown, rest} = Enum.split(files, @most)
+    more = if rest == [], do: "", else: " and #{length(rest)} more"
+    ["\n#{Time.to_string(time)}  #{Enum.join(shown, ", ")}#{more} changed\n"]
+  end
+
+  @doc "The line below it. `time` is what it took, in milliseconds."
+  @spec waiting(non_neg_integer()) :: iodata()
+  def waiting(time), do: "\nDone in #{time} ms. Waiting for the next change, until Ctrl+C.\n"
+
+  @doc "How many answers were not shown, because they are the same as before."
+  @spec as_before(non_neg_integer()) :: iodata()
+  def as_before(0), do: []
+  def as_before(count), do: "\n#{count(count, "answer")} as before\n"
+
   @doc "Entries of the settings that are not needed any more."
   @spec stale([{Settings.entry(), :proved | :gone}]) :: iodata()
   def stale([]), do: []

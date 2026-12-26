@@ -62,6 +62,17 @@ defmodule Mix.Tasks.Sequent do
   first lines of it, a case on which the proof is stuck, and what to do next. `Knapsack.pick` and `Knapsack` work too. The exit code is
   0.
 
+  ## While you work
+
+      $ mix sequent --watch
+
+  Stays there, and checks again each time that a source file is saved. The first report is the usual one. After that you see which
+  answers are new, good news included, and whatever is still wrong in the file that you saved. `--watch --sweep` does the same
+  without anything written. Ctrl+C ends it.
+
+  It compiles in the environment in which `mix` runs, as `mix compile` does. When `mix.exs`, `mix.lock` or a file in `config`
+  changes, it ends and asks to be started again. A package that lies in a folder next to the project is not watched.
+
   ## Options for all of them
 
     * files, such as `lib/card.ex` - only what these define;

@@ -172,6 +172,18 @@ environment.
   which the real code did not fail. Without `--explain` it is shown only when all of the code is understood. Otherwise the parts
   that are missing say more.
 
+## Watching
+
+- **SQ09-R25** `--watch` looks at the source folders of every application of the project, compiles after a change, and checks. It goes
+  alone or with `--sweep`, and never ends by itself while the project can be checked. Code that does not compile, or a mistake in
+  `.sequent.exs`, is reported, and it waits for the next change.
+- **SQ09-R26** The first round reports as without `--watch`. A later one shows the answers that differ from the round before, whatever
+  they are, and what is refuted in a file that was changed. It counts the others, and the numbers at the end are about all. A line
+  number that moved is no difference.
+- **SQ09-R27** A change is found by the contents of a file. Two changes within one second are both seen, although Mix compares
+  only the time and the size of a file.
+- **SQ09-R28** A change of `mix.exs`, `mix.lock` or a file in `config` ends it with exit code 3, because this VM has read them already.
+
 ## Testing strategy
 
 | Test | Verifies | Covers |
@@ -189,6 +201,8 @@ environment.
 | SQ09-T11 | A stale entry, an entry with a wrong name, and a file that tries to run code | R20 R21 |
 | SQ09-T12 | A module with one false claim gives one failing test | R22 |
 | SQ09-T13 | A function, a law, a module, and a name that does not exist; an open claim shows a case that fits its `@spec` | R23 R24 |
+| SQ09-T14 | One project that is edited while it is watched: a failure, a comment elsewhere, code that does not compile, a repair, and a new `mix.lock` | R25 R26 R28 |
+| SQ09-T15 | New, changed, deleted and touched files, and two changes of the same length within one second | R27 |
 
 ## Sources
 

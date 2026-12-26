@@ -40,4 +40,5 @@ and the kind of claim to check again.
 - `Sequent.ExUnit` makes a test of each claim about a module, for projects that check everything with `mix test`.
 - `mix sequent --explain NAME` shows everything about one function, law or module: what the answer means, what is missing, a case on
   which the proof is stuck, and what to do next.
+- `mix sequent --watch` checks again each time that a source file is saved, and says what is new. It works with `--sweep` too.
 - `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.
