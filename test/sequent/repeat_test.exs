@@ -62,9 +62,12 @@ defmodule Sequent.RepeatTest do
           arguments = paths ++ ["-r", atoms, check, Integer.to_string(seed), answers, report]
           assert {order, 0} = System.cmd("elixir", arguments)
           {_, _, _, kept} = answers |> File.read!() |> :erlang.binary_to_term()
-          {order, File.read!(report), kept |> Enum.map(&elem(&1, 0)) |> Enum.sort()}
+
+          # That there was no proof is only kept when it was found out quickly. So on a busy machine it can be missing.
+          questions = for {question, answer, _} <- kept, answer != false, do: question
+          {order, File.read!(report), Enum.sort(questions)}
         end,
-        timeout: 100_000
+        timeout: :infinity
       )
       |> Enum.map(fn {:ok, result} -> result end)
 

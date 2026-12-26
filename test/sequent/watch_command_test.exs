@@ -47,7 +47,11 @@ defmodule Sequent.WatchCommandTest do
       ])
 
     {:os_pid, pid} = Port.info(port, :os_pid)
-    on_exit(fn -> System.cmd("kill", ["#{pid}"], stderr_to_stdout: true) end)
+    # The shell knows `kill` where there is no program of that name.
+    on_exit(fn ->
+      System.cmd("/bin/sh", ["-c", "kill $1", "sh", "#{pid}"], stderr_to_stdout: true)
+    end)
+
     port
   end
 

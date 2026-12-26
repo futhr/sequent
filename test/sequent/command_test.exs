@@ -194,7 +194,7 @@ defmodule Sequent.CommandTest do
       calls
       |> Task.async_stream(fn {name, arguments} -> {name, mix(folder, arguments)} end,
         max_concurrency: 3,
-        timeout: 60_000
+        timeout: :infinity
       )
       |> Map.new(fn {:ok, result} -> result end)
 

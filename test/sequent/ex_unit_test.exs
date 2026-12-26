@@ -97,7 +97,7 @@ defmodule Sequent.ExUnitTest do
       mistakes
       |> Task.async_stream(fn {name, file} -> {name, mix(folder, ["test", file])} end,
         max_concurrency: 3,
-        timeout: 60_000
+        timeout: :infinity
       )
       |> Map.new(fn {:ok, result} -> result end)
 

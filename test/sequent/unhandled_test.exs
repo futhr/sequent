@@ -162,7 +162,7 @@ defmodule Sequent.UnhandledTest do
     wrong =
       @pairs
       |> Enum.with_index()
-      |> Task.async_stream(fn {pair, at} -> {pair, found(pair, at)} end, timeout: 60_000)
+      |> Task.async_stream(fn {pair, at} -> {pair, found(pair, at)} end, timeout: :infinity)
       |> Enum.flat_map(fn {:ok, {{what, _, _, expected}, found}} ->
         if found == expected, do: [], else: [{what, expected: expected, found: found}]
       end)

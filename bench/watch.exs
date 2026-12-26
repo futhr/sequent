@@ -85,7 +85,7 @@ defmodule Sequent.Bench.Watch do
         })
       end
     after
-      System.cmd("kill", ["#{pid}"])
+      System.cmd("/bin/sh", ["-c", "kill $1", "sh", "#{pid}"])
     end
   end
 
