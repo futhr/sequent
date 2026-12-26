@@ -258,6 +258,9 @@ defmodule Sequent.Revision do
 
       {:error, :timeout} ->
         {:error, {:compile, "It was stopped after #{div(limit, 1000)} seconds."}}
+
+      {:error, {:start, reason}} ->
+        {:error, {:compile, "Mix could not be started: #{:file.format_error(reason)}."}}
     end
   end
 

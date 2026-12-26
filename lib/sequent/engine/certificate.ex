@@ -85,7 +85,7 @@ defmodule Sequent.Engine.Certificate do
       {:ok, "unsat\n(\n" <> rest, 0} -> rest |> without_last_bracket() |> unless_trusting()
       {:ok, @stopped, _} -> {:failed, :timeout}
       {:ok, other, _} -> {:no_proof, other |> String.trim() |> String.slice(0, 200)}
-      {:error, :timeout} -> {:failed, :timeout}
+      {:error, reason} -> {:failed, reason}
     end
   end
 
@@ -180,7 +180,7 @@ defmodule Sequent.Engine.Certificate do
     case Command.run(ethos, args, Keyword.get(opts, :guard, @default_guard)) do
       {:ok, "correct\n", 0} -> :accepted
       {:ok, output, _} -> {:rejected, output |> String.trim() |> String.slice(0, 500)}
-      {:error, :timeout} -> {:failed, :timeout}
+      {:error, reason} -> {:failed, reason}
     end
   end
 

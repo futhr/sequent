@@ -1,8 +1,10 @@
 defmodule Sequent.Engine.SetupTest do
   use ExUnit.Case, async: false
 
+  alias Sequent.Engine.Certificate
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Setup
+  alias Sequent.Test.FakeEngine
 
   setup do
     folder = Path.join(System.tmp_dir!(), "sequent-setup-#{System.unique_integer([:positive])}")
@@ -42,6 +44,28 @@ defmodule Sequent.Engine.SetupTest do
     assert {:error, message} = Setup.run(fetch: fn _ -> {:error, :no_certificates} end)
     assert message =~ "ca-certificates"
     assert File.ls!(folder) == []
+  end
+
+  test "both programs answer a small question, or it is said why not", %{folder: folder} do
+    assert Setup.try_out() == :ok
+    not_a_program = Path.join(folder, "text")
+    File.write!(not_a_program, "text")
+
+    for {engine, words} <- [
+          {FakeEngine.script("exit 3"), "with exit status 3"},
+          {FakeEngine.answering("moo"), "does not understand. It said: moo"},
+          {FakeEngine.answering("sat"), "does not find a proof"},
+          {not_a_program, "could not be started: permission denied"}
+        ] do
+      assert {:error, message} = Setup.try_out(path: engine)
+      assert message =~ words
+    end
+  end
+
+  test "the rules in the package are those that cvc5 publishes" do
+    # Computed from `proofs/eo/cpc` in the source of cvc5 1.5.0, without the folder `expert`.
+    published = "28342d9b54cfb2eb35dc601f412675aa1a67d57381e03fd011ecf9e70569837d"
+    assert Base.encode16(Certificate.rules_digest(), case: :lower) == published
   end
 
   test "a program with another digest is never used", %{folder: folder} do

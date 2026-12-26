@@ -114,6 +114,8 @@ defmodule Sequent.Message do
       "The prover ended in the middle of a question, with exit status 139."
       iex> Sequent.Message.failure({:failed, {:missing, :ethos}})
       "ethos 0.3.0 is not installed. Run `mix sequent.setup` once."
+      iex> Sequent.Message.failure({:failed, {:start, :emfile}})
+      "The prover could not be started: too many open files. With `--jobs 2` fewer programs run at the same time."
   """
   @spec failure(Sequent.Engine.outcome()) :: String.t()
   def failure({:rejected, why}),
@@ -122,6 +124,10 @@ defmodule Sequent.Message do
 
   def failure({:failed, :timeout}), do: "The prover did not answer in time."
   def failure({:failed, :expired}), do: "The time for this question was over before it was asked."
+
+  def failure({:failed, {:start, reason}}),
+    do:
+      "The prover could not be started: #{:file.format_error(reason)}. With `--jobs 2` fewer programs run at the same time."
 
   def failure({:failed, {:exit, status, text}}) do
     with_status = if is_integer(status), do: ", with exit status #{status}", else: ""

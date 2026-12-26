@@ -117,7 +117,11 @@ defmodule Sequent.Engine.Session do
   """
   @type answer :: :closed | :open | :budget | {:failed, failure()}
   @type failure ::
-          :timeout | :expired | {:exit, non_neg_integer() | :gone, binary()} | {:reply, binary()}
+          :timeout
+          | :expired
+          | {:start, atom()}
+          | {:exit, non_neg_integer() | :gone, binary()}
+          | {:reply, binary()}
 
   @typedoc "What the engine gave for some terms, by the text of the term."
   @type values :: %{String.t() => Reply.value()}
@@ -167,14 +171,20 @@ defmodule Sequent.Engine.Session do
     if expired?(opts[:deadline]) do
       {{:failed, :expired}, session}
     else
-      session = started(session)
-      tag = "sequent-#{session.sent}"
-      deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
-
-      session.port
-      |> send_and_wait([limit(opts[:steps]), problem, "\n(echo \"", tag, "\")\n"], tag, deadline)
-      |> interpret(session, deadline)
+      case started(session) do
+        {:ok, session} -> ask_started(session, problem, opts[:steps])
+        {:error, reason} -> {{:failed, reason}, session}
+      end
     end
+  end
+
+  defp ask_started(session, problem, steps) do
+    tag = "sequent-#{session.sent}"
+    deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
+
+    session.port
+    |> send_and_wait([limit(steps), problem, "\n(echo \"", tag, "\")\n"], tag, deadline)
+    |> interpret(session, deadline)
   end
 
   @doc """
@@ -187,7 +197,13 @@ defmodule Sequent.Engine.Session do
   """
   @spec values(t(), iodata(), (values() -> [String.t()])) :: {{:ok, values()} | :none, t()}
   def values(session, problem, more) do
-    session = started(session)
+    case started(session) do
+      {:ok, session} -> values_from(session, problem, more)
+      {:error, _} -> {:none, disturb(session)}
+    end
+  end
+
+  defp values_from(session, problem, more) do
     tag = "sequent-#{session.sent}"
     deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
     text = ["(set-option :produce-models true)\n", problem, "\n(echo \"", tag, "\")\n"]
@@ -247,12 +263,13 @@ defmodule Sequent.Engine.Session do
   defp expired?(deadline), do: Command.remaining(deadline) == 0
 
   defp started(%__MODULE__{port: nil} = session) do
-    port = Command.open(session.path, arguments(session))
-    started(%{session | port: port, monitor: Command.detach(port)})
+    with {:ok, port} <- Command.open(session.path, arguments(session)),
+         do: started(%{session | port: port, monitor: Command.detach(port)})
   end
 
   # `sent` only makes the tags differ. `asked` also counts answers that came from elsewhere.
-  defp started(session), do: %{session | asked: session.asked + 1, sent: session.sent + 1}
+  defp started(session),
+    do: {:ok, %{session | asked: session.asked + 1, sent: session.sent + 1}}
 
   defp arguments(session) do
     # The last one: a value that occurs twice is written twice, and not given a name.

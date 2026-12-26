@@ -6,7 +6,8 @@ defmodule Mix.Tasks.Sequent.Setup do
       $ mix sequent.setup
 
   The programs are cvc5, which finds proofs, and Ethos, which checks them. Together they take about
-  25 MB of disk space. They are shared by all your projects, and a second run does nothing.
+  25 MB of disk space. They are shared by all your projects. At the end both answer a small question, to see that they run on
+  this machine. A second run does only that.
 
   Set `SEQUENT_CVC5` and `SEQUENT_ETHOS` to use copies that you manage yourself. They must be the same
   builds, because their digests are pinned.
@@ -20,8 +21,11 @@ defmodule Mix.Tasks.Sequent.Setup do
   @impl Mix.Task
   @spec run([String.t()]) :: :ok
   def run(_) do
-    case Setup.run() do
-      {:ok, outcomes} -> Enum.each(outcomes, &report/1)
+    with {:ok, outcomes} <- Setup.run(),
+         :ok <- Enum.each(outcomes, &report/1),
+         :ok <- Setup.try_out() do
+      Mix.shell().info("Both work.")
+    else
       {:error, message} -> Mix.raise(message)
     end
   end

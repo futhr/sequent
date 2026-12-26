@@ -6,7 +6,9 @@ defmodule Sequent.Engine.Command do
   involved in starting it. Its output is collected with a time limit, and it is killed when the limit passes.
   """
 
-  @type result :: {:ok, output :: binary(), status :: non_neg_integer()} | {:error, :timeout}
+  @type result ::
+          {:ok, output :: binary(), status :: non_neg_integer()}
+          | {:error, :timeout | {:start, atom()}}
 
   @doc """
   Runs a program to its end and returns its output, standard error included.
@@ -16,22 +18,29 @@ defmodule Sequent.Engine.Command do
   """
   @spec run(Path.t(), [String.t()], timeout_ms :: pos_integer(), keyword()) :: result()
   def run(path, args, timeout, opts \\ []) do
-    port = open(path, args, opts)
-    collect(port, [], deadline(timeout))
+    with {:ok, port} <- open(path, args, opts), do: collect(port, [], deadline(timeout))
   end
 
-  @doc "Opens a port to a program. The options are those of `run/4`."
-  @spec open(Path.t(), [String.t()], keyword()) :: port()
+  @doc """
+  Opens a port to a program. The options are those of `run/4`. When the system has no room for one more program or open file, this gives
+  its reason, such as `:emfile`.
+  """
+  @spec open(Path.t(), [String.t()], keyword()) :: {:ok, port()} | {:error, {:start, atom()}}
   def open(path, args, opts \\ []) do
-    Port.open({:spawn_executable, path}, [
-      :binary,
-      :exit_status,
-      :hide,
-      :stderr_to_stdout,
-      args: args,
-      cd: Keyword.get_lazy(opts, :folder, &temporary/0),
-      env: opts |> Keyword.get_lazy(:environment, &nothing/0) |> Enum.map(&variable/1)
-    ])
+    port =
+      Port.open({:spawn_executable, path}, [
+        :binary,
+        :exit_status,
+        :hide,
+        :stderr_to_stdout,
+        args: args,
+        cd: Keyword.get_lazy(opts, :folder, &temporary/0),
+        env: opts |> Keyword.get_lazy(:environment, &nothing/0) |> Enum.map(&variable/1)
+      ])
+
+    {:ok, port}
+  rescue
+    error in ErlangError -> {:error, {:start, error.original}}
   end
 
   defp nothing, do: for({name, _} <- System.get_env(), do: {name, nil})

@@ -7,7 +7,10 @@ defmodule Sequent.Engine.Setup do
   inside is checked again before it gets its final name.
   """
 
+  alias Sequent.Engine
   alias Sequent.Engine.Pinned
+  alias Sequent.Engine.Session
+  alias Sequent.Message
 
   @type outcome :: {Pinned.program(), :already_there | :installed, Path.t()}
   @type fetch :: (String.t() -> {:ok, binary()} | {:error, term()})
@@ -33,6 +36,29 @@ defmodule Sequent.Engine.Setup do
       end)
     end
   end
+
+  @doc """
+  Lets the engine prove something small, and the checker check that proof. The right program can still fail to start, for
+  example because the system forbids it. Options are those of `Sequent.Engine.Session.new/1`.
+  """
+  @spec try_out(keyword()) :: :ok | {:error, String.t()}
+  def try_out(opts \\ []) do
+    problem = "(set-logic ALL)\n(declare-const x Int)\n(assert (< x x))\n(check-sat)\n"
+
+    case Session.new(opts) do
+      {:ok, session} ->
+        {outcome, session} = Engine.prove(session, problem)
+        Session.stop(session)
+        worked(outcome)
+
+      {:error, problem} ->
+        {:error, Pinned.explain(problem)}
+    end
+  end
+
+  defp worked(:proved), do: :ok
+  defp worked(:open), do: {:error, "The prover does not find a proof that it should find."}
+  defp worked(outcome), do: {:error, Message.failure(outcome)}
 
   defp target do
     with {:error, problem} <- Pinned.target(), do: {:error, Pinned.explain(problem)}
