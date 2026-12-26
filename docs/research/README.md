@@ -1,0 +1,23 @@
+# Research notes
+
+Each note answers one question and records a decision. The [specs](../specs/README.md) cite them. A
+decision is changed by a new note, not by editing an old one.
+
+| Note | Question | Decision |
+|------|----------|----------|
+| [R.01](R.01-feasibility-on-real-code.md) | Can Elixir functions be proved automatically, fast and repeatably, without changing them? | Yes, for pure code |
+| [R.02](R.02-prior-art-in-automatic-induction.md) | Which proof techniques pay off, and what do users of such tools trip over? | Induction shaped like the recursion, counted budgets, refute first |
+| [R.03](R.03-elixir-semantics-and-compiler-hooks.md) | What does Elixir code really mean, and where do we read it from? | Read `:elixir_v1` |
+| [R.04](R.04-engine-choice.md) | Which prover does the work, and who checks it? | cvc5, with each proof checked by Ethos |
+| [R.05](R.05-llm-assistance-and-statistics.md) | What may a language model do, and what can test runs show? | It proposes, a checker decides. Estimates are never proofs |
+| [R.06](R.06-why-a-new-library.md) | Why not Rattle, Lynx, Maude or an existing package? | A new library with a narrow scope |
+| [R.07](R.07-attack-on-the-prototype.md) | Is the design sound once its known holes are closed, and what does that cost? | Three strict rules from the first line. They cost no true law |
+| [R.08](R.08-where-it-helps.md) | Where would it help real applications, and where not? | A few critical modules each. Value before anything is written |
+| [R.09](R.09-open-world-reading.md) | Can it read all code instead of 19%? | Yes. What is unknown may be anything, and is named |
+| [R.10](R.10-versions-and-rules.md) | Can it compare two versions, and check rules known only at run time? | Yes. Comparing versions comes first |
+| [R.11](R.11-related-work-for-daily-use.md) | What made such tools useful every day? | Fixed questions, and the old version as the specification |
+| [R.12](R.12-separate-program-or-inside-the-vm.md) | Should the engine run inside the VM? | No. Separate programs, kept alive |
+| [R.13](R.13-induction-on-open-values.md) | Does induction need typed values? | No. One form of value for everything |
+
+Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
+tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).
