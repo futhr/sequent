@@ -424,6 +424,7 @@ defmodule Sequent.Primitives do
 
     cond do
       same == true -> true
+      Value.other_keys?(x, y) -> false
       Value.is(:I, x) == true and Value.is(:I, y) == true -> same
       no_number?(x) or no_number?(y) -> same
       # The order does not matter, and so both ways are the same question.
@@ -437,6 +438,7 @@ defmodule Sequent.Primitives do
       {kind, _} when kind in [:boolean, :text] -> true
       {:cons, head, tail} -> no_number?(head) and no_number?(tail)
       {:tuple, values} -> Enum.all?(values, &no_number?/1)
+      {:map, fields} -> fields |> Map.values() |> Enum.all?(&no_number?/1)
       _ -> false
     end
   end

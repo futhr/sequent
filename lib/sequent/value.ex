@@ -108,8 +108,25 @@ defmodule Sequent.Value do
 
   def same(a, b) do
     {left, right} = {kind(a), kind(b)}
-    if left && right && left != right, do: false, else: Term.equal(a.term, b.term)
+
+    if (left && right && left != right) || other_keys?(a, b),
+      do: false,
+      else: Term.equal(a.term, b.term)
   end
+
+  @doc """
+  Are these two maps of which all keys are known, and one has a key that the other has not? Then they differ, with `==` as well as with
+  `===`, because keys are always compared exactly.
+
+      iex> [a, b] = for keys <- [[:x], [:x, :__struct__]], do: Sequent.Value.new(:N, {:map, Map.new(keys, &{&1, nil})})
+      iex> {Sequent.Value.other_keys?(a, b), Sequent.Value.other_keys?(a, a)}
+      {true, false}
+  """
+  @spec other_keys?(t(), t()) :: boolean()
+  def other_keys?(%__MODULE__{known: {:map, a}}, %__MODULE__{known: {:map, b}}),
+    do: map_size(a) != map_size(b) or not Enum.all?(a, fn {key, _} -> is_map_key(b, key) end)
+
+  def other_keys?(_, _), do: false
 
   @doc "The condition under which a value is `true`, if it is known to be a boolean."
   @spec condition(t()) :: Term.t() | nil
