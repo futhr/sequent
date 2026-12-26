@@ -1,0 +1,108 @@
+defmodule Sequent.Answer do
+  @moduledoc """
+  What a check found out about one claim.
+
+  | Verdict | Meaning |
+  |---------|---------|
+  | `:proved` | Holds for every allowed input |
+  | `:proved_if` | Holds if the listed assumptions hold |
+  | `:proved_if_returns` | Holds whenever the call returns. It may also not return |
+  | `:refuted` | Fails for a real input, which is given |
+  | `:unknown` | No answer, with a kind of reason |
+  | `:aborted` | The check did not finish, with a kind of reason |
+
+  An answer names every part of the program that the claim can reach and that was not understood.
+  """
+
+  alias Sequent.State
+
+  @enforce_keys [:claim, :verdict]
+  defstruct [
+    :claim,
+    :verdict,
+    :kind,
+    :detail,
+    :file,
+    :line,
+    :example,
+    sites: [],
+    unknowns: [],
+    assumptions: [],
+    runs: nil
+  ]
+
+  @type verdict :: :proved | :proved_if | :proved_if_returns | :refuted | :unknown | :aborted
+
+  @typedoc "Why there is no answer. `SQ.01` lists the meaning of each kind."
+  @type kind ::
+          :open
+          | :budget
+          | :may_not_end
+          | :never_returns
+          | :callee_requires
+          | :empty_requires
+          | :not_checkable
+          | :not_confirmed
+          | :unsupported
+          | :setup
+          | :guard
+          | :engine
+          | :compile
+          | :deps_changed
+          | :translation
+          | :internal
+
+  @typedoc "What was asked, and about which function."
+  @type claim :: {atom(), mfa()}
+
+  @typedoc """
+  Something that an answer rests on:
+
+    * `{:returns, what, position}` - this call returns;
+    * `{:spec, function}` - this function keeps its `@spec`;
+    * `{:walk, function, position}` - walking the value has no effects.
+  """
+  @type assumption ::
+          {:returns, term(), position()} | {:spec, mfa()} | {:walk, term(), position()}
+  @type position :: {module(), non_neg_integer()}
+
+  @typedoc "A real call that shows a failure: its arguments and what happened."
+  @type example :: %{arguments: [term()], outcome: Sequent.Runner.outcome()}
+
+  @type t :: %__MODULE__{
+          claim: claim(),
+          verdict: verdict(),
+          kind: kind() | nil,
+          detail: term(),
+          file: String.t() | nil,
+          line: non_neg_integer() | nil,
+          example: example() | nil,
+          sites: [State.site()],
+          unknowns: [State.unknown()],
+          assumptions: [assumption()],
+          runs: %{tried: non_neg_integer(), returned: non_neg_integer()} | nil
+        }
+
+  # From strongest to weakest.
+  @order [:proved, :proved_if, :proved_if_returns, :unknown, :aborted, :refuted]
+
+  @doc """
+  The weakest of several verdicts. That is the verdict for all of them together.
+
+      iex> Sequent.Answer.weakest([:proved, :proved_if_returns, :proved_if])
+      :proved_if_returns
+      iex> Sequent.Answer.weakest([:unknown, :refuted, :aborted])
+      :refuted
+  """
+  @spec weakest([verdict()]) :: verdict()
+  def weakest(verdicts), do: Enum.max_by(verdicts, &rank/1, fn -> :proved end)
+
+  @doc """
+  How weak a verdict is, starting with 0 for `:proved`.
+
+      iex> Sequent.Answer.rank(:proved)
+      0
+  """
+  @spec rank(verdict()) :: non_neg_integer()
+  def rank(verdict), do: Enum.find_index(@order, &(&1 == verdict))
+end

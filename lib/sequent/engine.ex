@@ -24,19 +24,23 @@ defmodule Sequent.Engine do
   The answer is `:proved` only with an accepted certificate. When cvc5 closes a question but cannot write a
   proof for it, the answer is `:open`. A proof that the checker rejects is a defect, and is
   reported as such.
+
+  A question that uses up the counted limit of the session is asked once more with ten times that limit. This is done by
+  the program that writes the proof, so a success needs no further step.
   """
   @spec prove(Session.t(), iodata(), keyword()) :: {outcome(), Session.t()}
   def prove(session, problem, opts \\ []) do
     case Session.ask(session, problem, opts) do
-      {:closed, session} -> {certify(problem, opts), session}
+      {:closed, session} -> {certify(problem, opts, :open), session}
+      {:budget, session} -> {certify(problem, opts, :budget), session}
       {answer, session} -> {answer, session}
     end
   end
 
-  defp certify(problem, opts) do
+  defp certify(problem, opts, otherwise) do
     case Certificate.check(problem, opts) do
       :accepted -> :proved
-      {:no_proof, _} -> :open
+      {:no_proof, _} -> otherwise
       other -> other
     end
   end
