@@ -225,7 +225,9 @@ defmodule Sequent.Termination do
 
   @doc "The answer about a function that was found to return."
   @spec settled(Answer.t()) :: Answer.t()
-  def settled(%Answer{kind: :empty_requires} = answer), do: answer
+  def settled(%Answer{kind: kind} = answer) when kind in [:empty_requires, :wrong_example],
+    do: answer
+
   def settled(%Answer{assumptions: [{:trusted, _}]} = answer), do: answer
 
   def settled(%Answer{verdict: verdict} = answer) when verdict in [:refuted, :proved], do: answer

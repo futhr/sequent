@@ -21,7 +21,8 @@ defmodule Sequent.Contract do
   @enforce_keys [:kind, :module, :name, :arity, :index, :function, :line]
   defstruct [:kind, :module, :name, :arity, :index, :function, :line, :text]
 
-  @type kind :: :requires | :ensures | :raises | :trusted | :law | :law_requires | :law_uses
+  @type kind ::
+          :requires | :ensures | :raises | :example | :trusted | :law | :law_requires | :law_uses
 
   @typedoc """
   Something that was written. `name` and `arity` are those of the function or the law, `function` is where its expression is
@@ -174,7 +175,7 @@ defmodule Sequent.Contract do
     {attribute, imported} =
       if Keyword.get(opts, :at, true),
         do: {with_attribute(), always},
-        else: {nil, [requires: 1, ensures: 1, raises: 1, trusted: 1] ++ always}
+        else: {nil, [requires: 1, ensures: 1, raises: 1, example: 1, trusted: 1] ++ always}
 
     quote do
       unquote(attribute)
@@ -224,6 +225,8 @@ defmodule Sequent.Contract do
   defmacro ensures(expression), do: wait(:ensures, [line: __CALLER__.line], expression)
   @doc false
   defmacro raises(exceptions), do: wait(:raises, [line: __CALLER__.line], exceptions)
+  @doc false
+  defmacro example(call), do: wait(:example, [line: __CALLER__.line], call)
   @doc false
   defmacro trusted(reason), do: wait(:trusted, [line: __CALLER__.line], reason)
 
@@ -482,6 +485,23 @@ defmodule Sequent.Contract do
     keep(kept, [], modules, line)
   end
 
+  # Only the arguments are kept. They are the input, and what the function gives for them is not said here.
+  defp kept_contract(:example, env, contract, call, _, {kept, line}) do
+    %{name: name, arity: arity} = contract
+
+    case call do
+      {^name, _, arguments} when is_list(arguments) and length(arguments) == arity ->
+        keep(kept, [], arguments, line)
+
+      _ ->
+        error(
+          env,
+          contract.meta,
+          "@example is a call of the function below it, with arguments for all of it: `@example #{name}(#{placeholders(arity)})`."
+        )
+    end
+  end
+
   defp kept_contract(kind, env, contract, expression, clauses, {kept, line}) do
     names = names(env, contract, expression, clauses)
     result = if kind == :ensures, do: [{:result, [line: line], nil}], else: []
@@ -561,7 +581,7 @@ defmodule Sequent.Contract do
     error(
       env,
       contract.meta,
-      "argument #{number} of #{contract.name}/#{contract.arity} has no single name. Add a head that names the arguments, such as `def #{contract.name}(#{example(contract.arity)})`."
+      "argument #{number} of #{contract.name}/#{contract.arity} has no single name. Add a head that names the arguments, such as `def #{contract.name}(#{placeholders(contract.arity)})`."
     )
   end
 
@@ -605,7 +625,7 @@ defmodule Sequent.Contract do
     end
   end
 
-  defp example(arity), do: Enum.map_join(1..arity//1, ", ", &<<?a + rem(&1 - 1, 26)>>)
+  defp placeholders(arity), do: Enum.map_join(1..arity//1, ", ", &<<?a + rem(&1 - 1, 26)>>)
 
   defp name_of({:\\, _, [argument, _]}), do: name_of(argument)
   defp name_of({:=, _, [left, right]}), do: name_of(left) ++ name_of(right)

@@ -227,10 +227,21 @@ defmodule Sequent.Report do
 
   defp claim_lines(_, :unknown, %{kind: :empty_requires} = answer) do
     case answer.runs do
-      %{tried: 0} -> ["No input was found that passes the condition. Is there one?"]
-      _ -> ["No input can pass the condition, so this says nothing."]
+      %{tried: 0} ->
+        [
+          "No input was found that passes the condition. If there is one, write it down as an @example."
+        ]
+
+      _ ->
+        ["No input can pass the condition, so this says nothing."]
     end
   end
+
+  defp claim_lines(_, :unknown, %{kind: :wrong_example, detail: lines}),
+    do: [
+      "The function does not accept its @example in line #{Enum.join(lines, ", ")}.",
+      "The arguments have to fit the @spec and pass the @requires."
+    ]
 
   defp claim_lines(_, :unknown, %{kind: :never_returns}),
     do: ["The function never returns, so this says nothing about a result."]

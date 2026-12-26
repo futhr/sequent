@@ -46,6 +46,7 @@ defmodule Sequent.Answer do
           | :never_returns
           | :callee_requires
           | :empty_requires
+          | :wrong_example
           | :refuted_assumption
           | :not_checkable
           | :not_confirmed

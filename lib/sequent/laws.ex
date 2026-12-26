@@ -70,7 +70,7 @@ defmodule Sequent.Laws do
     Twin.prepare(program, for([goal | _] <- claims, do: goal.module), opts[:peer])
 
     in_order(claims, & &1, opts, fn goals, found, session ->
-      {tried, runs} = try_out(program, goals, opts)
+      {tried, runs} = wrong_example(program, hd(goals), opts) || try_out(program, goals, opts)
 
       {results, session} =
         cond do
@@ -167,6 +167,17 @@ defmodule Sequent.Laws do
   end
 
   defp with_result(_, _, {results, _}, session), do: {results, session}
+
+  defp wrong_example(_, %{function: nil}, _), do: nil
+
+  defp wrong_example(program, %{function: function}, opts) do
+    if Keyword.get(opts, :runs, @runs) > 0 do
+      case Trial.examples(program, function, opts[:peer]) do
+        %{refused: []} -> nil
+        %{refused: lines} -> {{:wrong_example, lines}, nil}
+      end
+    end
+  end
 
   defp try_out(program, goals, opts) do
     trials =
@@ -382,7 +393,8 @@ defmodule Sequent.Laws do
   defp other({:refuted, example}, answer),
     do: %{answer | verdict: :refuted, kind: nil, example: example}
 
-  defp other({:unsupported, effect}, answer), do: %{answer | kind: :unsupported, detail: effect}
+  defp other({kind, detail}, answer) when kind in [:unsupported, :wrong_example],
+    do: %{answer | kind: kind, detail: detail}
 
   defp other(:trusted, answer),
     do: %{

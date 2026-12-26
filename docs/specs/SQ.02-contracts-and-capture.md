@@ -150,6 +150,11 @@ end
   `raise` with an exception that the code names, and what the VM raises when no clause fits, a key is
   missing or a calculation fails. A `throw`, an `exit`, and a call that is not understood never count.
 
+- **SQ02-R23** An `@example` is a call of the function below it. Its arguments are an input that is tried
+  before the random ones, also when no generator exists for a type. The numbers and names in it are used
+  for other inputs. It has to fit the `@spec` and to pass every `@requires`. If it does not, the claims
+  about the function are `unknown`, kind `wrong_example`, and the answer names the line.
+
 ## Evidence
 
 A module was compiled with and without contracts, laws and ghosts. The stripped BEAM file had
@@ -191,6 +196,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | SQ02-T15 | Laws about any function: the same twice, its declared result, an input that it does not take | R20 |
 | SQ02-T16 | Of two `@ensures`, one is wrong, first or last: each gets its own answer, and nothing leans on the function | R21 |
 | SQ02-T17 | Functions that raise what they say, and others that raise something else: earlier, in place of it, in the library, or by `throw`. The table of exceptions is compared with the VM | R22 |
+| SQ02-T18 | Conditions that random inputs do not pass, with an example and without; examples of the wrong type, outside the condition, that raise, and that have an effect | R23 |
 
 ## Not planned
 

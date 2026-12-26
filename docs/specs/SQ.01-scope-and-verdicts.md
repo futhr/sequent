@@ -49,6 +49,10 @@ They share one reader, one prover and one meaning of `proved`.
 claim. A law returns `true`. "Returns" covers every function that the claim can reach, whether or
 not the proof needed it.
 
+There is one exception. A function whose name ends in `!`, or that has a `@raises`, raises on purpose.
+Such an exception does not count against it ([SQ.09](SQ.09-developer-interface.md), SQ09-R15). Running
+forever still does.
+
 A proof is about the compiled code that was checked, and it has limits:
 
 - Memory, stack and VM limits are ignored.
@@ -79,6 +83,7 @@ An `unknown` has one of these kinds:
 | `empty_requires` | No input passes, or the assumptions contradict each other |
 | `refuted_assumption` | A proof was found, but it takes something for granted that failed for a real input |
 | `not_checkable` | The `@spec` to be proved has a part that Sequent cannot read in full |
+| `wrong_example` | The function does not accept its own `@example` |
 | `not_confirmed` | The engine gave an example, and the real code did not fail on it |
 | `unsupported` | The module cannot be read |
 | `stale_hint` | A stored hint no longer fits the code, [SQ.10](SQ.10-model-assisted-hints.md) |

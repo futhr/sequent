@@ -21,6 +21,7 @@ defmodule Sequent.Trial do
   alias Sequent.Runner
   alias Sequent.Twin
   alias Sequent.Types.Form
+  alias Sequent.Types.Member
 
   @enforce_keys [:types, :result, :call, :outcomes]
   defstruct [:types, :result, :call, :outcomes]
@@ -72,7 +73,14 @@ defmodule Sequent.Trial do
 
     if call do
       types = Enum.map(types, &{&1, scope})
-      about = %{seed: {module, name, arity}, code: [function | requires], filter: requires != []}
+
+      about = %{
+        seed: {module, name, arity},
+        code: [function | requires],
+        filter: requires != [],
+        function: function,
+        peer: peer
+      }
 
       trial(
         program,
@@ -82,6 +90,59 @@ defmodule Sequent.Trial do
         {call, passing(twin, requires, peer)}
       )
     end
+  end
+
+  @doc """
+  The arguments that the `@example`s of a function give, and the lines of those that the function does not accept.
+
+  They have to fit its `@spec` and to pass its `@requires`. One that raises gives no arguments, so it is not accepted either.
+  """
+  @spec examples(Program.t(), Program.function_id(), Peer.t() | nil) :: %{
+          inputs: [[term()]],
+          refused: [non_neg_integer()]
+        }
+  def examples(program, {side, module, _, _} = function, peer) do
+    contracts = if side == :new, do: Contract.of(program, function, :example), else: []
+    twin = if contracts != [], do: Twin.of(program, module)
+
+    if twin == nil do
+      %{inputs: [], refused: []}
+    else
+      Program.remember(program, {:examples, function}, fn ->
+        read = Enum.map(contracts, &{&1.line, input(program, function, twin, &1, peer)})
+
+        %{
+          inputs: for({_, {:ok, input}} <- read, do: input),
+          refused: for({line, :error} <- read, do: line)
+        }
+      end)
+    end
+  end
+
+  defp input(program, {side, module, _, _} = function, twin, contract, peer) do
+    kept = elem(contract.function, 2)
+    passing = passing(twin, conditions(program, function), peer)
+
+    fits? = fn input ->
+      Enum.any?(Program.signatures(program, function), fn {types, _, bounds} ->
+        fits?(program, input, Enum.map(types, &{&1, Form.scope(side, module, bounds)}))
+      end)
+    end
+
+    with true <- Purity.pure?(program, contract.function),
+         [{:returned, input}] <- calls({twin, kept, 0}, peer).([[]]),
+         true <- fits?.(input),
+         [_] <- passing.([input]) do
+      {:ok, input}
+    else
+      _ -> :error
+    end
+  end
+
+  defp fits?(program, input, types) do
+    input
+    |> Enum.zip(types)
+    |> Enum.all?(fn {value, type} -> Member.of?(program, value, type) == true end)
   end
 
   # How to call the function, or `nil`.
@@ -106,7 +167,14 @@ defmodule Sequent.Trial do
     code = Enum.reject([goal.function, goal.body | goal.requires], &is_nil/1)
 
     if twin && Enum.all?(code, &runnable?(program, &1)) && there?(program, code, peer) do
-      about = %{seed: goal.claim, code: code, filter: goal.requires != []}
+      about = %{
+        seed: goal.claim,
+        code: code,
+        filter: goal.requires != [],
+        function: goal.function,
+        peer: peer
+      }
+
       calls = {planned(goal_plan(program, twin, goal), peer), passing(twin, goal.requires, peer)}
       trial(program, {goal.types, nil}, about, count, calls)
     end
@@ -155,17 +223,32 @@ defmodule Sequent.Trial do
 
   defp trial(program, {types, result}, about, count, {call, passing}) do
     many = if about.filter, do: count * @spare, else: count
-    literals = Generate.all_literals(program, about.code)
+    {written, more} = written(program, about, types)
+    literals = Generate.all_literals(program, about.code ++ more)
 
-    case Generate.values(program, types, seed: about.seed, count: many, literals: literals) do
-      {:ok, inputs} ->
-        inputs = if about.filter, do: inputs |> passing.() |> Enum.take(count), else: inputs
-        outcomes = Enum.zip(inputs, call.(inputs))
-        %__MODULE__{types: types, result: result, call: call, outcomes: outcomes}
+    made =
+      case Generate.values(program, types, seed: about.seed, count: many, literals: literals) do
+        {:ok, inputs} -> if about.filter, do: passing.(inputs), else: inputs
+        # Without a generator, only what was written can be tried.
+        _ when written == [] -> nil
+        _ -> []
+      end
 
-      _ ->
-        nil
+    if made do
+      inputs = Enum.take(written ++ made, count)
+      outcomes = Enum.zip(inputs, call.(inputs))
+      %__MODULE__{types: types, result: result, call: call, outcomes: outcomes}
     end
+  end
+
+  # What the `@example`s give for these types, and the code of the examples. The numbers and names in it are used in other inputs too.
+  defp written(_, %{function: nil}, _), do: {[], []}
+
+  defp written(program, %{function: function, peer: peer}, types) do
+    %{inputs: inputs} = examples(program, function, peer)
+
+    {Enum.filter(inputs, &fits?(program, &1, types)),
+     for(contract <- Contract.of(program, function, :example), do: contract.function)}
   end
 
   defp passing(twin, requires, peer) do

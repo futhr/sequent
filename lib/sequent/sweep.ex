@@ -68,7 +68,7 @@ defmodule Sequent.Sweep do
     # An answer that cannot get better is final at once. The others wait until all that they lean on is settled.
     early = fn answers -> answers |> Enum.filter(&final?/1) |> Enum.each(report) end
 
-    Twin.prepare(program, with_requires(program, functions), opts[:peer])
+    Twin.prepare(program, with_twin(program, functions), opts[:peer])
 
     with {:ok, answers} <- checked(program, functions, early, opts),
          {:ok, needs} <- Termination.collect(program, waiting(answers), opts),
@@ -95,10 +95,10 @@ defmodule Sequent.Sweep do
     end
   end
 
-  # A function with `@requires` runs in the twin of its module, because the condition is only there.
-  defp with_requires(program, functions) do
+  # Conditions and examples are only in the twin of a module.
+  defp with_twin(program, functions) do
     for {_, module, _, _} = function <- functions,
-        Contract.of(program, function, :requires) != [],
+        Enum.any?([:requires, :example], &(Contract.of(program, function, &1) != [])),
         uniq: true,
         do: module
   end
@@ -264,12 +264,15 @@ defmodule Sequent.Sweep do
           do: {claim, refuted(function, claim, example, failures)}
 
     cond do
+      failures.wrong != [] and asked.result? ->
+        {unknown(asked, :wrong_example, failures.wrong), session}
+
       map_size(refuted) == length(claims) ->
         {refuted, session}
 
       # Arguments were made, and none of them passed.
       match?(%{tried: 0}, failures.runs) ->
-        {unknown(asked, :empty_requires, nil), session}
+        {asked |> unknown(:empty_requires, nil) |> with_runs(failures), session}
 
       true ->
         proved_or_not(program, asked, signature, {failures, refuted}, session)
@@ -282,11 +285,11 @@ defmodule Sequent.Sweep do
         do: strictest(program, asked, signature, session),
         else: {trusted(asked), session}
 
-    answers =
-      Map.new(answers, fn {claim, answer} -> {claim, %{answer | runs: failures.runs}} end)
-
-    {Map.merge(answers, refuted), session}
+    {answers |> with_runs(failures) |> Map.merge(refuted), session}
   end
+
+  defp with_runs(answers, failures),
+    do: Map.new(answers, fn {claim, answer} -> {claim, %{answer | runs: failures.runs}} end)
 
   defp refuted(function, claim, example, failures) do
     %Answer{
@@ -419,15 +422,19 @@ defmodule Sequent.Sweep do
 
   # The first real failure for each claim, made smaller.
   defp real_failures(program, function, signature, except, opts) do
-    case Trial.run(program, function, signature, Keyword.get(opts, :runs, @runs), opts[:peer]) do
+    runs = Keyword.get(opts, :runs, @runs)
+    wrong = if runs > 0, do: Trial.examples(program, function, opts[:peer]).refused, else: []
+
+    case Trial.run(program, function, signature, runs, opts[:peer]) do
       nil ->
-        %{runs: nil}
+        %{runs: nil, wrong: wrong}
 
       trial ->
         %{
           never_raises: Trial.example(program, trial, &raises?(&1, except)),
           keeps_spec: Trial.example(program, trial, &breaks_spec?(program, trial.result, &1)),
-          runs: Trial.counts(trial)
+          runs: Trial.counts(trial),
+          wrong: wrong
         }
     end
   end
