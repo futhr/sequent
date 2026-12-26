@@ -29,6 +29,11 @@ defmodule Sequent.Models do
     {Enum, :drop_while, 2} => :drop_while,
     {Enum, :empty?, 1} => :empty?,
     {Enum, :filter, 2} => :filter,
+    {Enum, :find, 2} => :find,
+    {Enum, :find, 3} => :find,
+    {Enum, :find_index, 2} => :find_index,
+    {Enum, :find_value, 2} => :find_value,
+    {Enum, :find_value, 3} => :find_value,
     {Enum, :flat_map, 2} => :flat_map,
     {Enum, :map, 2} => :map,
     {Enum, :member?, 2} => :member?,
@@ -37,6 +42,7 @@ defmodule Sequent.Models do
     {Enum, :reverse, 1} => :reverse,
     {Enum, :reverse, 2} => :reverse,
     {Enum, :split, 2} => :split,
+    {Enum, :split_with, 2} => :split_with,
     {Enum, :sum, 1} => :sum,
     {Enum, :take, 2} => :take,
     {Enum, :take_while, 2} => :take_while,
@@ -48,6 +54,7 @@ defmodule Sequent.Models do
     {:erlang, :--, 2} => :subtract,
     {:erlang, :length, 1} => :length,
     {:lists, :delete, 2} => :delete,
+    {:lists, :filter, 2} => :erlang_filter,
     {:lists, :foldl, 3} => :erlang_foldl,
     {:lists, :foldr, 3} => :erlang_foldr,
     {:lists, :map, 2} => :erlang_map,
@@ -148,6 +155,52 @@ defmodule Sequent.Models do
   def filter(other, test), do: Enum.filter(other, test)
 
   @doc false
+  def find([], test) when is_function(test, 1), do: nil
+
+  def find([first | rest], test) when is_list(rest),
+    do: if(test.(first), do: first, else: Enum.find(rest, test))
+
+  def find(other, test), do: Enum.find(other, test)
+
+  @doc false
+  def find([], default, test) when is_function(test, 1), do: default
+
+  def find([first | rest], default, test) when is_list(rest),
+    do: if(test.(first), do: first, else: Enum.find(rest, default, test))
+
+  def find(other, default, test), do: Enum.find(other, default, test)
+
+  @doc false
+  def find_index([], test) when is_function(test, 1), do: nil
+
+  def find_index([first | rest], test) when is_list(rest) do
+    if test.(first) do
+      0
+    else
+      index = Enum.find_index(rest, test)
+      if index, do: index + 1
+    end
+  end
+
+  def find_index(other, test), do: Enum.find_index(other, test)
+
+  @doc false
+  def find_value([], function) when is_function(function, 1), do: nil
+
+  def find_value([first | rest], function) when is_list(rest),
+    do: function.(first) || Enum.find_value(rest, function)
+
+  def find_value(other, function), do: Enum.find_value(other, function)
+
+  @doc false
+  def find_value([], default, function) when is_function(function, 1), do: default
+
+  def find_value([first | rest], default, function) when is_list(rest),
+    do: function.(first) || Enum.find_value(rest, default, function)
+
+  def find_value(other, default, function), do: Enum.find_value(other, default, function)
+
+  @doc false
   def flat_map([], function) when is_function(function, 1), do: []
 
   def flat_map([first | rest] = list, function) when is_list(rest) do
@@ -212,6 +265,17 @@ defmodule Sequent.Models do
   def split(other, amount), do: Enum.split(other, amount)
 
   # Adding floats in another order gives another result, so this is said for integers only.
+  @doc false
+  def split_with([], test) when is_function(test, 1), do: {[], []}
+
+  def split_with([first | rest], test) when is_list(rest) do
+    yes? = test.(first)
+    {yes, no} = Enum.split_with(rest, test)
+    if yes?, do: {[first | yes], no}, else: {yes, [first | no]}
+  end
+
+  def split_with(other, test), do: Enum.split_with(other, test)
+
   @doc false
   def sum([]), do: 0
 
@@ -299,6 +363,18 @@ defmodule Sequent.Models do
     do: function.(first, :lists.foldr(function, total, rest))
 
   def erlang_foldr(function, total, other), do: :lists.foldr(function, total, other)
+
+  @doc false
+  def erlang_filter(test, []) when is_function(test, 1), do: []
+
+  def erlang_filter(test, [first | rest]) when is_function(test, 1) and is_list(rest) do
+    case test.(first) do
+      true -> [first | :lists.filter(test, rest)]
+      false -> :lists.filter(test, rest)
+    end
+  end
+
+  def erlang_filter(test, other), do: :lists.filter(test, other)
 
   @doc false
   def erlang_map(function, []) when is_function(function, 1), do: []

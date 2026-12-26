@@ -74,6 +74,9 @@ defmodule Sequent.ModelsTest do
   }
   @kinds %{
     {:lists, :map, 2} => [:function, :list],
+    {:lists, :filter, 2} => [:function, :list],
+    {Enum, :find, 3} => [:list, :value, :function],
+    {Enum, :find_value, 3} => [:list, :value, :function],
     {:lists, :member, 2} => :erlang_value,
     {:lists, :delete, 2} => :erlang_value,
     {:lists, :foldl, 3} => :erlang_fold,
