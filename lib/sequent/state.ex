@@ -1,0 +1,665 @@
+defmodule Sequent.State do
+  @moduledoc """
+  Everything that is collected while a piece of program is read.
+
+  A state is an ordinary value. To give up on a function half-way, the reader keeps the state from before and
+  drops the new one, and with it all that was learned in between.
+
+  ## What happened so far
+
+  Three things are tracked in the order in which the program does them:
+
+    * `path` - the conditions under which this point is reached;
+    * `raised` - the condition under which something has raised on the way here. After that nothing else
+      happens, whatever the text of the program says;
+    * `history` - what the outside world was asked, oldest call innermost. A call made after a raise is not
+      part of it.
+
+  `before` is the part of `raised` that comes from outside the current branch.
+  """
+
+  alias Sequent.Program
+  alias Sequent.Reader
+  alias Sequent.Term
+  alias Sequent.Value
+
+  @enforce_keys [:program, :fuel, :call_fuel]
+  defstruct [
+    :program,
+    :fuel,
+    :call_fuel,
+    :module,
+    :function,
+    side: :new,
+    line: 0,
+    env: %{},
+    stack: [],
+    path: [],
+    raised: false,
+    before: false,
+    history: :N,
+    repeatable: false,
+    assume: :nothing,
+    trust_specs: false,
+    items: [],
+    next: 0,
+    literals: %{},
+    atoms: %{false: 0, true: 1, nil: 2},
+    functions: %{},
+    facts: MapSet.new(),
+    unknowns: [],
+    sites: [],
+    assumed: MapSet.new(),
+    trusted: MapSet.new(),
+    walks: MapSet.new(),
+    closures: %{},
+    made: [],
+    too_big: MapSet.new(),
+    unchecked: []
+  ]
+
+  @type unknown :: %{what: term(), module: module(), line: non_neg_integer()}
+  @type site :: %{
+          when: Term.t(),
+          reason: term(),
+          module: module(),
+          function: {atom(), arity()} | nil,
+          line: non_neg_integer()
+        }
+  @type sort :: :V | :Bool | :Int | :Entry | :Array
+
+  @typedoc "One line of the problem. A fact with an owner matters only when its owner is used."
+  @type item ::
+          {:declare, Term.symbol(), [sort()], sort()}
+          | {:define, Term.symbol(), sort(), Term.t()}
+          | {:fact, Term.symbol() | :maps | nil, Term.t()}
+
+  @typedoc """
+  What one check has collected. The fields that are not explained above:
+
+    * `fuel`, `call_fuel` - steps left, and steps allowed for one callee;
+    * `side`, `module`, `function`, `line` - where the code stands that is being read;
+    * `env` - the values of variables; `stack` - the functions that are being read;
+    * `repeatable` - is the outside world asked in the same way by two versions?
+    * `assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
+    * `trust_specs` - is a `@spec` of the project believed? Those that were used are in `trusted`;
+    * `items`, `facts` - the lines of the problem; `literals`, `atoms`, `functions` - the numbers and symbols
+      handed out;
+    * `unknowns`, `sites`, `walks` - what was not understood, what may raise, and which values were walked by
+      a library function;
+    * `closures`, `made` - the places where anonymous functions were made, and those that were made;
+    * `too_big` - functions that did not fit into `call_fuel`;
+    * `unchecked` - parts of a declared type that were not understood.
+  """
+  @type t :: %__MODULE__{}
+
+  @default_fuel 6_000
+  @default_call_fuel 1_500
+  # A term with more nodes than this gets a name of its own, so that nothing is written out twice.
+  @unnamed 6
+
+  @doc """
+  Starts reading at some function of a side.
+
+  Options: `:fuel`, the number of steps for the whole question, and `:call_fuel`, the number of steps for one
+  callee before it is left unread.
+  """
+  @spec new(Program.t(), keyword()) :: t()
+  def new(program, opts \\ []) do
+    %__MODULE__{
+      program: program,
+      fuel: Keyword.get(opts, :fuel, @default_fuel),
+      call_fuel: Keyword.get(opts, :call_fuel, @default_call_fuel),
+      repeatable: Keyword.get(opts, :repeatable, false),
+      assume: Keyword.get(opts, :assume, :nothing),
+      trust_specs: Keyword.get(opts, :trust_specs, false)
+    }
+  end
+
+  @doc "Uses up one step. Throws when none is left."
+  @spec step(t()) :: t()
+  def step(%__MODULE__{fuel: 0}), do: throw({:sequent, :out_of_fuel})
+  def step(state), do: %{state | fuel: state.fuel - 1}
+
+  @doc "Notes where in the source the program is."
+  @spec at(t(), keyword()) :: t()
+  def at(state, meta), do: %{state | line: meta[:line] || state.line}
+
+  @doc "Gives values to variables."
+  @spec bind(t(), %{term() => Value.t()}) :: t()
+  def bind(state, variables), do: %{state | env: Map.merge(state.env, variables)}
+
+  @doc "The value of a variable."
+  @spec variable(t(), {atom(), keyword(), atom()}) :: {:ok, Value.t()} | :error
+  def variable(state, variable), do: Map.fetch(state.env, Reader.variable(variable))
+
+  # -- Names and facts --------------------------------------------------------------------------
+
+  @doc "A new symbol that can be anything of its sort."
+  @spec fresh(t(), sort()) :: {Term.t(), t()}
+  def fresh(state, sort) do
+    symbol = {:x, state.next}
+    {symbol, add(%{state | next: state.next + 1}, {:declare, symbol, [], sort})}
+  end
+
+  @doc "Gives a large term a short name. A small one stays as it is."
+  @spec name(t(), Term.t(), sort()) :: {Term.t(), t()}
+  def name(state, term, sort) do
+    if Term.larger?(term, @unnamed) do
+      symbol = {:x, state.next}
+      {symbol, add(%{state | next: state.next + 1}, {:define, symbol, sort, term})}
+    else
+      {term, state}
+    end
+  end
+
+  @doc "Gives the term of a value a short name. What is known about it stays."
+  @spec name_value(t(), Value.t()) :: {Value.t(), t()}
+  def name_value(state, value) do
+    {term, state} = name(state, value.term, :V)
+    {%{value | term: term}, state}
+  end
+
+  @doc """
+  An unknown function that gives equal results for equal arguments.
+
+  The same key, sort and number of arguments give the same function.
+  """
+  @spec apply_unknown(t(), term(), sort(), [Term.t()]) :: {Term.t(), t()}
+  def apply_unknown(state, key, sort, arguments) do
+    id = {key, sort, length(arguments)}
+
+    case state.functions do
+      %{^id => symbol} ->
+        {application(symbol, arguments), state}
+
+      functions ->
+        symbol = {if(arguments == [], do: :x, else: :f), state.next}
+        sorts = Enum.map(arguments, fn _ -> :V end)
+        state = %{state | next: state.next + 1, functions: Map.put(functions, id, symbol)}
+        {application(symbol, arguments), add(state, {:declare, symbol, sorts, sort})}
+    end
+  end
+
+  defp application(symbol, []), do: symbol
+  defp application(symbol, arguments), do: {symbol, arguments}
+
+  @doc """
+  Adds something that holds for every run of the program.
+
+  A fact with an owner is left out of a question that does not use the owner. Leaving a fact out can lose
+  a proof. It can never create one.
+  """
+  @spec fact(t(), Term.t(), Term.symbol() | :maps | nil) :: t()
+  def fact(state, term, owner \\ nil)
+  def fact(state, true, _), do: state
+
+  def fact(state, term, owner) do
+    if MapSet.member?(state.facts, {owner, term}) do
+      state
+    else
+      add(%{state | facts: MapSet.put(state.facts, {owner, term})}, {:fact, owner, term})
+    end
+  end
+
+  defp add(state, item), do: %{state | items: [item | state.items]}
+
+  # -- Literals ---------------------------------------------------------------------------------
+
+  @doc "The value of an Elixir term that is written in the program."
+  @spec literal(t(), term()) :: {Value.t(), t()}
+  def literal(state, term) when is_integer(term) do
+    {Value.new({:I, [term]}, {:literal, term}), state}
+  end
+
+  def literal(state, term) when is_atom(term) do
+    {number, state} = atom_number(state, term)
+    {Value.new({:A, [number]}, {:literal, term}), state}
+  end
+
+  def literal(state, []), do: {Value.new(:N, {:literal, []}), state}
+
+  def literal(state, term) when is_binary(term) do
+    {number, state} = literal_number(state, :binary, term)
+    state = fact(state, {:=, [{:blen, [number]}, byte_size(term)]})
+    {Value.new({:B, [number]}, {:literal, term}), state}
+  end
+
+  def literal(state, term) when is_float(term) do
+    {number, state} = literal_number(state, :float, term)
+    state = fact(state, {:=, [{:kind, [number]}, 0]})
+    {Value.new({:O, [number]}, {:literal, term}), state}
+  end
+
+  def literal(state, [head | tail]) do
+    {head, state} = literal(state, head)
+    {tail, state} = literal(state, tail)
+    cons(state, head, tail)
+  end
+
+  def literal(state, term) when is_tuple(term) do
+    {values, state} = literals(state, Tuple.to_list(term))
+    tuple(state, values)
+  end
+
+  def literal(state, term) when is_map(term) do
+    {pairs, state} =
+      Enum.map_reduce(Map.to_list(term), state, fn {key, value}, state ->
+        {key, state} = literal(state, key)
+        {value, state} = literal(state, value)
+        {{key, value}, state}
+      end)
+
+    map(state, pairs)
+  end
+
+  # A function, a process id or an odd bitstring that a macro put into the code.
+  def literal(state, _), do: unknown(state, "a literal of an unusual kind")
+
+  defp literals(state, terms), do: Enum.map_reduce(terms, state, &literal(&2, &1))
+
+  @doc "The value of an atom. Atoms are numbered as they appear."
+  @spec atom(t(), atom()) :: {Value.t(), t()}
+  def atom(state, atom), do: literal(state, atom)
+
+  defp atom_number(state, atom) do
+    case state.atoms do
+      %{^atom => number} ->
+        {number, state}
+
+      atoms ->
+        number = map_size(atoms)
+        {number, %{state | atoms: Map.put(atoms, atom, number)}}
+    end
+  end
+
+  # Literals get negative numbers, different for different content.
+  defp literal_number(state, kind, term) do
+    key = {kind, :erlang.term_to_binary(term)}
+
+    case state.literals do
+      %{^key => number} ->
+        {number, state}
+
+      literals ->
+        number = -(map_size(literals) + 1)
+        {number, %{state | literals: Map.put(literals, key, number)}}
+    end
+  end
+
+  @doc "A number that stands for a key. Different keys have different numbers."
+  @spec label(t(), term()) :: {Term.t(), t()}
+  def label(state, key) do
+    {number, state} = literal_number(state, :label, key)
+    {{:I, [number]}, state}
+  end
+
+  @doc "The value `true` if the condition holds, and otherwise `false`."
+  @spec boolean(t(), Term.t()) :: {Value.t(), t()}
+  def boolean(state, condition) when is_boolean(condition), do: literal(state, condition)
+
+  def boolean(state, condition) do
+    {condition, state} = name(state, condition, :Bool)
+    {Value.new({:ite, [condition, {:A, [1]}, {:A, [0]}]}, {:boolean, condition}), state}
+  end
+
+  # -- Building values --------------------------------------------------------------------------
+
+  @doc "The list `[head | tail]`."
+  @spec cons(t(), Value.t(), Value.t()) :: {Value.t(), t()}
+  def cons(state, head, tail) do
+    name_value(state, Value.new({:C, [head.term, tail.term]}, {:cons, head, tail}))
+  end
+
+  @doc "A list with these elements and this tail."
+  @spec list(t(), [Value.t()], Value.t() | nil) :: {Value.t(), t()}
+  def list(state, elements, tail \\ nil) do
+    tail = tail || Value.new(:N, {:literal, []})
+
+    elements
+    |> Enum.reverse()
+    |> Enum.reduce({tail, state}, fn element, {list, state} -> cons(state, element, list) end)
+  end
+
+  @doc "A tuple with these elements."
+  @spec tuple(t(), [Value.t()]) :: {Value.t(), t()}
+  def tuple(state, values) do
+    elements = List.foldr(values, :TN, fn value, rest -> {:TC, [value.term, rest]} end)
+    name_value(state, Value.new({:T, [elements]}, {:tuple, values}))
+  end
+
+  @doc "A map with these pairs. A later pair replaces an earlier one with the same key."
+  @spec map(t(), [{Value.t(), Value.t()}]) :: {Value.t(), t()}
+  def map(state, pairs) do
+    array =
+      Enum.reduce(pairs, :nomap, fn {key, value}, array ->
+        {:store, [array, key.term, {:some, [value.term]}]}
+      end)
+
+    known = if literal_keys?(pairs), do: {:map, put_pairs(%{}, pairs)}
+    map_from_array(state, array, known)
+  end
+
+  @doc """
+  A binary made by joining binaries.
+
+  Joined parts are kept apart, so `a <> (b <> c)` and `(a <> b) <> c` become the same text.
+  """
+  @spec text(t(), [Value.t()]) :: {Value.t(), t()}
+  def text(state, parts) do
+    case parts |> Enum.flat_map(&text_parts/1) |> join_literals() do
+      [] ->
+        literal(state, "")
+
+      [%Value{} = part] ->
+        {part, state}
+
+      [literal] when is_binary(literal) ->
+        literal(state, literal)
+
+      parts ->
+        {parts, state} = Enum.map_reduce(parts, state, &text_part/2)
+        {number, state} = apply_unknown(state, :text, :Int, Enum.map(parts, & &1.term))
+        sizes = Enum.map(parts, &{:blen, [Term.field(:b, &1.term)]})
+        binaries = Enum.map(parts, &Value.is(:B, &1))
+        size = {:=, [{:blen, [number]}, {:+, sizes}]}
+        state = fact(state, {:"=>", [Term.all(binaries), size]})
+        {Value.new({:B, [number]}, {:text, parts}), state}
+    end
+  end
+
+  defp text_parts(%Value{known: {:text, parts}}), do: Enum.flat_map(parts, &text_parts/1)
+  defp text_parts(%Value{known: {:literal, ""}}), do: []
+  defp text_parts(%Value{known: {:literal, literal}}) when is_binary(literal), do: [literal]
+  defp text_parts(part), do: [part]
+
+  defp join_literals([a, b | rest]) when is_binary(a) and is_binary(b),
+    do: join_literals([a <> b | rest])
+
+  defp join_literals([part | rest]), do: [part | join_literals(rest)]
+  defp join_literals([]), do: []
+
+  defp text_part(literal, state) when is_binary(literal), do: literal(state, literal)
+  defp text_part(value, state), do: {value, state}
+
+  @doc "The map `map` with these pairs written into it."
+  @spec put(t(), Value.t(), [{Value.t(), Value.t()}]) :: {Value.t(), t()}
+  def put(state, map, pairs) do
+    array =
+      Enum.reduce(pairs, content(map), fn {key, value}, array ->
+        {:store, [array, key.term, {:some, [value.term]}]}
+      end)
+
+    known =
+      with {:map, fields} <- fields(map), true <- literal_keys?(pairs) do
+        {:map, put_pairs(fields, pairs)}
+      else
+        _ -> nil
+      end
+
+    map_from_array(state, array, known)
+  end
+
+  @doc "The map `map` without a key."
+  @spec delete(t(), Value.t(), Value.t()) :: {Value.t(), t()}
+  def delete(state, map, key) do
+    known =
+      with {:map, fields} <- fields(map), {:literal, key} <- key.known do
+        {:map, Map.delete(fields, key)}
+      else
+        _ -> nil
+      end
+
+    map_from_array(state, {:store, [content(map), key.term, :none]}, known)
+  end
+
+  defp fields(%Value{known: {:map, fields}}), do: {:map, fields}
+  defp fields(_), do: nil
+
+  defp literal_keys?(pairs),
+    do: Enum.all?(pairs, fn {key, _} -> match?({:literal, _}, key.known) end)
+
+  defp put_pairs(fields, pairs) do
+    Enum.reduce(pairs, fields, fn {%{known: {:literal, key}}, value}, fields ->
+      Map.put(fields, key, value)
+    end)
+  end
+
+  # `mk` numbers map contents and `cont` goes back, so equal contents are equal maps.
+  defp map_from_array(state, array, known) do
+    {array, state} = name(state, array, :Array)
+    symbol = {:x, state.next}
+    state = %{state | next: state.next + 1}
+    state = add(state, {:define, symbol, :V, {:M, [{:mk, [array]}]}})
+    state = fact(state, {:=, [{:cont, [{:mk, [array]}]}, array]}, symbol)
+    {Value.new(symbol, known), state}
+  end
+
+  @doc "The content of a map, as an array from keys to optional values."
+  @spec content(Value.t()) :: Term.t()
+  def content(map), do: {:cont, [Term.field(:m, map.term)]}
+
+  @doc """
+  Looks up a key in a map: whether it is there, and its value if it is.
+
+  The value has no meaning when the key is not there.
+  """
+  @spec lookup(t(), Value.t(), Value.t()) :: {Term.t(), Value.t(), t()}
+  def lookup(state, %Value{known: {:map, fields}}, %Value{known: {:literal, key}}) do
+    case fields do
+      %{^key => value} -> {true, value, state}
+      _ -> {false, nothing(), state}
+    end
+  end
+
+  def lookup(state, map, key) do
+    state = note_key(state, key)
+    {entry, state} = name(state, {:select, [content(map), key.term]}, :Entry)
+    {Term.is(:some, entry), Value.new(Term.field(:val, entry)), state}
+  end
+
+  @doc """
+  States that the empty map does not have a key.
+
+  Said for each key that is looked at. A constant array would say it once, but is outside the engine's
+  strictest mode.
+  """
+  @spec note_key(t(), Value.t()) :: t()
+  def note_key(state, key), do: fact(state, {:=, [{:select, [:nomap, key.term]}, :none]}, :maps)
+
+  @doc "States that equal contents mean equal maps, for a map that came from outside."
+  @spec note_map(t(), Value.t()) :: t()
+  def note_map(state, %Value{known: known}) when known != nil, do: state
+
+  def note_map(state, value) do
+    number = Term.field(:m, value.term)
+    same = {:=, [{:mk, [{:cont, [number]}]}, number]}
+    fact(state, {:"=>", [Term.is(:M, value.term), same]}, :maps)
+  end
+
+  # -- What is not understood --------------------------------------------------------------------
+
+  @doc "A value that stands where nothing sensible can: the result of something that always raises."
+  @spec nothing() :: Value.t()
+  def nothing, do: Value.new(:N, {:literal, []})
+
+  @doc "A value that can be anything, and the reason why."
+  @spec unknown(t(), term()) :: {Value.t(), t()}
+  def unknown(state, what) do
+    {symbol, state} = state |> note_unknown(what) |> fresh(:V)
+    {Value.new(symbol), state}
+  end
+
+  @doc "A condition that can go either way, and the reason why."
+  @spec unknown_condition(t(), term()) :: {Term.t(), t()}
+  def unknown_condition(state, what), do: state |> note_unknown(what) |> fresh(:Bool)
+
+  @doc "Remembers a part of the program that was not understood."
+  @spec note_unknown(t(), term()) :: t()
+  def note_unknown(state, what) do
+    unknown = %{what: what, module: state.module, line: state.line}
+    if unknown in state.unknowns, do: state, else: %{state | unknowns: [unknown | state.unknowns]}
+  end
+
+  @doc """
+  What something unknown but repeatable gives for these values: a value, and whether it returns at all.
+
+  Equal values get equal answers.
+  """
+  @spec answer(t(), term(), [Value.t()]) :: {Value.t(), Term.t(), t()}
+  def answer(state, key, values) do
+    terms = Enum.map(values, & &1.term)
+    {value, state} = apply_unknown(state, {:value, key}, :V, terms)
+    {raises, state} = apply_unknown(state, {:raises, key}, :Bool, terms)
+    {value, state} = name(state, value, :V)
+    {raises, state} = name(state, raises, :Bool)
+    {Value.new(value), raises, state}
+  end
+
+  @doc """
+  Asks the outside world something: a call with effects, or one that cannot be followed.
+
+  It can return anything, or not return. When two versions are compared, the world gives the same answer if the
+  same things were asked before, and the same is asked now.
+  """
+  @spec effect(t(), term(), [Value.t()]) :: {Value.t(), Term.t(), t()}
+  def effect(%__MODULE__{repeatable: false} = state, _, _) do
+    {value, state} = fresh(state, :V)
+    {raises, state} = fresh(state, :Bool)
+    {Value.new(value), raises, state}
+  end
+
+  def effect(state, key, arguments) do
+    {label, state} = label(state, key)
+    call = List.foldr([label | Enum.map(arguments, & &1.term)], :TN, &{:TC, [&1, &2]})
+    {history, state} = name(state, {:C, [{:T, [call]}, state.history]}, :V)
+    {value, state} = apply_unknown(state, :world_answers, :V, [history])
+    {raises, state} = apply_unknown(state, :world_raises, :Bool, [history])
+
+    # After a raise nothing is asked any more.
+    earlier = Term.any([state.before, state.raised])
+    {history, state} = name(state, Term.if_then(earlier, state.history, history), :V)
+    {Value.new(value), raises, %{state | history: history}}
+  end
+
+  # -- Functions as values -----------------------------------------------------------------------
+
+  @doc """
+  A function that the program makes at some place.
+
+  In the VM, two functions are equal only if they were made at the same place from the same values. Functions
+  with equal text from two places are therefore told apart. When two versions are compared, the first place with
+  some text in one version is matched with the first such place in the other, because they behave the same.
+  """
+  @spec function(t(), term(), term(), [Value.t()], Value.function_value(), arity()) ::
+          {Value.t(), t()}
+  def function(state, text, place, taken, function, arity) do
+    {number, state} = place_number(state, text, place)
+    key = {:made, text, number}
+    {identity, state} = apply_unknown(state, key, :Int, Enum.map(taken, & &1.term))
+    state = fact(state, {:=, [{:kind, [identity]}, 2]})
+    value = Value.new({:O, [identity]}, {:function, function})
+    {value, %{state | made: [{state.side, value, arity} | state.made]}}
+  end
+
+  defp place_number(state, text, place) do
+    places = Map.get(state.closures, {state.side, text}, %{})
+    places = Map.put_new(places, place, map_size(places))
+    {places[place], %{state | closures: Map.put(state.closures, {state.side, text}, places)}}
+  end
+
+  # -- Raising and branching ---------------------------------------------------------------------
+
+  @doc "From here on, something has raised if the condition holds."
+  @spec raise_if(t(), Term.t(), term()) :: t()
+  def raise_if(state, false, _), do: state
+
+  def raise_if(state, condition, reason) do
+    {condition, state} = name(state, condition, :Bool)
+    earlier = Term.any([state.before, state.raised])
+
+    site = %{
+      when: Term.all([Term.negate(earlier), condition | state.path]),
+      reason: reason,
+      module: state.module,
+      function: state.function,
+      line: state.line
+    }
+
+    {raised, state} = name(state, Term.any([state.raised, condition]), :Bool)
+    sites = if site.when == false, do: state.sites, else: [site | state.sites]
+    %{state | raised: raised, sites: sites}
+  end
+
+  @doc """
+  Reads both branches of a decision and joins them.
+
+  A branch that cannot be taken is not read. Variables that are bound inside a branch are gone afterwards.
+  """
+  @spec branch(t(), Term.t(), (t() -> {Value.t(), t()}), (t() -> {Value.t(), t()})) ::
+          {Value.t(), t()}
+  def branch(state, true, yes, _), do: scoped(state, yes)
+  def branch(state, false, _, no), do: scoped(state, no)
+
+  def branch(state, condition, yes, no) do
+    {condition, state} = name(state, condition, :Bool)
+    {before, state} = name(state, Term.any([state.before, state.raised]), :Bool)
+    {value1, after1} = in_branch(state, state, condition, before, yes)
+    {value2, after2} = in_branch(after1, state, Term.negate(condition), before, no)
+    {value, joined} = either(after2, condition, {value1, after1.raised}, {value2, after2.raised})
+
+    {raised, joined} = name(joined, Term.if_then(condition, after1.raised, after2.raised), :Bool)
+    {raised, joined} = name(joined, Term.any([state.raised, raised]), :Bool)
+    {history, joined} = name(joined, Term.if_then(condition, after1.history, after2.history), :V)
+    {value, restore(%{joined | raised: raised, history: history}, state)}
+  end
+
+  @doc "Reads something whose variables are gone afterwards."
+  @spec scoped(t(), (t() -> {Value.t(), t()})) :: {Value.t(), t()}
+  def scoped(state, fun) do
+    {value, inner} = fun.(state)
+    {value, %{inner | env: state.env}}
+  end
+
+  # `state` has the names and facts so far, `outer` the point where the decision was made.
+  defp in_branch(state, outer, condition, before, fun) do
+    fun.(%{
+      restore(state, outer)
+      | path: [condition | outer.path],
+        before: before,
+        raised: false,
+        history: outer.history
+    })
+  end
+
+  defp restore(inner, outer) do
+    %{inner | env: outer.env, path: outer.path, before: outer.before, line: outer.line}
+  end
+
+  # The value of a branch that always raises does not matter.
+  defp either(state, _, {_, true}, {value, _}), do: {value, state}
+  defp either(state, _, {value, _}, {_, true}), do: {value, state}
+  defp either(state, condition, {yes, _}, {no, _}), do: choose(state, condition, yes, no)
+
+  @doc "The first value if the condition holds, and otherwise the second."
+  @spec choose(t(), Term.t(), Value.t(), Value.t()) :: {Value.t(), t()}
+  def choose(state, true, yes, _), do: {yes, state}
+  def choose(state, false, _, no), do: {no, state}
+
+  def choose(state, condition, yes, no) do
+    case {Value.condition(yes), Value.condition(no)} do
+      {left, right} when left != nil and right != nil ->
+        boolean(state, Term.if_then(condition, left, right))
+
+      _ ->
+        term = Term.if_then(condition, yes.term, no.term)
+        name_value(state, Value.new(term, known_either(condition, yes, no)))
+    end
+  end
+
+  defp known_either(_, same, same), do: same.known
+
+  defp known_either(condition, yes, no) do
+    if yes.known != nil and no.known != nil, do: {:either, condition, yes, no}
+  end
+end
