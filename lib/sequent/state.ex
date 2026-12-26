@@ -71,8 +71,11 @@ defmodule Sequent.State do
         }
   @type unknown :: %{what: term(), at: position()}
 
-  @typedoc "A place that may fail, the condition under which it is the first to fail, and what goes wrong."
-  @type site :: %{when: Term.t(), reason: term(), at: position()}
+  @typedoc """
+  A place that may fail, the condition under which it is the first to fail, and what goes wrong. `cause` is the condition
+  that was given to `raise_if/3`.
+  """
+  @type site :: %{when: Term.t(), reason: term(), at: position(), cause: Term.t()}
 
   @typedoc "A function that is being read, how large its arguments were, and where it was called."
   @type frame :: %{
@@ -677,19 +680,40 @@ defmodule Sequent.State do
   @spec raise_if(t(), Term.t(), term()) :: t()
   def raise_if(state, false, _), do: state
 
-  def raise_if(state, condition, reason) do
-    {condition, state} = name(state, condition, :Bool)
+  def raise_if(state, cause, reason) do
+    {condition, state} = name(state, cause, :Bool)
     earlier = Term.any([state.before, state.raised])
 
     site = %{
       when: Term.all([Term.negate(earlier), condition | state.path]),
       reason: reason,
-      at: position(state)
+      at: position(state),
+      cause: cause
     }
 
     {raised, state} = name(state, Term.any([state.raised, condition]), :Bool)
     sites = if site.when == false, do: state.sites, else: [site | state.sites]
     %{state | raised: raised, sites: sites}
+  end
+
+  @doc "Is this about something that was not understood? It may raise, and it may just as well run forever."
+  @spec unknown_reason?(term()) :: boolean()
+  def unknown_reason?({kind, _}), do: kind in [:unknown, :unknown_call]
+  def unknown_reason?(_), do: false
+
+  @doc """
+  The condition that something unknown runs forever, given the condition that it does not return.
+
+  The same call with equal arguments gives the same condition.
+  """
+  @spec endless(t(), Term.t()) :: {Term.t(), t()}
+  def endless(state, cause) do
+    named = Enum.find_value(state.items, &(match?({:define, ^cause, _, _}, &1) and elem(&1, 3)))
+
+    case named || cause do
+      {{:f, _} = symbol, arguments} -> apply_unknown(state, {:endless, symbol}, :Bool, arguments)
+      other -> apply_unknown(state, {:endless, other}, :Bool, [])
+    end
   end
 
   @doc "What goes wrong at a site, without the values that belong to one check."

@@ -222,16 +222,13 @@ defmodule Sequent.Test.Laws do
   # The world does not answer the same question in the same way twice.
   def trap_ask_twice(x, _), do: random(x) === random(x)
 
-  def sure_ask_once(x, _),
-    do:
-      (try do
-         a = random(x)
-         a === a
-       rescue
-         _ -> true
-       catch
-         _, _ -> true
-       end)
+  # It may not answer at all, and no handler helps then. So this holds only if the call returns.
+  def returning_ask_once(x, _) do
+    a = random(x)
+    a === a
+  catch
+    _, _ -> true
+  end
 
   # A failure on the way makes the whole claim fail, even if its value is not used.
   def trap_unused_failure(x, _),

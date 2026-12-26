@@ -116,7 +116,7 @@ defmodule Sequent.Claim do
         end
       end)
 
-    {foreign, own} = Enum.split_with(remaining, &unknown?/1)
+    {foreign, own} = Enum.split_with(remaining, &State.unknown_reason?(&1.reason))
     answer = %{answer | sites: own ++ foreign, unknowns: unknowns(state)}
 
     cond do
@@ -147,9 +147,6 @@ defmodule Sequent.Claim do
     end)
     |> Enum.sort_by(&{&1.at.module, &1.at.line, &1.reason})
   end
-
-  defp unknown?(%{reason: {kind, _}}), do: kind in [:unknown, :unknown_call]
-  defp unknown?(_), do: false
 
   defp returning(%{reason: {_, what}, at: at}), do: {:returns, what, at}
 

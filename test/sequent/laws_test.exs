@@ -68,6 +68,7 @@ defmodule Sequent.LawsTest do
 
     %{
       sure: Enum.filter(laws, &named?(&1, "sure_")),
+      returning: Enum.filter(laws, &named?(&1, "returning_")),
       traps: Enum.filter(laws, &named?(&1, "trap_"))
     }
   end
@@ -95,8 +96,9 @@ defmodule Sequent.LawsTest do
     _, _ -> false
   end
 
-  test "sure laws are proved and traps are not", %{sure: sure, traps: traps} do
+  test "sure laws are proved and traps are not", %{sure: sure, traps: traps} = context do
     program = Program.new(unread: [World])
+    traps = context.returning ++ traps
 
     {:ok, answers} =
       Engine.map(sure ++ traps, [], fn law, session ->
@@ -110,12 +112,30 @@ defmodule Sequent.LawsTest do
     assert for({law, {:rejected, _} = answer} <- answers, do: {law, answer}) == []
   end
 
+  test "a law about the outside world holds if the world answers", %{returning: returning} do
+    program = Program.new(unread: [World])
+
+    {:ok, answers} =
+      Engine.map(returning, [], fn law, session ->
+        {returns, value, state} = read(program, law)
+        Engine.prove(session, Problem.holds(state, Term.any([Term.negate(returns), value])).text)
+      end)
+
+    assert answers == Enum.map(returning, fn _ -> :proved end)
+    assert returning != []
+  end
+
   defp question(program, law) do
+    {returns, value, state} = read(program, law)
+    Problem.holds(state, Term.all([returns, value]))
+  end
+
+  defp read(program, law) do
     state = State.new(program)
     {x, state} = State.fresh(state, :V)
     {y, state} = State.fresh(state, :V)
     {result, state} = Call.read(state, {:new, Laws, law, 2}, [Value.new(x), Value.new(y)])
     {yes, state} = State.literal(state, true)
-    Problem.holds(state, Term.all([Term.negate(state.raised), Value.same(result, yes)]))
+    {Term.negate(state.raised), Value.same(result, yes), state}
   end
 end

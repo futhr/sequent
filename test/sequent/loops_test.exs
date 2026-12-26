@@ -27,7 +27,7 @@ defmodule Sequent.LoopsTest do
 
   test "a function that may run forever is never proved to return", %{answers: answers} do
     traps = named(answers, "trap_")
-    assert length(traps) == 15
+    assert length(traps) == 18
     assert [] == for({_, :proved} = trap <- traps, do: trap)
   end
 

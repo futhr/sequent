@@ -6,6 +6,8 @@ defmodule Sequent.Eval.Try do
   and the exception that `rescue` would see. A `throw` of a known value stays known, and so does an exception that
   the program built itself. Everything else about a failure is unknown, but the same failure gives the same
   three values.
+
+  A call that is not understood may also run forever. No handler ends that, so then the whole `try` does not return.
   """
 
   alias Sequent.Eval
@@ -30,7 +32,7 @@ defmodule Sequent.Eval.Try do
     # With handlers, the failure of the body is over. Without them, it goes on.
     after_body =
       if handled?,
-        do: %{body | raised: state.raised, sites: state.sites},
+        do: endless(%{body | raised: state.raised, sites: state.sites}, sites),
         else: %{body | raised: Term.any([state.raised, body.raised])}
 
     {value, done} =
@@ -42,6 +44,23 @@ defmodule Sequent.Eval.Try do
       )
 
     if options[:after], do: finally(done, value, options[:after], earlier), else: {value, done}
+  end
+
+  defp endless(state, sites) do
+    sites
+    |> Enum.reverse()
+    |> Enum.filter(&State.unknown_reason?(&1.reason))
+    |> Enum.reduce(state, fn site, state ->
+      {endless, state} = State.endless(state, site.cause)
+      # The place is the call, not the `try` around it.
+      case State.raise_if(state, Term.all([site.when, endless]), site.reason) do
+        %{sites: [added | earlier]} = after_call when earlier == state.sites ->
+          %{after_call | sites: [%{added | at: site.at, cause: site.cause} | earlier]}
+
+        after_call ->
+          after_call
+      end
+    end)
   end
 
   defp otherwise(state, nil, value), do: {value, state}
@@ -154,9 +173,9 @@ defmodule Sequent.Eval.Try do
     end
   end
 
-  defp error?({kind, _}) when kind in [:throw, :exit, :unknown, :unknown_call], do: false
+  defp error?({kind, _}) when kind in [:throw, :exit], do: false
   defp error?({:not_handled, _, _}), do: false
-  defp error?(_), do: true
+  defp error?(reason), do: not State.unknown_reason?(reason)
 
   # The failure depends on the code, on the values it takes from outside, and on what the world has said.
   defp unknown(state, code, error?) do

@@ -145,6 +145,43 @@ defmodule Sequent.Test.Loops do
     _ -> 0
   end
 
+  # Nor is anything caught here. A handler for all failures does not end a loop.
+  @spec trap_caught(integer()) :: integer()
+  def trap_caught(n) do
+    trap_caught(n)
+  catch
+    _, _ -> 0
+  end
+
+  @spec trap_caught_elsewhere(integer()) :: integer()
+  def trap_caught_elsewhere(n) do
+    forever(n)
+  catch
+    _, _ -> 0
+  end
+
+  @spec trap_caught_within(integer()) :: integer()
+  def trap_caught_within(n) do
+    try do
+      forever(n)
+    after
+      :done
+    end
+  catch
+    _, _ -> 0
+  end
+
+  @spec ends_caught([integer()]) :: integer()
+  def ends_caught(numbers) do
+    div(1, ends_caught_sum(numbers))
+  catch
+    _, _ -> 0
+  end
+
+  @spec ends_caught_sum([integer()]) :: integer()
+  def ends_caught_sum([]), do: 0
+  def ends_caught_sum([first | rest]), do: first + ends_caught_sum(rest)
+
   @spec trap_raises_at_the_end([integer()]) :: integer()
   def trap_raises_at_the_end([last]), do: div(1, last)
   def trap_raises_at_the_end([_ | rest]), do: trap_raises_at_the_end(rest)
