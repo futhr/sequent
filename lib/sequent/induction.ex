@@ -22,6 +22,7 @@ defmodule Sequent.Induction do
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Termination.Measure
+  alias Sequent.Value
 
   @fuel 12_000
   # So many smaller instances are given at once.
@@ -234,18 +235,19 @@ defmodule Sequent.Induction do
           call <- Enum.reverse(calls),
           change = change(variables, Enum.zip(arguments, call)),
           change != %{},
-          uniq: true,
           do: change
+
+    changes = Enum.uniq_by(changes, &Value.only_terms/1)
 
     together =
       for {a, at} <- Enum.with_index(changes),
           b <- Enum.drop(changes, at + 1),
           both = Map.merge(a, b),
-          both == Map.merge(b, a),
+          Value.only_terms(both) == Value.only_terms(Map.merge(b, a)),
           do: both
 
     (changes ++ together)
-    |> Enum.uniq()
+    |> Enum.uniq_by(&Value.only_terms/1)
     |> Enum.sort_by(fn change -> not Enum.any?(apart, &is_map_key(change, &1.term)) end)
     |> Enum.take(@most_instances)
     |> Enum.map(fn change -> Enum.map(variables, &Map.get(change, &1.term, &1)) end)

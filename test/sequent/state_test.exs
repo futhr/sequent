@@ -121,4 +121,21 @@ defmodule Sequent.StateTest do
     assert Value.same(value, literal!(state, false)) == Term.negate(condition)
     assert Value.same(value, literal!(state, nil)) == false
   end
+
+  # Written out, this value has four million parts. It takes up a few lines, because its parts are shared.
+  test "calls are told apart without walking through what is known about their arguments" do
+    shared =
+      Enum.reduce(1..22, Value.new({:x, 0}), fn number, value ->
+        Value.new({:x, number}, {:cons, value, value})
+      end)
+
+    calls =
+      for number <- 1..40,
+          do: %{function: {:new, A, :b, 2}, arguments: [Value.new(number), shared], raises: false}
+
+    state = State.new(Program.new())
+    {time, state} = :timer.tc(fn -> State.note_calls(state, calls ++ calls) end, :millisecond)
+    assert length(state.calls) == 40
+    assert time < 1_000
+  end
 end

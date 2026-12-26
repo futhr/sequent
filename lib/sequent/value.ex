@@ -193,4 +193,22 @@ defmodule Sequent.Value do
   end
 
   defp sum(values, depth), do: values |> Enum.map(&weight(&1, depth)) |> Enum.sum()
+
+  @doc """
+  The same map with the term of each value in place of the value.
+
+  Maps of values are compared in this form. What is known about a value can hold other values many times over, and to compare
+  or to hash it means to walk through all of that.
+
+      iex> value = Sequent.Value.new({:x, 1}, {:literal, 1})
+      iex> Sequent.Value.only_terms(%{0 => value, steps: 2})
+      %{0 => {:x, 1}, steps: 2}
+  """
+  @spec only_terms(map()) :: map()
+  def only_terms(map) do
+    Map.new(map, fn
+      {key, %__MODULE__{term: term}} -> {key, term}
+      other -> other
+    end)
+  end
 end

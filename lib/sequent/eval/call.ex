@@ -518,9 +518,10 @@ defmodule Sequent.Eval.Call do
       %{
         inner
         | fuel: state.fuel - fuel + inner.fuel,
-          calls: Enum.uniq(inner.calls ++ state.calls),
+          calls: state.calls,
           equations: Map.update!(inner.equations, :unfolded, &[unfolded | &1])
       }
+      |> State.note_calls(inner.calls)
       |> State.fact(Term.equal(raises, raised))
       |> State.fact(Term.any([raises, Term.equal(value.term, read.term)]))
 

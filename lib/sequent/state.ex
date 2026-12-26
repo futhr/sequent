@@ -623,9 +623,16 @@ defmodule Sequent.State do
   @doc "Remembers a call of a pure function that was not followed: its arguments, and the condition that it does not return."
   @spec note_call(t(), Program.function_id(), [Value.t()], Term.t()) :: t()
   def note_call(state, function, arguments, raises) do
-    call = %{function: function, arguments: arguments, raises: raises}
-    if call in state.calls, do: state, else: %{state | calls: [call | state.calls]}
+    note_calls(state, [%{function: function, arguments: arguments, raises: raises}])
   end
+
+  @doc "Adds such calls to those that the state remembers already."
+  @spec note_calls(t(), [map()]) :: t()
+  def note_calls(state, calls),
+    do: %{state | calls: Enum.uniq_by(calls ++ state.calls, &call_key/1)}
+
+  # Not the whole values. What is known about one can hold others many times over, and all of it would be walked through.
+  defp call_key(call), do: {call.function, Enum.map(call.arguments, & &1.term), call.raises}
 
   @doc """
   Remembers that two values can be the same. This is a hint where to look for a use of a fact, see `Sequent.Facts`. Nothing

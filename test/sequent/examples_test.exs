@@ -9,6 +9,7 @@ defmodule Sequent.ExamplesTest do
   doctest Sequent.Shapes
   doctest Sequent.Termination
   doctest Sequent.Termination.Measure
+  doctest Sequent.Value
 
   # An example that no test runs is soon wrong, and nobody notices.
   test "all examples are run" do

@@ -558,10 +558,12 @@ defmodule Sequent.Facts do
   defp all_match([], [], bound, _), do: [bound]
 
   defp all_match([pattern | patterns], [value | values], bound, index) do
-    for bound <- match(pattern, value, bound, index),
-        bound <- all_match(patterns, values, bound, index),
-        uniq: true,
-        do: bound
+    bounds =
+      for bound <- match(pattern, value, bound, index),
+          bound <- all_match(patterns, values, bound, index),
+          do: bound
+
+    Enum.uniq_by(bounds, &Value.only_terms/1)
   end
 
   defp match({:var, _, number}, value, bound, index) do
@@ -577,10 +579,12 @@ defmodule Sequent.Facts do
   end
 
   defp match(pattern, value, bound, index) do
-    for {found, steps} <- same(value, index),
-        bound <- shape(pattern, found, further(bound, steps), index),
-        uniq: true,
-        do: bound
+    bounds =
+      for {found, steps} <- same(value, index),
+          bound <- shape(pattern, found, further(bound, steps), index),
+          do: bound
+
+    Enum.uniq_by(bounds, &Value.only_terms/1)
   end
 
   defp further(bound, steps), do: %{bound | steps: bound.steps + steps}
