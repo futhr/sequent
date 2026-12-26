@@ -9,6 +9,7 @@ defmodule Sequent.Trial do
   module, see `Sequent.Twin`. A public function is always run itself.
   """
 
+  alias Sequent.Calls
   alias Sequent.Contract
   alias Sequent.Generate
   alias Sequent.Goal
@@ -47,7 +48,7 @@ defmodule Sequent.Trial do
 
   @doc """
   Runs a function `count` times. Gives `nil` when it cannot be run: it has effects, it is private and its module has no
-  twin, or its `@spec` has a part for which no values can be made.
+  twin, a module that it needs is missing where it would run, or its `@spec` has a part for which no values can be made.
 
   With a `Sequent.Peer` it runs in that VM, and otherwise in this one.
   """
@@ -64,15 +65,10 @@ defmodule Sequent.Trial do
     scope = Form.scope(side, module, bounds)
     requires = conditions(program, function)
     twin = if side == :new, do: Twin.of(program, module)
-    public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
 
     call =
-      cond do
-        not Purity.pure?(program, function) -> nil
-        public? and requires == [] -> calls({module, name, arity}, peer)
-        twin == nil -> nil
-        true -> planned(plan(twin, requires, {if(public?, do: module, else: twin), name}), peer)
-      end
+      if Purity.pure?(program, function) and there?(program, [function | requires], peer),
+        do: call(program, function, {twin, requires}, peer)
 
     if call do
       types = Enum.map(types, &{&1, scope})
@@ -88,6 +84,17 @@ defmodule Sequent.Trial do
     end
   end
 
+  # How to call the function, or `nil`.
+  defp call(program, {side, module, name, arity}, {twin, requires}, peer) do
+    public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
+
+    cond do
+      public? and requires == [] -> calls({module, name, arity}, peer)
+      twin == nil -> nil
+      true -> planned(plan(twin, requires, {if(public?, do: module, else: twin), name}), peer)
+    end
+  end
+
   @doc """
   Runs a law or an `@ensures` `count` times, as `run/5` does for a function.
   """
@@ -98,7 +105,7 @@ defmodule Sequent.Trial do
     twin = Twin.of(program, goal.module)
     code = Enum.reject([goal.function, goal.body | goal.requires], &is_nil/1)
 
-    if twin && Enum.all?(code, &runnable?(program, &1)) do
+    if twin && Enum.all?(code, &runnable?(program, &1)) && there?(program, code, peer) do
       about = %{seed: goal.claim, code: code, filter: goal.requires != []}
       calls = {planned(goal_plan(program, twin, goal), peer), passing(twin, goal.requires, peer)}
       trial(program, {goal.types, nil}, about, count, calls)
@@ -112,6 +119,28 @@ defmodule Sequent.Trial do
     public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
     plan = plan(twin, goal.requires, {if(public?, do: module, else: twin), name})
     %{plan | ensures: elem(goal.body, 2)}
+  end
+
+  # A function that is not there raises too. That says something about where it was run, and nothing about the code. So
+  # everything of the project that can be reached has to be there. Private functions are in the twin or in their module.
+  defp there?(program, functions, peer) do
+    needed =
+      for function <- functions,
+          {side, module, name, arity} <- Calls.reachable(program, function),
+          Program.own?(program, module),
+          MapSet.member?(Program.exports(program, side, module), {name, arity}),
+          uniq: true,
+          do: {module, name, arity}
+
+    if peer, do: Peer.call(peer, __MODULE__, :exported?, [needed]), else: exported?(needed)
+  end
+
+  @doc false
+  @spec exported?([mfa()]) :: boolean()
+  def exported?(functions) do
+    Enum.all?(functions, fn {module, name, arity} ->
+      Code.ensure_loaded?(module) and function_exported?(module, name, arity)
+    end)
   end
 
   # The functions that are passed in are made by `Sequent.Generate`, and are pure.
@@ -196,11 +225,12 @@ defmodule Sequent.Trial do
   def broken?({:raised, _, _}, %{function: nil}), do: true
   def broken?(_, _), do: false
 
-  @doc "How many calls were made, and how many of them returned."
-  @spec counts(t()) :: %{tried: non_neg_integer(), returned: non_neg_integer()}
+  @doc "How many calls were made, and what became of them."
+  @spec counts(t()) :: Sequent.Answer.runs()
   def counts(trial) do
     returned = Enum.count(trial.outcomes, &returned?(elem(&1, 1)))
-    %{tried: length(trial.outcomes), returned: returned}
+    stopped = Enum.count(trial.outcomes, &match?({_, :limit}, &1))
+    %{tried: length(trial.outcomes), returned: returned, stopped: stopped}
   end
 
   defp returned?({:returned, _}), do: true

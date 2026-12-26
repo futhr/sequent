@@ -84,4 +84,50 @@ defmodule Sequent.TrialTest do
     assert :error == Twin.build("not a module")
     assert :error == Twin.build(Program.beam(Program.new(), :lists))
   end
+
+  # A module can be read without being loaded. A call of it then raises, and that is no fault of the code.
+  test "a module that is not there refutes nothing" do
+    Code.put_compiler_option(:debug_info, true)
+
+    modules =
+      Code.compile_string("""
+      defmodule Absent.Price do
+        @spec double(integer()) :: integer()
+        def double(n), do: n * 2
+      end
+
+      defmodule Absent.Cart do
+        use Sequent
+
+        @ensures result == n * 2
+        @spec total(integer()) :: integer()
+        def total(n), do: Absent.Price.double(n)
+
+        law twice(n :: integer()), do: Absent.Price.double(n) == n + n
+      end
+      """)
+
+    unload = fn module ->
+      :code.delete(module)
+      :code.purge(module)
+    end
+
+    {names, beams} = Enum.unzip(modules)
+    program = Program.new(new: beams, own: names)
+
+    check = fn ->
+      {:ok, %{answers: answers}} =
+        Laws.run(program, Laws.goals(program, [Absent.Cart]), jobs: 1, runs: 20)
+
+      for %{claim: {_, {_, name, _}}} = answer <- answers,
+          into: %{},
+          do: {name, {answer.verdict, answer.runs != nil}}
+    end
+
+    assert %{total: {:proved, true}, twice: {:proved, true}} = check.()
+    unload.(Absent.Price)
+    assert %{total: {:proved, false}, twice: {:proved, false}} = check.()
+    unload.(Absent.Cart)
+    assert %{total: {:proved, false}, twice: {:proved, false}} = check.()
+  end
 end

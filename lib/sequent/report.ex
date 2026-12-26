@@ -238,19 +238,32 @@ defmodule Sequent.Report do
     runs(answer) ++ not_used(answer) ++ missing(program, answer) ++ sites(program, answer)
   end
 
-  defp runs(%{runs: %{tried: tried, returned: 0}}) when tried > 0,
-    do: ["It was run with #{count(tried, "input")}, and none of these calls returned."]
+  defp runs(%{runs: %{tried: tried, returned: 0} = runs}) when tried > 0 do
+    none = "It was run with #{count(tried, "input")}, and none of these calls returned."
+    [none | stopped(runs)]
+  end
 
   defp runs(%{runs: %{tried: tried, returned: tried}}) when tried > 0,
     do: ["Not a failure: #{count(tried, "input")} passed."]
 
-  defp runs(%{runs: %{tried: tried, returned: returned}}) when tried > 0 do
-    [
-      "Not a failure: #{count(returned, "input")} passed. #{tried - returned} more calls did not return."
-    ]
+  defp runs(%{runs: %{tried: tried, returned: returned} = runs}) when tried > 0 do
+    raised = tried - returned - Map.get(runs, :stopped, 0)
+
+    raised =
+      if raised > 0, do: ["With #{count(raised, "other input")} the call raised."], else: []
+
+    ["Not a failure: #{count(returned, "input")} passed." | raised ++ stopped(runs)]
   end
 
   defp runs(_), do: []
+
+  defp stopped(%{stopped: 1}),
+    do: ["1 call was stopped. It took too many steps or too much memory."]
+
+  defp stopped(%{stopped: calls}) when calls > 0,
+    do: ["#{calls} calls were stopped. They took too many steps or too much memory."]
+
+  defp stopped(_), do: []
 
   defp not_used(%{detail: {:not_used, names}}) do
     for name <- names do

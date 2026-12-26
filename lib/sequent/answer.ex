@@ -93,6 +93,16 @@ defmodule Sequent.Answer do
           optional(:judged) => {:returned, term()} | {:raised, String.t()}
         }
 
+  @typedoc """
+  How many calls were made, how many of them returned, and how many were stopped because they took too many steps or too much
+  memory.
+  """
+  @type runs :: %{
+          tried: non_neg_integer(),
+          returned: non_neg_integer(),
+          stopped: non_neg_integer()
+        }
+
   @type t :: %__MODULE__{
           claim: claim(),
           verdict: verdict(),
@@ -105,7 +115,7 @@ defmodule Sequent.Answer do
           sites: [State.site()],
           unknowns: [State.unknown()],
           assumptions: [assumption()],
-          runs: %{tried: non_neg_integer(), returned: non_neg_integer()} | nil,
+          runs: runs() | nil,
           time: non_neg_integer()
         }
 
