@@ -162,7 +162,7 @@ defmodule Sequent.Engine.Pinned do
   @doc "Describes what is wrong, and what to do about it."
   @spec explain(problem()) :: String.t()
   def explain({:missing, program}) do
-    "#{program} #{version(program)} is not installed. Run: mix sequent.setup"
+    "#{program} #{version(program)} is not installed. Run `mix sequent.setup` once"
   end
 
   def explain({:wrong_digest, program, path}) do
@@ -171,7 +171,7 @@ defmodule Sequent.Engine.Pinned do
   end
 
   def explain({:unsupported_system, architecture}) do
-    "there is no pinned prover for #{architecture}. Supported: macOS and Linux on arm64 and x86_64"
+    "There is no pinned prover for #{architecture}. Supported: macOS and Linux on arm64 and x86_64"
   end
 
   @doc "SHA-256 of some bytes, in lower-case hexadecimal."

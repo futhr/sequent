@@ -33,7 +33,9 @@ defmodule Sequent.Engine.Session do
     ahead: %{},
     asked: 0,
     exhausted: 0,
-    sent: 0
+    sent: 0,
+    trouble: nil,
+    disturbed: false
   ]
 
   @type t :: %__MODULE__{
@@ -47,8 +49,13 @@ defmodule Sequent.Engine.Session do
           ahead: %{Store.key() => answer()},
           asked: non_neg_integer(),
           exhausted: non_neg_integer(),
-          sent: non_neg_integer()
+          sent: non_neg_integer(),
+          trouble: trouble() | nil,
+          disturbed: boolean()
         }
+
+  @typedoc "Why a question has no answer, although there may be one."
+  @type trouble :: :budget | {:failed, term()} | {:rejected, String.t()}
 
   @doc "A session like this one for a helper, with an engine of its own and without helpers."
   @spec fresh(t()) :: t()
@@ -65,6 +72,40 @@ defmodule Sequent.Engine.Session do
   @doc "Starts counting again at one, so that no question gets a second attempt with more steps."
   @spec sparing(t()) :: t()
   def sparing(session), do: %{session | exhausted: 1}
+
+  @doc """
+  Notes what came out for a question. When nothing is found in the end, `trouble` says whether that may be the reason: the worst
+  of what was noted since `calm/1`. A used up limit is the least of it, then comes the clock, and then an engine or a checker that
+  did not do its work.
+
+      iex> {:ok, session} = Sequent.Engine.Session.new(path: "/usr/bin/false")
+      iex> outcomes = [:proved, {:failed, :timeout}, :budget, :open]
+      iex> noted = Enum.reduce(outcomes, session, &Sequent.Engine.Session.note(&2, &1))
+      iex> {noted.trouble, noted.disturbed, Sequent.Engine.Session.calm(noted).trouble}
+      {{:failed, :timeout}, true, nil}
+  """
+  @spec note(t(), :proved | :open | trouble()) :: t()
+  def note(session, outcome) when outcome in [:proved, :open], do: session
+  def note(session, :budget), do: %{session | trouble: session.trouble || :budget}
+
+  def note(session, outcome) do
+    worse? = session.trouble in [nil, :budget, {:failed, :timeout}]
+    disturb(if worse?, do: %{session | trouble: outcome}, else: session)
+  end
+
+  @doc """
+  Notes that the clock or a failure had a say in what was found. That is never wrong, but another run may find more. So nobody
+  should keep it for later.
+  """
+  @spec disturb(t()) :: t()
+  def disturb(session) do
+    Store.disturb(session.store)
+    %{session | disturbed: true}
+  end
+
+  @doc "Forgets what was noted."
+  @spec calm(t()) :: t()
+  def calm(session), do: %{session | trouble: nil, disturbed: false}
 
   @typedoc """
   What the engine said about a question.
@@ -159,7 +200,7 @@ defmodule Sequent.Engine.Session do
         {:none, reset(session)}
 
       _ ->
-        {:none, stop(session)}
+        {:none, session |> stop() |> disturb()}
     end
   end
 
@@ -177,7 +218,7 @@ defmodule Sequent.Engine.Session do
         known = texts |> Enum.zip(values) |> Enum.into(known)
         ask_values(session, more, known, {deadline, rounds - 1})
       else
-        _ -> {:none, stop(session)}
+        _ -> {:none, session |> stop() |> disturb()}
       end
     end
   end

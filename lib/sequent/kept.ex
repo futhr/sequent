@@ -9,7 +9,8 @@ defmodule Sequent.Kept do
   A function that was only moved is the same function. The lines in its answers are then corrected. If they cannot be told
   apart, because two of them became one, the function is looked at again.
 
-  An answer with the verdict `:aborted` is never kept, because it says nothing about the code.
+  An answer with the verdict `:aborted` is never kept, because it says nothing about the code. The same goes for one that could have
+  been better if an engine had not been stopped by the clock.
   """
 
   alias Sequent.Answer
@@ -48,8 +49,9 @@ defmodule Sequent.Kept do
     known.(kept)
 
     with [_ | _] = missing <- Enum.reject(modules, &is_map_key(kept, &1)),
+         before = Store.disturbed(store),
          {:ok, found} <- ask.(missing) do
-      for {module, found} <- found, do: keep(store, keys[module], found)
+      for {module, found} <- found, do: keep(store, keys[module], found, before)
       {:ok, Map.merge(kept, found)}
     else
       [] -> {:ok, kept}
@@ -65,20 +67,28 @@ defmodule Sequent.Kept do
   def all(store, question, ask) do
     key = Store.key(:erlang.term_to_binary({:all, question}))
 
-    with :error <- Store.fetch_term(store, key), {:ok, answers} <- ask.() do
-      keep(store, key, answers)
+    with :error <- Store.fetch_term(store, key),
+         before = Store.disturbed(store),
+         {:ok, answers} <- ask.() do
+      keep(store, key, answers, before)
       {:ok, answers}
     end
   end
 
-  defp keep(store, key, found) do
-    if finished?(found), do: Store.put_term(store, key, found)
+  defp keep(store, key, found, before) do
+    if final?(found, Store.disturbed(store) > before), do: Store.put_term(store, key, found)
   end
 
-  defp finished?(found) when is_list(found),
-    do: not Enum.any?(found, &match?(%Answer{verdict: :aborted}, &1))
+  # A proof and a real failure stay what they are, however they were found.
+  defp final?(found, disturbed?) when is_list(found) do
+    Enum.all?(found, fn
+      %Answer{verdict: verdict} when verdict in [:proved, :refuted] -> true
+      %Answer{verdict: :aborted} -> false
+      _ -> not disturbed?
+    end)
+  end
 
-  defp finished?(_), do: true
+  defp final?(_, disturbed?), do: not disturbed?
 
   # -- One function at a time --------------------------------------------------------------------
 
@@ -127,9 +137,10 @@ defmodule Sequent.Kept do
   defp ask(_, nil, _, work, item, session), do: work.ask.(item, session)
 
   defp ask(program, key, opts, work, item, session) do
-    {{result, session}, notes} = Reads.collect(fn -> work.ask.(item, session) end)
+    {{result, session}, notes} =
+      Reads.collect(fn -> work.ask.(item, Session.calm(session)) end)
 
-    with true <- finished?(result),
+    with true <- final?(result, session.disturbed),
          {:ok, reads} <- everything(program, notes) do
       places =
         for {module, line} <- places(result),

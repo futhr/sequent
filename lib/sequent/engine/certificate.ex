@@ -25,6 +25,9 @@ defmodule Sequent.Engine.Certificate do
           | {:failed, Pinned.problem() | :timeout}
 
   @commands ~w[assume assume-push define step step-pop]
+  @files ["problem.smt2", "reference.smt2", "proof.cpc"]
+  # What cvc5 says when `--tlimit` was reached. A used up `--rlimit` is only "unknown".
+  @stopped "cvc5 interrupted by timeout.\n"
   @default_steps 2_000_000
   @default_guard 20_000
 
@@ -36,7 +39,8 @@ defmodule Sequent.Engine.Certificate do
   Asks for a proof that the problem has no model, and has it checked.
 
   Only `:accepted` counts. A problem that has a model, or for which cvc5 finds no proof in its strictest
-  mode, gives `:no_proof`.
+  mode, gives `:no_proof`. A proof that is `:rejected` is a mistake in Sequent or in one of the two programs. Then the files that show
+  it are left where they are, and the reason ends with the name of their folder.
 
   Options:
 
@@ -79,6 +83,7 @@ defmodule Sequent.Engine.Certificate do
 
     case Command.run(cvc5, args, guard + 2_000) do
       {:ok, "unsat\n(\n" <> rest, 0} -> rest |> without_last_bracket() |> unless_trusting()
+      {:ok, @stopped, _} -> {:failed, :timeout}
       {:ok, other, _} -> {:no_proof, other |> String.trim() |> String.slice(0, 200)}
       {:error, :timeout} -> {:failed, :timeout}
     end
@@ -194,12 +199,23 @@ defmodule Sequent.Engine.Certificate do
 
     try do
       fun.(folder)
-    after
-      for name <- ["problem.smt2", "reference.smt2", "proof.cpc"],
-          do: :file.delete(Path.join(folder, name), [:raw])
+    else
+      {:rejected, reason} ->
+        {:rejected, "#{reason}. The files that show it are in #{folder}"}
 
-      # Only what is in the way of that takes longer.
-      with {:error, _} <- File.rmdir(folder), do: File.rm_rf!(folder)
+      verdict ->
+        delete(folder)
+        verdict
+    catch
+      kind, reason ->
+        delete(folder)
+        :erlang.raise(kind, reason, __STACKTRACE__)
     end
+  end
+
+  defp delete(folder) do
+    for name <- @files, do: :file.delete(Path.join(folder, name), [:raw])
+    # Only what is in the way of that takes longer.
+    with {:error, _} <- File.rmdir(folder), do: File.rm_rf!(folder)
   end
 end

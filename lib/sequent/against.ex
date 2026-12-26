@@ -20,6 +20,7 @@ defmodule Sequent.Against do
   alias Sequent.Against.Trials
   alias Sequent.Answer
   alias Sequent.Calls
+  alias Sequent.Claim
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Identity
@@ -94,7 +95,9 @@ defmodule Sequent.Against do
       answers = finish(program, second, kept)
       runs = Map.new(trials, fn {function, trial} -> {function, trial.runs} end)
       counted = Enum.map(answers, &%{&1 | runs: runs[elem(&1.claim, 1)]})
-      by_callers(program, different ++ counted, opts)
+
+      with {:ok, answers} <- by_callers(program, different ++ counted, opts),
+           do: {:ok, Enum.map(answers, &%{Claim.finished(&1, &1) | trouble: nil})}
     end
   end
 
@@ -125,7 +128,7 @@ defmodule Sequent.Against do
     run? = fn function -> peer != nil and Trials.harmless?(program, function) end
 
     ask = fn function, session ->
-      session = Session.forgive(session)
+      session = session |> Session.forgive() |> Session.calm()
       {short, session} = short(program, function, session)
 
       if run?.(function) and short.inputs == [] do
@@ -206,9 +209,12 @@ defmodule Sequent.Against do
   defp each(functions, opts, fun) do
     Engine.map(functions, opts, fn function, session ->
       started = System.monotonic_time(:millisecond)
+      session = Session.calm(session)
       {answer, session} = fun.(function, session)
       time = System.monotonic_time(:millisecond) - started
-      {%{answer | time: answer.time + time}, session}
+      # What an earlier step noted counts too.
+      noted = if answer.trouble, do: Session.note(session, answer.trouble), else: session
+      {%{answer | time: answer.time + time, trouble: noted.trouble}, session}
     end)
   end
 

@@ -31,7 +31,7 @@ defmodule Sequent.Engine do
   the program that writes the proof, so a success needs no further step. `retry: false` leaves it out.
 
   With `certificate: :later` the answer is `:proved` as soon as the engine says so. Then the caller owes a call of
-  `certified?/3` before anything is built on it that is shown to anybody.
+  `certified/3` before anything is built on it that is shown to anybody.
 
   When the session has a `Sequent.Store`, a question that was asked before is not asked again.
   """
@@ -41,21 +41,30 @@ defmodule Sequent.Engine do
 
     case ask(session, problem, opts) do
       {:closed, session} when later? -> {:proved, session}
-      {:closed, session} -> {certify(session, problem, opts, :open), session}
-      {:budget, session} -> {retry(session, problem, opts), session}
-      {answer, session} -> {answer, session}
+      {:closed, session} -> session |> certify(problem, opts, :open) |> noted(session)
+      {:budget, session} -> retry(session, problem, opts)
+      {answer, session} -> noted(answer, session)
     end
   end
 
-  @doc "Is there an accepted certificate for a question that the engine closed?"
-  @spec certified?(Session.t(), iodata(), keyword()) :: boolean()
-  def certified?(session, problem, opts \\ []),
-    do: certify(session, problem, opts, :open) == :proved
+  # The caller knows whether a question that used up its limit was one that matters.
+  defp noted(:budget, session), do: {:budget, session}
+  defp noted(outcome, session), do: {outcome, Session.note(session, outcome)}
+
+  @doc "`:proved` if there is an accepted certificate for a question that the engine closed. Otherwise this says why there is none."
+  @spec certified(Session.t(), iodata(), keyword()) :: outcome()
+  def certified(session, problem, opts \\ []), do: certify(session, problem, opts, :open)
 
   defp retry(session, problem, opts) do
-    if Keyword.get(opts, :retry, true),
-      do: certify(session, problem, opts, :budget),
-      else: :budget
+    if Keyword.get(opts, :retry, true) do
+      case certify(session, problem, opts, :budget) do
+        # It used up its counted limit before, and that is the answer.
+        {:failed, :timeout} -> {:budget, Session.disturb(session)}
+        outcome -> noted(outcome, session)
+      end
+    else
+      {:budget, session}
+    end
   end
 
   @doc """
@@ -185,16 +194,13 @@ defmodule Sequent.Engine do
   defp result({:no_proof, _}, otherwise), do: otherwise
   defp result(other, _), do: other
 
-  # Two seconds are far from any time limit. When it took longer, "no proof" may have come from the clock.
-  @surely_counted 2_000
-
   defp check(store, key, problem, opts) do
-    {time, verdict} = :timer.tc(fn -> Certificate.check(problem, opts) end, :millisecond)
+    verdict = Certificate.check(problem, opts)
 
     case verdict do
       :accepted -> Store.put(store, key, true)
       {:no_proof, "sat"} -> Store.put(store, key, :open)
-      {:no_proof, _} when time < @surely_counted -> Store.put(store, key, false)
+      {:no_proof, _} -> Store.put(store, key, false)
       _ -> :ok
     end
 

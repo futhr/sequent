@@ -19,10 +19,15 @@ defmodule Sequent.Store do
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Session
 
-  @enforce_keys [:table, :path, :round]
-  defstruct [:table, :path, :round]
+  @enforce_keys [:table, :path, :round, :disturbed]
+  defstruct [:table, :path, :round, :disturbed]
 
-  @type t :: %__MODULE__{table: :ets.table(), path: Path.t(), round: pos_integer()}
+  @type t :: %__MODULE__{
+          table: :ets.table(),
+          path: Path.t(),
+          round: pos_integer(),
+          disturbed: :counters.counters_ref()
+        }
 
   @typedoc "A digest of everything that an answer depends on."
   @type key :: binary()
@@ -41,7 +46,7 @@ defmodule Sequent.Store do
     {round, answers} = read(path)
     table = :ets.new(__MODULE__, [:public, :set, read_concurrency: true, write_concurrency: true])
     :ets.insert(table, answers)
-    %__MODULE__{table: table, path: path, round: round + 1}
+    %__MODULE__{table: table, path: path, round: round + 1, disturbed: :counters.new(1, [])}
   end
 
   defp read(path) do
@@ -80,6 +85,16 @@ defmodule Sequent.Store do
     :ets.insert(store.table, {key, answer, store.round})
     :ok
   end
+
+  @doc "Counts that the clock or a failure had a say in some answer of this run, see `Sequent.Engine.Session.disturb/1`."
+  @spec disturb(t() | nil) :: :ok
+  def disturb(nil), do: :ok
+  def disturb(store), do: :counters.add(store.disturbed, 1, 1)
+
+  @doc "How often that was so in this run."
+  @spec disturbed(t() | nil) :: non_neg_integer()
+  def disturbed(nil), do: 0
+  def disturbed(store), do: :counters.get(store.disturbed, 1)
 
   @doc "Looks up something that `put_term/3` kept."
   @spec fetch_term(t() | nil, key()) :: {:ok, term()} | :error

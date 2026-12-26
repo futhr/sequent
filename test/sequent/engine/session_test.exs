@@ -6,6 +6,7 @@ defmodule Sequent.Engine.SessionTest do
   alias Sequent.Test.FakeEngine
 
   doctest Sequent.Engine.Reply
+  doctest Sequent.Engine.Session
 
   @closed "(set-logic ALL)\n(assert false)\n(check-sat)\n"
   # A cube is never the sum of two cubes. No solver finds that out by itself.

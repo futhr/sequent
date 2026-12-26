@@ -5,6 +5,7 @@ defmodule Sequent.Message do
   Messages use the names of the project and the syntax of Elixir. They never show how Sequent names things inside.
   """
 
+  alias Sequent.Engine.Pinned
   alias Sequent.Generate
   alias Sequent.Types.Generic
 
@@ -105,6 +106,35 @@ defmodule Sequent.Message do
       :error -> inspect(value, limit: :infinity, printable_limit: :infinity)
     end
   end
+
+  @doc """
+  Why the prover or the checker gave no answer.
+
+      iex> Sequent.Message.failure({:failed, {:exit, 139, ""}})
+      "The prover ended in the middle of a question, with exit status 139."
+      iex> Sequent.Message.failure({:failed, {:missing, :ethos}})
+      "ethos 0.3.0 is not installed. Run `mix sequent.setup` once."
+  """
+  @spec failure(Sequent.Engine.outcome()) :: String.t()
+  def failure({:rejected, why}),
+    do:
+      "The checker did not accept a proof. That is a mistake in Sequent or in the prover, and not in your code: #{why}"
+
+  def failure({:failed, :timeout}), do: "The prover did not answer in time."
+  def failure({:failed, :expired}), do: "The time for this question was over before it was asked."
+
+  def failure({:failed, {:exit, status, text}}) do
+    with_status = if is_integer(status), do: ", with exit status #{status}", else: ""
+    "The prover ended in the middle of a question#{with_status}." <> said(text)
+  end
+
+  def failure({:failed, {:reply, text}}),
+    do: "The prover gave an answer that Sequent does not understand." <> said(text)
+
+  def failure({:failed, problem}), do: Pinned.explain(problem) <> "."
+
+  defp said(""), do: ""
+  defp said(text), do: " It said: " <> String.slice(text, 0, 200)
 
   @doc """
   What happened to a call.

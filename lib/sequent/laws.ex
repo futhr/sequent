@@ -7,6 +7,7 @@ defmodule Sequent.Laws do
   """
 
   alias Sequent.Answer
+  alias Sequent.Claim
   alias Sequent.Contract
   alias Sequent.Earlier
   alias Sequent.Engine
@@ -72,7 +73,8 @@ defmodule Sequent.Laws do
     Twin.prepare(program, for([goal | _] <- claims, do: goal.module), opts[:peer])
 
     in_order(claims, & &1, opts, fn goals, found, session ->
-      {{tried, runs, trials}, session} = try_out(program, goals, session, opts)
+      {{tried, runs, trials}, session} =
+        try_out(program, goals, Session.calm(session), opts)
 
       {results, session} =
         cond do
@@ -100,7 +102,8 @@ defmodule Sequent.Laws do
       for {:refuted, example} <- results,
           do: Earlier.keep(session.store, hd(goals).claim, example)
 
-      {Map.merge(hints, %{goals: goals, results: results, runs: runs}), session}
+      claim = %{goals: goals, results: results, runs: runs, trouble: session.trouble}
+      {Map.merge(hints, claim), session}
     end)
   end
 
@@ -452,9 +455,10 @@ defmodule Sequent.Laws do
 
       true ->
         results
-        |> hd()
+        |> Enum.find(&(not proved?(&1)))
         |> other(%{answer | stuck_at: found.stuck_at, up_to: found.up_to})
         |> with_not_used(program, goal)
+        |> Claim.finished(found)
     end
   end
 

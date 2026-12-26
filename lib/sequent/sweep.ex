@@ -211,7 +211,7 @@ defmodule Sequent.Sweep do
     {answers, session} =
       program
       |> Generic.signatures(id)
-      |> Enum.map_reduce(Session.forgive(session), fn signature, session ->
+      |> Enum.map_reduce(session |> Session.forgive() |> Session.calm(), fn signature, session ->
         {failures, session} =
           real_failures(program, function, signature, except, session, opts)
 
@@ -237,7 +237,13 @@ defmodule Sequent.Sweep do
 
     answers =
       for claim <- claims do
-        answer = answers |> Enum.map(& &1[claim]) |> together() |> located(program, function)
+        answer =
+          answers
+          |> Enum.map(& &1[claim])
+          |> together()
+          |> Claim.finished(session)
+          |> located(program, function)
+
         if claim == :never_raises, do: %{answer | except: except}, else: answer
       end
 

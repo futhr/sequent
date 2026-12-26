@@ -96,11 +96,9 @@ defmodule Sequent.Against.Comparison do
       kind when kind in [:open, :budget] ->
         %{answer | kind: kind, unknowns: unknowns(state)}
 
-      {:failed, :timeout} ->
-        %{answer | verdict: :aborted, kind: :guard}
-
-      other ->
-        %{answer | verdict: :aborted, kind: :engine, detail: other}
+      # Another way may still lead to a proof. If none does, the session knows why.
+      _ ->
+        %{answer | kind: :open, unknowns: unknowns(state)}
     end
   end
 

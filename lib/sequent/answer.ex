@@ -17,6 +17,8 @@ defmodule Sequent.Answer do
 
   `up_to` says that an open claim holds as long as no list has more elements than this, see `Sequent.Short`.
 
+  `trouble` is only there while an answer is looked for: what kept the engine from saying more, see `Sequent.Engine.Session.note/2`.
+
   An answer names every part of the program that the claim can reach and that was not understood.
   """
 
@@ -39,7 +41,8 @@ defmodule Sequent.Answer do
     assumptions: [],
     except: [],
     runs: nil,
-    time: 0
+    time: 0,
+    trouble: nil
   ]
 
   @type verdict :: :proved | :proved_if | :proved_if_returns | :refuted | :unknown | :aborted
@@ -128,7 +131,8 @@ defmodule Sequent.Answer do
           assumptions: [assumption()],
           except: [module()],
           runs: runs() | nil,
-          time: non_neg_integer()
+          time: non_neg_integer(),
+          trouble: Sequent.Engine.Session.trouble() | nil
         }
 
   @doc """

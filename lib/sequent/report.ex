@@ -631,7 +631,7 @@ defmodule Sequent.Report do
   defp aborted(%{kind: :guard}),
     do: "The prover did not answer in time. This can happen on a busy machine."
 
-  defp aborted(%{detail: detail}), do: "The prover failed: #{inspect(detail)}"
+  defp aborted(%{detail: detail}), do: Message.failure(detail)
 
   defp missing(program, answer, most \\ @most) do
     parts =

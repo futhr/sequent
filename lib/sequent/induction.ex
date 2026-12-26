@@ -16,6 +16,7 @@ defmodule Sequent.Induction do
 
   alias Sequent.Candidate
   alias Sequent.Claim
+  alias Sequent.Engine.Session
   alias Sequent.Facts
   alias Sequent.Goal
   alias Sequent.Program
@@ -66,8 +67,12 @@ defmodule Sequent.Induction do
       end
     end)
   catch
-    {:sequent, :out_of_fuel} -> {{:open, nil}, session}
+    {:sequent, :out_of_fuel} -> {{:open, nil}, short(session, opts)}
   end
+
+  # A limit that somebody set for this very question is there to be used up. It says nothing about the claim.
+  defp short(session, opts),
+    do: if(opts[:steps], do: session, else: Session.note(session, :budget))
 
   @doc "Can it be shown that no allowed value gives a result?"
   @spec never_returns?(Program.t(), Goal.t(), Claim.session()) :: {boolean(), Claim.session()}
@@ -227,6 +232,7 @@ defmodule Sequent.Induction do
 
     case Claim.holds(session, state, claim, Keyword.take(opts, [:steps, :certificate])) do
       {:proved, session} -> {{:proved, way, put_in(state.equations.asked, claim)}, session}
+      {:budget, session} -> {{:open, state}, short(session, opts)}
       {_, session} -> {{:open, state}, session}
     end
   end

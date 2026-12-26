@@ -62,15 +62,16 @@ defmodule Sequent.Claim do
     {outcome, %{after_question | exhausted: exhausted}}
   end
 
-  @doc "Is there an accepted certificate for a claim that `holds/4` found to hold with `certificate: :later`?"
-  @spec certified?(session(), State.t(), Term.t()) :: boolean()
-  def certified?(_, _, true), do: true
+  @doc "`:proved` if there is an accepted certificate for a claim that `holds/4` found to hold with `certificate: :later`."
+  @spec certified(session(), State.t(), Term.t()) :: Engine.outcome()
+  def certified(_, _, true), do: :proved
 
-  def certified?(session, state, claim) do
+  def certified(session, state, claim) do
     problem = Problem.holds(state, claim)
 
-    (problem.simpler != nil and Engine.certified?(session, problem.simpler)) or
-      Engine.certified?(session, problem.text, reference: problem.reference)
+    if problem.simpler != nil and Engine.certified(session, problem.simpler) == :proved,
+      do: :proved,
+      else: Engine.certified(session, problem.text, reference: problem.reference)
   end
 
   @doc """
@@ -133,7 +134,7 @@ defmodule Sequent.Claim do
       {:proved, session} ->
         # This answer says where the call may fail to return, and a reader takes the list for complete.
         others = state.sites |> Enum.reject(allowed?) |> grouped()
-        more = uncertain(session, state, others -- returns.sites)
+        {more, session} = uncertain(session, state, others -- returns.sites)
 
         {own, foreign} =
           Enum.split_with(more ++ returns.sites, &(not State.unknown_reason?(&1.reason)))
@@ -156,10 +157,35 @@ defmodule Sequent.Claim do
     end
   end
 
+  @doc """
+  The answer after all questions about it. When there is no result, and some question got no answer because an engine was stopped
+  or failed, then this may be the reason. So nothing is said about the code. A used up limit is told too.
+  """
+  @spec finished(Answer.t(), %{:trouble => Session.trouble() | nil, optional(atom()) => term()}) ::
+          Answer.t()
+  def finished(%{verdict: :unknown, kind: kind} = answer, session)
+      when kind in [:open, :budget, :callee_requires] do
+    case session.trouble do
+      nil -> answer
+      :budget -> if kind == :open, do: %{answer | kind: :budget}, else: answer
+      trouble -> stopped(answer, trouble)
+    end
+  end
+
+  def finished(answer, _), do: answer
+
   @doc "The answer when the engine or the checker did not do their work."
   @spec stopped(Answer.t(), Engine.outcome()) :: Answer.t()
   def stopped(answer, {:failed, :timeout}), do: %{answer | verdict: :aborted, kind: :guard}
-  def stopped(answer, outcome), do: %{answer | verdict: :aborted, kind: :engine, detail: outcome}
+
+  def stopped(answer, outcome) do
+    setup? =
+      match?({:failed, {kind, _}} when kind in [:missing, :unsupported_system], outcome) or
+        match?({:failed, {:wrong_digest, _, _}}, outcome)
+
+    kind = if setup?, do: :setup, else: :engine
+    %{answer | verdict: :aborted, kind: kind, detail: outcome}
+  end
 
   # -- Place by place ----------------------------------------------------------------------------
 
@@ -176,8 +202,11 @@ defmodule Sequent.Claim do
 
       proved ->
         case uncertain(session, state, sites -- remaining) do
-          [] -> {proved, session}
-          more -> {decided(state, answer, outcome, in_order(more ++ remaining)), session}
+          {[], session} ->
+            {proved, session}
+
+          {more, session} ->
+            {decided(state, answer, outcome, in_order(more ++ remaining)), session}
         end
     end
   end
@@ -233,8 +262,9 @@ defmodule Sequent.Claim do
 
   # The places among these for which there is no certificate that they cannot be reached.
   defp uncertain(session, state, sites) do
-    certified = Engine.each(session, sites, &certified?(session, state, Term.negate(&1.when)))
-    for {site, false} <- Enum.zip(sites, certified), do: site
+    outcomes = Engine.each(session, sites, &certified(session, state, Term.negate(&1.when)))
+    session = Enum.reduce(outcomes, session, &Session.note(&2, &1))
+    {for({site, outcome} <- Enum.zip(sites, outcomes), outcome != :proved, do: site), session}
   end
 
   @doc """
