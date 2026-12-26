@@ -11,6 +11,7 @@ defmodule Sequent.Report do
   alias Sequent.Answer
   alias Sequent.Message
   alias Sequent.Program
+  alias Sequent.Settings
 
   @typedoc "How an answer is called when two versions are compared."
   @type name :: :same | :same_if | :different | :open | :aborted
@@ -153,16 +154,28 @@ defmodule Sequent.Report do
 
   # -- Claims about one version -------------------------------------------------------------------
 
-  @doc "One answer about a law, a contract, or a claim that comes without being written."
-  @spec claim(Program.t(), Answer.t()) :: iodata()
-  def claim(program, answer) do
+  @doc """
+  One answer about a law, a contract, or a claim that comes without being written. `accepted` is the reason for which the
+  project lives with it.
+  """
+  @spec claim(Program.t(), Answer.t(), String.t() | nil) :: iodata()
+  def claim(program, answer, accepted \\ nil) do
     lines = written(answer) ++ claim_lines(program, answer.verdict, answer)
-    entry(answer.verdict, title(answer), place(answer), lines)
+    reason = if accepted, do: ["Accepted: #{accepted}"], else: []
+    entry(answer.verdict, title(answer.claim), place(answer), lines ++ reason)
   end
 
-  defp title(%{claim: {:law, {module, name, _}}}), do: "law #{name} in #{inspect(module)}"
+  @doc """
+  A claim in words.
 
-  defp title(%{claim: {kind, function}}), do: "#{Message.function(function)} #{words(kind)}"
+      iex> Sequent.Report.title({:ensures, {Shop, :total, 1}})
+      "Shop.total/1 keeps its @ensures"
+      iex> Sequent.Report.title({:law, {Shop, :adds_up, 2}})
+      "law adds_up in Shop"
+  """
+  @spec title(Answer.claim()) :: String.t()
+  def title({:law, {module, name, _}}), do: "law #{name} in #{inspect(module)}"
+  def title({kind, function}), do: "#{Message.function(function)} #{words(kind)}"
 
   defp words(:never_raises), do: "never raises"
   defp words(:keeps_spec), do: "keeps its @spec"
@@ -282,6 +295,25 @@ defmodule Sequent.Report do
   defp gives({:raised, text}), do: "raises #{text}"
   defp gives({:raised, :error, text}) when is_binary(text), do: "raises #{text}"
   defp gives(outcome), do: Message.outcome(outcome)
+
+  @doc "How many answers are accepted without a proof."
+  @spec accepted(non_neg_integer()) :: iodata()
+  def accepted(0), do: []
+  def accepted(count), do: "\nAccepted in #{Settings.file_name()}: #{count}\n"
+
+  @doc "Entries of the settings that are not needed any more."
+  @spec stale([{Settings.entry(), :proved | :gone}]) :: iodata()
+  def stale([]), do: []
+
+  def stale(entries) do
+    lines =
+      for {%{claim: claim, line: line}, problem} <- entries do
+        why = if problem == :proved, do: "is proved now", else: "does not exist"
+        ["  ", Settings.file_name(), ":#{line}  #{title(claim)}: this #{why}\n"]
+      end
+
+    ["\nNot needed any more, so take it out:\n", lines]
+  end
 
   @doc "Callers of functions with `@requires` that nothing was asked about."
   @spec unchecked([{mfa(), mfa()}]) :: iodata()
@@ -428,9 +460,9 @@ defmodule Sequent.Report do
 
   # -- JSON --------------------------------------------------------------------------------------
 
-  @doc "One answer as a JSON object, on a line of its own."
-  @spec json(Program.t(), Answer.t()) :: iodata()
-  def json(program, answer) do
+  @doc "One answer as a JSON object, on a line of its own. `accepted` is the reason for which the project lives with it."
+  @spec json(Program.t(), Answer.t(), String.t() | nil) :: iodata()
+  def json(program, answer, accepted \\ nil) do
     {claim, function} = answer.claim
 
     fields = %{
@@ -439,6 +471,7 @@ defmodule Sequent.Report do
       text: if(answer.about, do: answer.about.text),
       verdict: answer.verdict,
       kind: answer.kind,
+      accepted: accepted,
       file: answer.file,
       line: answer.line,
       inputs: if(match?(%{inputs: _}, answer.detail), do: answer.detail.inputs),

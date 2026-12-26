@@ -71,13 +71,27 @@ defmodule Mix.Tasks.Sequent do
   that it can reach, or a package, or a version of Elixir, Erlang/OTP or Sequent. If the file is deleted, the next run takes
   longer and says the same.
 
+  ## Accepted answers
+
+  `.sequent.exs` in the folder of the project lists what may stay without a proof:
+
+      [
+        allow: [:proved_if],
+        accept: [
+          {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}
+        ]
+      ]
+
+  `allow:` is the same as `--allow` on each run. `accept:` is about one claim each, which is `:law`, `:ensures`,
+  `:never_raises` or `:keeps_spec`. The file is read and never run.
+
   ## Exit codes
 
   | Code | `--against` | otherwise |
   |-----:|-------------|-----------|
-  | 0 | all are `same`, or allowed | all are `proved`, or allowed |
+  | 0 | all are `same`, or allowed | all are `proved`, allowed or accepted |
   | 1 | something is `different` | something is `refuted` |
-  | 2 | something is `open` or `same_if` | something is not proved |
+  | 2 | something is `open` or `same_if` | something is not proved, or an entry of `accept:` is not needed |
   | 3 | the check could not be done | the check could not be done |
 
   `--sweep` ends with 0 unless `--strict` is given.

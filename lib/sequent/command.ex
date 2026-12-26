@@ -15,6 +15,7 @@ defmodule Sequent.Command do
   alias Sequent.Reader
   alias Sequent.Report
   alias Sequent.Revision
+  alias Sequent.Settings
   alias Sequent.Store
 
   @switches [
@@ -45,11 +46,15 @@ defmodule Sequent.Command do
   def run(arguments, write, warn) do
     with {:ok, options, files} <- parse(arguments),
          :ok <- Project.ready(),
-         {:ok, project} <- Project.current() do
+         {:ok, project} <- Project.current(),
+         {:ok, settings} <- Settings.read(project.root) do
+      options = Enum.map(settings.allow, &{:allow, &1}) ++ options
+      asked = %{options: options, files: files, settings: settings, write: write, warn: warn}
+
       cond do
-        options[:against] -> against(project, options, files, write)
-        options[:sweep] -> sweep(project, options, files, write)
-        true -> check(project, options, files, write)
+        options[:against] -> against(project, asked)
+        options[:sweep] -> sweep(project, asked)
+        true -> check(project, asked)
       end
     end
     |> case do
@@ -109,7 +114,7 @@ defmodule Sequent.Command do
 
   # -- Two versions ------------------------------------------------------------------------------
 
-  defp against(project, options, files, write) do
+  defp against(project, %{options: options, files: files, write: write}) do
     with {:ok, commit} <-
            explain(Revision.commit(project.root, options[:against], options[:exact] == true)),
          {:ok, old} <-
@@ -223,22 +228,22 @@ defmodule Sequent.Command do
 
   # -- One version -------------------------------------------------------------------------------
 
-  defp sweep(project, options, files, write) do
+  defp sweep(project, %{options: options, write: write} = asked) do
     Current.open(project, options, fn current ->
-      modules = Current.modules(current, files, fn _ -> true end)
-      show = shown(current, write, &(options[:all] == true or &1.verdict in [:refuted, :aborted]))
+      modules = Current.modules(current, asked.files, fn _ -> true end)
+      show = shown(current, asked, &(&1.verdict in [:refuted, :aborted]))
 
       with {:ok, answers} <- Current.sweep(current, modules, watcher(options, show)) do
         finish(options, answers, show)
         if not json?(options), do: write.(Report.summary(answers))
-        if options[:strict], do: strict_code(answers, []), else: 0
+        if options[:strict], do: code(answers, asked), else: 0
       end
     end)
   end
 
-  defp check(project, options, files, write) do
-    Current.open(project, options, fn current ->
-      case Current.modules(current, files, & &1.written) do
+  defp check(project, %{write: write} = asked) do
+    Current.open(project, asked.options, fn current ->
+      case Current.modules(current, asked.files, & &1.written) do
         [] ->
           write.([
             "Nothing is written yet: no module says `use Sequent`.\n",
@@ -248,30 +253,55 @@ defmodule Sequent.Command do
           0
 
         modules ->
-          check_modules(current, modules, write)
+          check_modules(current, modules, asked)
       end
     end)
   end
 
-  defp check_modules(%{options: options} = current, modules, write) do
-    show = shown(current, write, &(options[:all] == true or &1.verdict != :proved))
+  defp check_modules(current, modules, %{options: options, write: write} = asked) do
+    show = shown(current, asked, &(&1.verdict != :proved and accepted(asked, &1) == nil))
 
     with {:ok, answers} <- Current.check(current, modules, watcher(options, show)),
          {:ok, unchecked} <- Current.unchecked(current, modules) do
       finish(options, answers, show)
-      if not json?(options), do: write.([Report.summary(answers), Report.unchecked(unchecked)])
-      strict_code(answers, Keyword.get_values(options, :allow))
+      stale = Settings.stale(asked.settings, answers, modules, &exists?(current, &1))
+      accepted = Enum.count(answers, &(accepted(asked, &1) != nil))
+
+      if json?(options) do
+        # Standard output has nothing but answers.
+        asked.warn.(Report.stale(stale))
+      else
+        write.([
+          Report.summary(answers),
+          Report.accepted(accepted),
+          Report.unchecked(unchecked),
+          Report.stale(stale)
+        ])
+      end
+
+      with 0 <- code(answers, asked), do: if(stale == [], do: 0, else: 2)
     end
+  end
+
+  defp exists?(current, module), do: is_map_key(current.index.modules, module)
+  defp accepted(asked, answer), do: Settings.reason(asked.settings, answer)
+
+  # The answers that are accepted do not count.
+  defp code(answers, asked) do
+    answers
+    |> Enum.filter(&(accepted(asked, &1) == nil))
+    |> strict_code(Keyword.get_values(asked.options, :allow))
   end
 
   defp json?(options), do: options[:format] == "json"
 
   # Writes one answer, when it is one that is shown.
-  defp shown(current, write, shown?) do
-    if json?(current.options),
-      do: &write.(Report.json(current.program, &1)),
+  defp shown(current, %{options: options, write: write} = asked, shown?) do
+    if json?(options),
+      do: &write.(Report.json(current.program, &1, accepted(asked, &1))),
       else: fn answer ->
-        if shown?.(answer), do: write.(Report.claim(current.program, answer))
+        if options[:all] == true or shown?.(answer),
+          do: write.(Report.claim(current.program, answer, accepted(asked, answer)))
       end
   end
 

@@ -133,19 +133,25 @@ test of M4 passes.
   code 3.
 - **SQ09-R19** Checking runs the project's pure code with random arguments. The first page of the guide
   says so.
-- **SQ09-R20** Accepted answers are listed in `.sequent.exs`, one claim each, with a reason. An entry
-  that became `proved`, or that names something that no longer exists, is reported and gives exit
-  code 2.
+- **SQ09-R20** Accepted answers are listed in `.sequent.exs`, one claim each, with a reason. The number of
+  them is part of every report. Something `refuted` cannot be accepted. An entry that became `proved`,
+  or that names something that no longer exists, is reported and gives exit code 2.
 
 ```elixir
 # .sequent.exs
 [
-  accept_unknown: [{Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}],
-  allow_assumptions: false
+  allow: [:proved_if],
+  accept: [
+    {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}
+  ]
 ]
 ```
 
-- **SQ09-R21** `.sequent.exs` is data. It is read without evaluating code.
+`allow:` takes the same words as the option `--allow`. The claim in an entry is `:law`, `:ensures`,
+`:never_raises` or `:keeps_spec`.
+
+- **SQ09-R21** `.sequent.exs` is data. It is read without evaluating code. Anything else in it is a
+  mistake, reported with its line.
 
 ## Tests
 

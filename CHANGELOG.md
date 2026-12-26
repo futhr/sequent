@@ -30,4 +30,6 @@ and the kind of claim to check again.
   another proof.
 - Answers are kept between runs. A module about which nothing can have changed is not checked again, and in a module that
   did change, no question is asked twice. `mix sequent --fresh` does without them.
+- `.sequent.exs` lists claims that a project accepts without a proof, each with a reason. An entry that is not needed any more is
+  reported.
 - `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.

@@ -75,6 +75,38 @@ defmodule Sequent.CommandTest do
 
   @careless "defmodule Careless do\n  def half(x), do: Card.share(x, 2)\nend\n"
 
+  # The law needs something that Sequent does not know, so it stays open.
+  @steady """
+  defmodule Steady do
+    use Sequent, check: :contracts
+
+    @ensures result == x
+    @spec same(integer()) :: integer()
+    def same(x), do: x
+
+    law clock(name :: String.t()), do: System.get_env(name) == nil
+  end
+  """
+
+  @accepting """
+  [
+    accept: [
+      {Steady, :clock, 1, :law, "nobody sets a variable with such a name"}
+    ]
+  ]
+  """
+
+  @grown_old """
+  [
+    accept: [
+      {Steady, :clock, 1, :law, "nobody sets a variable with such a name"},
+      {Steady, :same, 1, :ensures, "too hard"},
+      {Steady, :removed, 2, :law, "too hard"},
+      {Card, :pick, 2, :ensures, "about a file that was not named"}
+    ]
+  ]
+  """
+
   # One project for all tests. Each `mix sequent` runs as a user would run it, in a VM of its own.
   setup_all do
     folder = Path.join(System.tmp_dir!(), "sequent-command-#{System.unique_integer([:positive])}")
@@ -119,12 +151,38 @@ defmodule Sequent.CommandTest do
       )
       |> Map.new(fn {:ok, result} -> result end)
 
+    accepting = with_settings(folder)
+
     both = fn -> for arguments <- [[], ["--against", "main"]], do: mix(folder, arguments) end
     both.()
     kept = File.read!(Path.join(folder, "_build/sequent/answers"))
     again = both.()
 
-    {:ok, Map.merge(results, %{first: first, folder: folder, again: again, kept: kept})}
+    {:ok,
+     Map.merge(results, %{
+       first: first,
+       folder: folder,
+       again: again,
+       kept: kept,
+       accepting: accepting
+     })}
+  end
+
+  defp with_settings(folder) do
+    settings = Path.join(folder, ".sequent.exs")
+    module = Path.join(folder, "lib/steady.ex")
+    File.write!(module, @steady)
+    open = mix(folder, ["lib/steady.ex"])
+
+    [accepted, grown_old, wrong] =
+      for text <- [@accepting, @grown_old, "[accept: File.rm_rf!(\"lib\")]"] do
+        File.write!(settings, text)
+        {mix(folder, ["lib/steady.ex"]), mix(folder, ["lib/steady.ex", "--format", "json"])}
+      end
+
+    File.rm!(settings)
+    File.rm!(module)
+    %{open: open, accepted: accepted, grown_old: grown_old, wrong: wrong}
   end
 
   defp mix(folder, arguments) do
@@ -279,6 +337,48 @@ defmodule Sequent.CommandTest do
     assert %{"verdict" => "proved", "text" => "Enum.sum(a ++ b) == Enum.sum(a) + Enum.sum(b)"} =
              Enum.find(lines, &(&1["function"] == "Card.joining_adds_up/2"))
   end
+
+  test "lives with what the project accepts, and says when that is not needed any more",
+       context do
+    %{open: open, accepted: accepted, grown_old: grown_old, wrong: wrong} = context.accepting
+
+    assert {"unknown    law clock in Steady" <> _, 2} = report(open, "unknown")
+
+    {text, json} = accepted
+    assert {report, 0} = report(text, "laws")
+
+    assert report == """
+           laws                1 unknown
+           keeps its @ensures  1 proved
+
+           Accepted in .sequent.exs: 1
+           """
+
+    assert {output, 0} = json
+
+    assert [%{"accepted" => "nobody sets" <> _}] =
+             for("{" <> _ = line <- lines(output), line =~ "clock", do: JSON.decode!(line))
+
+    {text, json} = grown_old
+    assert {report, 2} = report(text, "Accepted")
+
+    assert report == """
+           Accepted in .sequent.exs: 1
+
+           Not needed any more, so take it out:
+             .sequent.exs:4  Steady.same/1 keeps its @ensures: this is proved now
+             .sequent.exs:5  law removed in Steady: this does not exist
+           """
+
+    assert {output, 2} = json
+    assert output =~ "Not needed any more"
+
+    assert {{output, 3}, {_, 3}} = wrong
+    assert output =~ "aborted    .sequent.exs:1: this is code."
+    assert File.dir?(Path.join(context.folder, "lib"))
+  end
+
+  defp lines(output), do: String.split(output, "\n")
 
   test "says the same with and without earlier answers", context do
     %{first: first, check: check, fresh: fresh, again: again, kept: kept} = context

@@ -86,7 +86,21 @@ largest one that is possible", and it may be the part that matters.
 ## Leave it
 
 An `unknown` is still worth having. The claim is written down, it is tried with hundreds of inputs on each run, and one day it may be
-proved. `mix sequent --allow unknown` keeps CI green. A claim that is refuted still fails.
+proved. To keep CI green, write it into `.sequent.exs` next to `mix.exs`, with a reason:
+
+```elixir
+[
+  accept: [
+    {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}
+  ]
+]
+```
+
+The claim is `:law`, `:ensures`, `:never_raises` or `:keeps_spec`. Every report says how many claims are accepted. Once one of them is
+proved, or no longer exists, `mix sequent` fails and names the line, so the list does not outlive its reasons. A claim that is refuted
+fails in any case.
+
+`mix sequent --allow unknown` does the same for every unknown at once. New ones then go by without a word.
 
 If you know that it holds and want no proof, write `@trusted` with the reason above the function. It is then taken for granted, and each answer
 that leans on it says so.
