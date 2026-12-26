@@ -280,13 +280,17 @@ defmodule Sequent.Eval.Call do
 
   defp assumed(state, {_, module, name, arity} = function, arguments) do
     whole? =
-      not match?({:only, _}, state.settings.assume) and
+      not read_in_place?(state.settings.assume, {module, name, arity}) and
         Identity.shared?(state.program, Identity.of(state.program, function))
 
     if whole? or assumed?(state, {module, name, arity}),
       do: unknown(state, function, arguments),
       else: :no
   end
+
+  defp read_in_place?({:only, _}, _), do: true
+  defp read_in_place?({:except, open}, function), do: function in open
+  defp read_in_place?(_, _), do: false
 
   defp assumed?(%State{settings: %{assume: :nothing}}, _), do: false
   defp assumed?(%State{settings: %{assume: {:only, function}}}, function), do: true

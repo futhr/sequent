@@ -17,6 +17,7 @@ defmodule Sequent.Against do
   alias Sequent.Against.Helpers
   alias Sequent.Against.Trials
   alias Sequent.Answer
+  alias Sequent.Calls
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Identity
@@ -40,7 +41,13 @@ defmodule Sequent.Against do
            }
          end)
 
-  @doc "The ways in which a function is tried, in order."
+  # So many helpers are read in place, one at a time.
+  @most_helpers 4
+
+  @doc """
+  The ways in which a function is tried, in order. `try_ways/4` adds some after those that assume the most: each reads
+  one unedited helper that the function calls.
+  """
   @spec ways() :: [Comparison.way()]
   def ways, do: @ways
 
@@ -138,7 +145,10 @@ defmodule Sequent.Against do
 
   # The first way that gives a proof. Without one, the first answer that had read all code says best what is missing.
   defp try_ways(program, function, ways, session) do
-    ways = Enum.reject(ways, &(&1.inputs == :spec and not Specs.in_both?(program, function)))
+    ways =
+      ways
+      |> Enum.reject(&(&1.inputs == :spec and not Specs.in_both?(program, function)))
+      |> with_helpers(program, function)
 
     {_, answer, session} =
       Enum.reduce_while(ways, {false, nil, Session.forgive(session)}, fn way,
@@ -155,6 +165,40 @@ defmodule Sequent.Against do
       end)
 
     {answer, session}
+  end
+
+  # A helper that is a mere name in both versions can be what makes them equal, as in `scale(x, 0)` and `x`. Reading all
+  # helpers at once makes the question too large, so this reads one.
+  defp with_helpers(ways, program, function) do
+    {most, rest} = Enum.split_while(ways, &(&1.inputs == :any and &1.assume == :edited))
+
+    one_read =
+      for helper <- if(most == [], do: [], else: helpers(program, function)),
+          do: %{
+            inputs: :any,
+            assume: {:except, MapSet.new([helper])},
+            trust_specs: false,
+            read_packages: true
+          }
+
+    most ++ one_read ++ rest
+  end
+
+  defp helpers(program, {module, name, arity} = function) do
+    [new, old] =
+      for side <- [:new, :old], do: Calls.of(program, {side, module, name, arity}) || []
+
+    # One that is called in one version only is the most likely to explain the difference.
+    ((new -- old) ++ (old -- new) ++ new)
+    |> Enum.uniq()
+    |> Enum.filter(&(is_tuple(&1) and &1 != function and shared?(program, &1)))
+    |> Enum.take(@most_helpers)
+  end
+
+  defp shared?(program, {module, name, arity}) do
+    Program.two_versions?(program, module) and
+      Enum.all?([:new, :old], &Program.defined?(program, {&1, module, name, arity})) and
+      Identity.shared?(program, Identity.of(program, {:new, module, name, arity}))
   end
 
   # An answer can lean on a function that turned out to be open. Then it is tried without that help.

@@ -208,6 +208,23 @@ defmodule Sequent.AgainstTest do
     assert [{:__schema__, :unknown, _}] = verdicts(old, new)
   end
 
+  test "an unedited helper is read when the edit relies on what it does" do
+    old = """
+    defmodule Scaled do
+      def run(x, n) when is_integer(x) and is_integer(n), do: keep(scale(x, n))
+      def scale(x, 0), do: x
+      def scale(x, n), do: scale(x * 10, n - 1)
+      def keep(x), do: {:ok, to_string(x)}
+    end
+    """
+
+    body = "keep(scale(x, n))"
+    good = String.replace(old, body, "if(n == 0, do: keep(x), else: #{body})")
+    bad = String.replace(old, body, "if(n == 1, do: keep(x), else: #{body})")
+    assert verdicts(old, good) == [{:run, :proved, []}]
+    assert [{:run, :unknown, []}] = verdicts(old, bad)
+  end
+
   describe "a private function is judged by its callers" do
     defp judged(old, new) do
       program = Versions.program(old, new)
