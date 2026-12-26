@@ -1,0 +1,584 @@
+defmodule Sequent.Generate do
+  @moduledoc """
+  Makes random arguments that fit a `@spec`, and makes a failing one smaller.
+
+  The same function and seed give the same arguments in every run and on every machine. The first ones are small and
+  awkward: zero, empty, `nil`, limits. Literals that stand in the code are used too, with their neighbours, because
+  a number in a guard is where behaviour changes.
+
+  A type with a part that is not understood has no generator. An argument that might not fit the `@spec`
+  proves nothing about a function.
+  """
+
+  alias Sequent.Program
+  alias Sequent.Types.Form
+  alias Sequent.Types.Member
+
+  @typedoc "Numbers, atoms and texts that stand in the code of a function."
+  @type literals :: %{
+          integers: [integer()],
+          atoms: [atom()],
+          binaries: [binary()],
+          others: [term()]
+        }
+
+  @no_literals %{integers: [], atoms: [], binaries: [], others: []}
+  @atoms [nil, true, false, :ok, :error, :a, :b]
+  @integers [
+    0,
+    1,
+    -1,
+    2,
+    3,
+    7,
+    10,
+    -10,
+    100,
+    255,
+    256,
+    65_536,
+    -4_294_967_296,
+    18_446_744_073_709_551_616
+  ]
+  @floats [0.0, -0.0, 1.0, -1.5, 0.1, 1.0e300, 1.0e-300]
+  @binaries [
+    "",
+    "a",
+    "ab",
+    " ",
+    "0",
+    "12",
+    "-1",
+    "a b",
+    "é",
+    "日本",
+    "A,b",
+    "\n",
+    <<255>>,
+    <<0, 1>>
+  ]
+  # Values nest at most this deep. Below that, only the simplest alternative of a type is taken.
+  @deepest 5
+
+  @doc """
+  A list of argument lists for a signature.
+
+  Options: `:seed`, any term; `:count`, 400 when left out; and `:literals`, see `literals/2`.
+
+      iex> program = Sequent.Program.new()
+      iex> signature = hd(Sequent.Program.signatures(program, {:new, Integer, :pow, 2}))
+      iex> {:ok, arguments} = Sequent.Generate.arguments(program, {:new, Integer}, signature, count: 50)
+      iex> Enum.all?(arguments, fn [base, exponent] -> is_integer(base) and exponent >= 0 end)
+      true
+  """
+  @spec arguments(Program.t(), {Program.side(), module()}, Sequent.Reader.signature(), keyword()) ::
+          {:ok, [[term()]]} | {:error, :no_generator}
+  def arguments(program, {side, module}, {types, _, bounds}, opts \\ []) do
+    scope = Form.scope(side, module, bounds)
+    values(program, Enum.map(types, &{&1, scope}), opts)
+  end
+
+  @doc "Like `arguments/4`, for types with their scope."
+  @spec values(Program.t(), [Form.typed()], keyword()) ::
+          {:ok, [[term()]]} | {:error, :no_generator}
+  def values(program, types, opts \\ []) do
+    count = Keyword.get(opts, :count, 400)
+    context = %{program: program, literals: Keyword.get(opts, :literals, @no_literals)}
+
+    seeded(Keyword.get(opts, :seed, 0), fn ->
+      {:ok, for(n <- 1..count//1, do: Enum.map(types, &value(&1, context, size(n))))}
+    end)
+  catch
+    {:sequent, :no_generator} -> {:error, :no_generator}
+  end
+
+  # The first inputs are small. Later ones grow, and start again.
+  defp size(n), do: {0, rem(div(n, 4), 7) + 1}
+
+  # The generator of random numbers belongs to the process, so it is put back.
+  defp seeded(seed, fun) do
+    before = :rand.export_seed()
+
+    <<a::64, b::64, c::64, _::binary>> =
+      :crypto.hash(:sha256, :erlang.term_to_binary(seed, [:deterministic]))
+
+    :rand.seed(:exsss, {a, b, c})
+
+    try do
+      fun.()
+    after
+      if before == :undefined, do: Process.delete(:rand_seed), else: :rand.seed(before)
+    end
+  end
+
+  # -- One value ---------------------------------------------------------------------------------
+
+  defp value(type, context, {depth, width} = size) do
+    case known(type, context) do
+      {:ok, make} ->
+        make.()
+
+      :error ->
+        context.program
+        |> Form.of(type)
+        |> form(type, context, {min(depth, @deepest), width}, size)
+    end
+  end
+
+  # Types of the standard library whose values obey rules that the type does not state.
+  defp known({{:remote_type, _, [{:atom, _, module}, {:atom, _, :t}, arguments]}, scope}, context) do
+    case {module, arguments} do
+      {Date, []} ->
+        {:ok, fn -> Date.from_gregorian_days(day()) end}
+
+      {Time, []} ->
+        {:ok, fn -> Time.from_seconds_after_midnight(uniform(86_400) - 1, microsecond()) end}
+
+      {NaiveDateTime, []} ->
+        {:ok,
+         fn ->
+           NaiveDateTime.from_gregorian_seconds(day() * 86_400 + uniform(86_399), microsecond())
+         end}
+
+      {DateTime, []} ->
+        {:ok,
+         fn ->
+           DateTime.from_gregorian_seconds(day() * 86_400 + uniform(86_399), microsecond())
+         end}
+
+      {MapSet, []} ->
+        {:ok, fn -> MapSet.new(some({:form, :any}, context, {2, 3})) end}
+
+      {MapSet, [type]} ->
+        {:ok, fn -> MapSet.new(some({type, scope}, context, {2, 3})) end}
+
+      {Range, []} ->
+        {:ok, fn -> Range.new(uniform(12) - 4, uniform(12) - 4, pick([1, 1, 2, -1])) end}
+
+      {Regex, []} ->
+        {:ok, fn -> pick([~r/a/, ~r/^\d+$/, ~r/(b)(c)?/u]) end}
+
+      _ ->
+        :error
+    end
+  end
+
+  defp known(_, _), do: :error
+
+  defp day,
+    do: pick([738_000 + uniform(3_000), 730_000 + uniform(20_000), 1 + uniform(1_000_000)])
+
+  defp microsecond, do: pick([{0, 0}, {0, 6}, {uniform(999) * 1_000, 3}, {uniform(999_999), 6}])
+
+  defp form(form, type, context, {depth, width}, size) do
+    case form do
+      :any ->
+        anything(context, depth, width)
+
+      :none ->
+        throw({:sequent, :no_generator})
+
+      {:literal, literal} ->
+        literal
+
+      {:integer, low, high} ->
+        integer(low, high, context)
+
+      :atom ->
+        pick(@atoms ++ context.literals.atoms)
+
+      :float ->
+        pick(@floats ++ [:rand.uniform() * 100, -:rand.uniform()])
+
+      :pid ->
+        self()
+
+      :reference ->
+        make_ref()
+
+      :port ->
+        throw({:sequent, :no_generator})
+
+      {:bits, base, unit} ->
+        bits(base, unit, context)
+
+      {:list, element, nonempty?} ->
+        list(element, nonempty?, context, {depth, width})
+
+      :tuple ->
+        List.to_tuple(some({:form, :any}, context, {depth + 1, 3}))
+
+      {:tuple, types} ->
+        List.to_tuple(Enum.map(types, &value(&1, context, deeper(size))))
+
+      :map ->
+        Map.new(some({:form, {:tuple, [{:form, :any}, {:form, :any}]}}, context, {depth + 1, 3}))
+
+      {:map, named, others} ->
+        map(named, others, context, size)
+
+      :struct ->
+        pick([1..3, MapSet.new([1]), %URI{path: "a"}])
+
+      {:function, arity, result} ->
+        function(arity || 1, result || {:form, :any}, context, size)
+
+      {:union, types} ->
+        union(types, type, context, size)
+
+      {:partly, _, _, narrower} ->
+        value(narrower, context, size)
+    end
+  end
+
+  defp deeper({depth, width}), do: {depth + 1, max(width - 1, 1)}
+
+  # A type can refer to itself. Deep inside, an alternative that ends is taken, if there is one.
+  defp union(types, _, context, {depth, _} = size) do
+    usable = Enum.filter(types, &generator?(&1, context))
+    if usable == [], do: throw({:sequent, :no_generator})
+    simple = Enum.filter(usable, &simple?(&1, context))
+
+    value(
+      pick(if(depth >= @deepest and simple != [], do: simple, else: usable)),
+      context,
+      deeper_only(size)
+    )
+  end
+
+  defp deeper_only({depth, width}), do: {depth + 1, width}
+
+  defp simple?(type, context) do
+    case Form.of(context.program, type) do
+      {kind, _} when kind in [:tuple, :union] -> false
+      {kind, _, _} when kind in [:list, :map, :function] -> false
+      _ -> true
+    end
+  end
+
+  # An alternative without a generator can be left out: what the others give still has the type.
+  defp generator?(type, context) do
+    case Form.of(context.program, type) do
+      form when form in [:none, :port] -> false
+      {:partly, _, _, narrower} -> narrower != {:form, :none}
+      _ -> true
+    end
+  end
+
+  defp anything(context, depth, width) do
+    simple = [:atom, {:integer, nil, nil}, {:bits, 0, 8}, {:literal, []}, :float]
+    nested = [{:list, {:form, :any}, false}, :tuple, :map, {:bits, 0, 1}, {:function, 1, nil}]
+    choice = pick([:other, :simple, :simple, :nested])
+
+    cond do
+      choice == :other and context.literals.others != [] ->
+        pick(context.literals.others)
+
+      choice == :nested and depth < @deepest ->
+        value({:form, pick(nested)}, context, {depth + 1, min(width, 3)})
+
+      true ->
+        value({:form, pick(simple)}, context, {depth, width})
+    end
+  end
+
+  # Half of the numbers are ordinary ones. The others are near a limit or a literal, or are awkward in general.
+  defp integer(low, high, context) do
+    fits? = &((low == nil or &1 >= low) and (high == nil or &1 <= high))
+
+    limits =
+      for limit <- [low, high | context.literals.integers],
+          limit != nil,
+          distance <- [-1, 0, 1],
+          do: limit + distance
+
+    from = low || min(-20, (high || 0) - 40)
+    to = high || max(20, from + 40)
+    random = from + uniform(to - from + 1) - 1
+    near = pick([random | Enum.filter(limits, fits?)])
+    awkward = pick([random | Enum.filter(@integers, fits?)])
+    pick([random, random, near, awkward])
+  end
+
+  defp bits(0, 8, context),
+    do: pick([text(), text(), pick(@binaries ++ context.literals.binaries)])
+
+  defp bits(0, 1, context),
+    do: pick([bits(0, 8, context), bits(0, 8, context), <<5::3>>, <<1, 2::7>>])
+
+  defp bits(base, unit, _) do
+    size = base + unit * (uniform(4) - 1)
+    <<random::bitstring-size(^size), _::bitstring>> = <<:rand.bytes(div(size, 8) + 1)::binary>>
+    random
+  end
+
+  defp text do
+    letters = ~c"abcxyz019 _-.,AZé"
+    1..uniform(6) |> Enum.map(fn _ -> pick(letters) end) |> List.to_string()
+  end
+
+  defp list(element, nonempty?, context, {depth, width}) do
+    elements = if depth >= @deepest, do: [], else: some(element, context, {depth + 1, width})
+    if elements == [] and nonempty?, do: [value(element, context, {depth + 1, 1})], else: elements
+  end
+
+  # Up to `width` values. Now and then one of them occurs twice.
+  defp some(type, context, {depth, width}) do
+    values =
+      for _ <- 1..(uniform(width + 1) - 1)//1,
+          do: value(type, context, {depth, max(width - 1, 1)})
+
+    if values != [] and uniform(5) == 1, do: [hd(values) | values], else: values
+  end
+
+  defp map(named, others, context, size) do
+    fields =
+      for {key, type, need} <- named, need == :required or uniform(2) == 1, into: %{} do
+        {key, value(type, context, deeper(size))}
+      end
+
+    if others == [] do
+      fields
+    else
+      {depth, width} = size
+      pairs = for {key, type} <- others, do: {:form, {:tuple, [key, type]}}
+      more = some({:form, {:union, pairs}}, context, {depth + 1, min(width, 3)})
+      Map.merge(Map.new(more), fields)
+    end
+  end
+
+  # -- Functions ---------------------------------------------------------------------------------
+
+  # A function that always gives the same value can be written down in a message.
+  defp function(arity, result, context, size),
+    do: constant(arity, value(result, context, deeper(size)))
+
+  @doc "A function that ignores its arguments. `source/1` can write it down."
+  @spec constant(arity(), term()) :: (... -> term())
+  def constant(0, value), do: fn -> value end
+  def constant(1, value), do: fn _ -> value end
+  def constant(2, value), do: fn _, _ -> value end
+  def constant(3, value), do: fn _, _, _ -> value end
+  def constant(4, value), do: fn _, _, _, _ -> value end
+  def constant(_, _), do: throw({:sequent, :no_generator})
+
+  @doc """
+  Writes a value as Elixir source, or says that it cannot be written.
+
+      iex> Sequent.Generate.source([1, Sequent.Generate.constant(1, :a)])
+      {:ok, "[1, fn _ -> :a end]"}
+      iex> Sequent.Generate.source({make_ref()})
+      :error
+  """
+  @spec source(term()) :: {:ok, String.t()} | :error
+  def source(value) do
+    {:ok, value |> quoted() |> Macro.to_string()}
+  catch
+    {:sequent, :no_source} -> :error
+  end
+
+  defp quoted(value) when is_function(value) do
+    with {:module, __MODULE__} <- :erlang.fun_info(value, :module),
+         {:env, [constant]} <- :erlang.fun_info(value, :env) do
+      {:arity, arity} = :erlang.fun_info(value, :arity)
+      {:fn, [], [{:->, [], [List.duplicate({:_, [], nil}, arity), quoted(constant)]}]}
+    else
+      _ -> named_function(value)
+    end
+  end
+
+  defp quoted([]), do: []
+
+  defp quoted(value) when is_list(value) do
+    case List.improper?(value) do
+      true -> improper(value)
+      false -> Enum.map(value, &quoted/1)
+    end
+  end
+
+  defp quoted(value) when is_tuple(value),
+    do: {:{}, [], value |> Tuple.to_list() |> Enum.map(&quoted/1)}
+
+  defp quoted(first..last//step), do: quote(do: unquote(first)..unquote(last)//unquote(step))
+
+  defp quoted(%module{} = value) do
+    text = inspect(value, limit: :infinity, printable_limit: :infinity)
+
+    # Dates, sets and the like print themselves as code. Other structs are written field by field.
+    case not String.starts_with?(text, "#") and Code.string_to_quoted(text) do
+      {:ok, code} ->
+        code
+
+      _ ->
+        {:%, [],
+         [
+           module,
+           {:%{}, [],
+            value |> Map.from_struct() |> Enum.sort() |> Enum.map(fn {k, v} -> {k, quoted(v)} end)}
+         ]}
+    end
+  end
+
+  defp quoted(value) when is_map(value) do
+    {:%{}, [],
+     value |> Enum.sort() |> Enum.map(fn {key, value} -> {quoted(key), quoted(value)} end)}
+  end
+
+  defp quoted(value) when is_pid(value) do
+    if value == self(), do: quote(do: self()), else: throw({:sequent, :no_source})
+  end
+
+  defp quoted(value) when is_reference(value) or is_port(value), do: throw({:sequent, :no_source})
+
+  defp quoted(value) when is_bitstring(value) and not is_binary(value),
+    do: value |> inspect(limit: :infinity) |> Code.string_to_quoted!()
+
+  defp quoted(value), do: value
+
+  defp improper([head | tail]) when is_list(tail), do: [quoted(head) | improper(tail)]
+  defp improper([head | tail]), do: [{:|, [], [quoted(head), quoted(tail)]}]
+
+  defp named_function(value) do
+    {:module, module} = :erlang.fun_info(value, :module)
+    {:name, name} = :erlang.fun_info(value, :name)
+    {:arity, arity} = :erlang.fun_info(value, :arity)
+
+    if :erlang.fun_info(value, :type) == {:type, :external},
+      do: Code.string_to_quoted!("&#{inspect(module)}.#{name}/#{arity}"),
+      else: throw({:sequent, :no_source})
+  end
+
+  # -- Making a failing input smaller ------------------------------------------------------------
+
+  @doc """
+  Looks for smaller arguments that still fail.
+
+  Tries one change at a time and keeps the first that `fails?` accepts. Arguments that would not fit their types are not
+  tried. Stops after 500 attempts.
+
+      iex> program = Sequent.Program.new()
+      iex> types = [{:form, {:list, {:form, {:integer, nil, nil}}, false}}]
+      iex> Sequent.Generate.shrink(program, types, [[4, 90, 3, -2]], fn [list] -> Enum.any?(list, & &1 > 10) end)
+      [[11]]
+  """
+  @spec shrink(Program.t(), [Form.typed()], [term()], ([term()] -> boolean())) :: [term()]
+  def shrink(program, types, arguments, fails?),
+    do: shrink(program, types, arguments, fails?, 500)
+
+  defp shrink(program, types, arguments, fails?, attempts) do
+    candidates =
+      for {argument, position} <- Enum.with_index(arguments),
+          smaller <- smaller(argument),
+          Member.of?(program, smaller, Enum.at(types, position)) == true,
+          do: List.replace_at(arguments, position, smaller)
+
+    candidates = Enum.take(candidates, attempts)
+
+    case Enum.find_index(candidates, fails?) do
+      nil -> arguments
+      index -> shrink(program, types, Enum.at(candidates, index), fails?, attempts - index - 1)
+    end
+  end
+
+  # Smaller values, the smallest first.
+  defp smaller(0), do: []
+
+  defp smaller(value) when is_integer(value) do
+    toward_zero = if value > 0, do: value - 1, else: value + 1
+    Enum.uniq([0, div(value, 2), div(value * 9, 10), toward_zero, abs(value)]) -- [value]
+  end
+
+  defp smaller(value) when is_float(value),
+    do: Enum.reject([0.0, 1.0, Float.round(value)], &(abs(&1) >= abs(value)))
+
+  defp smaller(""), do: []
+
+  defp smaller(value) when is_binary(value) do
+    half = div(byte_size(value), 2)
+    <<_, rest::binary>> = value
+    size = byte_size(value) - 1
+
+    Enum.uniq([
+      "",
+      binary_part(value, 0, half),
+      rest,
+      binary_part(value, 0, size),
+      String.duplicate("a", size + 1)
+    ]) -- [value]
+  end
+
+  defp smaller([]), do: []
+
+  defp smaller(value) when is_list(value) do
+    if List.improper?(value) do
+      []
+    else
+      half = div(length(value), 2)
+      without = for index <- 0..(length(value) - 1), do: List.delete_at(value, index)
+
+      inside =
+        for {element, index} <- Enum.with_index(value),
+            smaller <- smaller(element),
+            do: List.replace_at(value, index, smaller)
+
+      Enum.uniq([[], Enum.take(value, half), Enum.drop(value, half)] ++ without ++ inside) --
+        [value]
+    end
+  end
+
+  defp smaller(value) when is_tuple(value) do
+    for {element, index} <- value |> Tuple.to_list() |> Enum.with_index(),
+        smaller <- smaller(element),
+        do: put_elem(value, index, smaller)
+  end
+
+  defp smaller(value) when is_struct(value), do: []
+
+  defp smaller(value) when is_map(value) do
+    without = for key <- Map.keys(value), do: Map.delete(value, key)
+    inside = for {key, field} <- value, smaller <- smaller(field), do: %{value | key => smaller}
+    without ++ inside
+  end
+
+  defp smaller(_), do: []
+
+  # -- Randomness and literals -------------------------------------------------------------------
+
+  defp uniform(n), do: :rand.uniform(n)
+  defp pick(list), do: Enum.at(list, uniform(length(list)) - 1)
+
+  @doc "The literals in the code of a function."
+  @spec literals(Program.t(), Program.function_id()) :: literals()
+  def literals(program, function) do
+    code =
+      for {_, patterns, guards, body} <- Program.clauses(program, function) || [],
+          do: [patterns, guards, body]
+
+    found = code |> collect([]) |> Enum.uniq() |> Enum.sort()
+
+    %{
+      integers: Enum.filter(found, &is_integer/1),
+      atoms: Enum.filter(found, &is_atom/1),
+      binaries: Enum.filter(found, &is_binary/1),
+      others: found
+    }
+  end
+
+  defp collect({:"::", _, [value, _]}, found), do: collect(value, found)
+  defp collect({form, _, arguments}, found) when is_atom(form) and is_atom(arguments), do: found
+
+  defp collect({{:., _, [_, name]}, _, arguments}, found)
+       when is_atom(name) and is_list(arguments), do: collect(arguments, found)
+
+  defp collect({form, _, arguments}, found) when is_list(arguments),
+    do: collect(arguments, collect(form, found))
+
+  defp collect({left, right}, found), do: collect(right, collect(left, found))
+  defp collect([head | tail], found), do: collect(tail, collect(head, found))
+  defp collect([], found), do: found
+
+  defp collect(literal, found) when is_integer(literal) or is_atom(literal) or is_binary(literal),
+    do: [literal | found]
+
+  defp collect(_, found), do: found
+end
