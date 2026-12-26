@@ -117,8 +117,9 @@ defmodule Sequent.Against.LateTest do
 
     # On its way, `inspect/2` calls `struct/2` with the options, which are a struct already.
     test "do not count where the library makes a struct of its own" do
-      assert %{verdict: :proved, assumptions: []} =
-               answer("def f(x), do: [inspect(x)] ++ []", "def f(x), do: [inspect(x)]", @defaults)
+      program = versions("def f(x), do: inspect(x)", "def f(x), do: inspect(x)", @defaults)
+      Identity.index(program)
+      assert Late.changed(program, {Lately, :f, 1}) == []
     end
   end
 
