@@ -91,8 +91,14 @@ defmodule Sequent.LonghandTest do
   defp inputs({_, :map_join, 3}), do: with_functions(@seconds.joiner)
   defp inputs({_, _, 2}), do: for(all <- @all, function <- functions(), do: [all, function])
 
-  defp with_functions(seconds),
-    do: for(all <- @all, second <- seconds, function <- functions(), do: [all, second, function])
+  # Elixir warns each time that something is put into a list that is not empty.
+  defp with_functions(seconds) do
+    for all <- @all,
+        second <- seconds,
+        function <- functions(),
+        second != [1] or function == (&is_integer/1),
+        do: [all, second, function]
+  end
 
   # What went wrong can have another name, because another function noticed it.
   defp outcome(fun) do

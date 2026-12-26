@@ -152,6 +152,7 @@ defmodule Sequent.StdlibSpecsTest do
   defp quietly(module, name, arguments) do
     {:ok, silent} = StringIO.open("")
     Process.group_leader(self(), silent)
-    apply(module, name, arguments)
+    {result, _} = Code.with_diagnostics(fn -> apply(module, name, arguments) end)
+    result
   end
 end
