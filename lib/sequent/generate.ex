@@ -499,7 +499,9 @@ defmodule Sequent.Generate do
 
       iex> Sequent.Generate.source([1, Sequent.Generate.constant(1, :a)])
       {:ok, "[1, fn _ -> :a end]"}
-      iex> Sequent.Generate.source({make_ref()})
+      iex> Sequent.Generate.source({self(), make_ref()})
+      {:ok, "{self(), make_ref()}"}
+      iex> Sequent.Generate.source(&String.trim(&1, "x"))
       :error
 
   The functions that this module makes are written as they behave:
@@ -567,11 +569,10 @@ defmodule Sequent.Generate do
      value |> Enum.sort() |> Enum.map(fn {key, value} -> {quoted(key), quoted(value)} end)}
   end
 
-  defp quoted(value) when is_pid(value) do
-    if value == self(), do: quote(do: self()), else: throw({:sequent, :no_source})
-  end
-
-  defp quoted(value) when is_reference(value) or is_port(value), do: throw({:sequent, :no_source})
+  # The process that made the value may be in another VM. Any other one is as good.
+  defp quoted(value) when is_pid(value), do: quote(do: self())
+  defp quoted(value) when is_reference(value), do: quote(do: make_ref())
+  defp quoted(value) when is_port(value), do: throw({:sequent, :no_source})
 
   defp quoted(value) when is_bitstring(value) and not is_binary(value),
     do: value |> inspect(limit: :infinity) |> Code.string_to_quoted!()

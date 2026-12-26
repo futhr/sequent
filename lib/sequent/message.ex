@@ -84,8 +84,8 @@ defmodule Sequent.Message do
 
       iex> Sequent.Message.call({Enum, :at, 2}, [[1], nil])
       "Enum.at([1], nil)"
-      iex> Sequent.Message.call({Kernel, :self?, 1}, [make_ref()]) =~ "#Reference<"
-      true
+      iex> Sequent.Message.call({Mailbox, :open, 2}, [self(), make_ref()])
+      "Mailbox.open(self(), make_ref())"
   """
   @spec call(mfa(), [term()]) :: String.t()
   def call({module, name, arity}, arguments) do
@@ -94,7 +94,7 @@ defmodule Sequent.Message do
   end
 
   @doc """
-  A value as Elixir source. A value without a source, such as a process id, is shown as `inspect/1` shows it.
+  A value as Elixir source. A value without a source, such as a function of your code, is shown as `inspect/1` shows it.
 
       iex> Sequent.Message.value(%{a: {1.0, "b"}})
       ~s(%{a: {1.0, "b"}})
