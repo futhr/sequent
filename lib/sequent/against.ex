@@ -41,6 +41,9 @@ defmodule Sequent.Against do
            }
          end)
 
+  # So many inputs from the engine are tried for each open function.
+  @most_tries 3
+
   # So many helpers are read in place, one at a time.
   @most_helpers 4
 
@@ -82,11 +85,40 @@ defmodule Sequent.Against do
          :ok <- if(aliases == %{}, do: :ok, else: Identity.index(program, aliases)),
          {:ok, first} <- each(rest, opts, &try_ways(program, &1, @ways, &2)),
          {:ok, second} <- again(program, first, opts),
+         {:ok, second} <- calculated(program, second, opts),
          {:ok, %{kept: kept}} <- settle_specs(program, second, opts) do
       answers = finish(program, second, kept)
       runs = Map.new(trials, fn {function, trial} -> {function, trial.runs} end)
       counted = Enum.map(answers, &%{&1 | runs: runs[elem(&1.claim, 1)]})
       by_callers(program, different ++ counted, opts)
+    end
+  end
+
+  # The engine often knows arguments with which the two versions could differ. Whether they do is seen by running both.
+  defp calculated(program, answers, opts) do
+    peer = opts[:peer]
+
+    open =
+      for %{verdict: :unknown, claim: {:same, function}} <- answers,
+          peer != nil and Keyword.get(opts, :runs, 1) > 0,
+          Trials.harmless?(program, function),
+          do: function
+
+    ask = fn function, session ->
+      types = Trials.types(program, function)
+      Comparison.candidates(program, function, types, Session.forgive(session), @most_tries)
+    end
+
+    with {:ok, inputs} <- Engine.map(open, opts, ask) do
+      found = Trials.again(program, peer, Enum.zip(open, inputs))
+
+      {:ok,
+       Enum.map(answers, fn %{claim: {:same, function}} = answer ->
+         case found do
+           %{^function => %{example: %{}} = trial} -> different(program, function, trial)
+           _ -> answer
+         end
+       end)}
     end
   end
 

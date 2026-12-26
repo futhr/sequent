@@ -303,6 +303,24 @@ defmodule Sequent.Test.Edits do
        def run(x), do: {two(x), one(x)}
        defp one(x), do: {:one, x}
        defp two(x), do: {:two, x}
+       """},
+      # From here on a random input hardly ever shows the difference.
+      {:one_number, "def run(n), do: n * 2",
+       """
+       def run(48_213_777), do: 1
+       def run(n), do: n * 2
+       """},
+      {:two_numbers, "def run(_), do: :fine",
+       """
+       def run([a, b | _]) when a == 3 * b + 7001, do: :rare
+       def run(_), do: :fine
+       """},
+      {:limit_moved, "def run(%{n: n}), do: n > 777_777_777_777",
+       "def run(%{n: n}), do: n >= 777_777_777_777"},
+      {:length_of_text, "def run(text), do: text",
+       """
+       def run("order-" <> rest) when byte_size(rest) == 41, do: rest
+       def run(text), do: text
        """}
     ]
   end

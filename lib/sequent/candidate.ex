@@ -36,7 +36,7 @@ defmodule Sequent.Candidate do
   }
 
   @doc """
-  Up to `count` lists of arguments for which a condition can hold, given what the state knows.
+  Lists of arguments for which a condition can hold, given what the state knows. The engine is asked up to `count` times.
 
   `arguments` are the values that stand for them in the state, each with its type.
   """
@@ -63,8 +63,23 @@ defmodule Sequent.Candidate do
     end
   end
 
-  defp finished(found),
-    do: for({:ok, arguments} <- Enum.reverse(found), uniq: true, do: arguments)
+  # Where the type says nothing, a list can end in anything. Nobody expects that, so an ordinary list is tried first.
+  defp finished(found) do
+    for {:ok, arguments} <- Enum.reverse(found),
+        arguments <- [Enum.map(arguments, &ordinary/1), arguments],
+        uniq: true,
+        do: arguments
+  end
+
+  defp ordinary([_ | _] = list), do: list |> proper() |> Enum.map(&ordinary/1)
+
+  defp ordinary(tuple) when is_tuple(tuple),
+    do: tuple |> Tuple.to_list() |> Enum.map(&ordinary/1) |> List.to_tuple()
+
+  defp ordinary(map) when is_map(map) and not is_struct(map),
+    do: Map.new(map, fn {key, value} -> {key, ordinary(value)} end)
+
+  defp ordinary(value), do: value
 
   # -- What is asked -----------------------------------------------------------------------------
 

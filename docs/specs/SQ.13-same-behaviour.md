@@ -107,8 +107,9 @@ end still ends. `same` therefore means "same, if both end".
   with OTP's `:peer`. Two VMs would not do: they can order the keys of a map differently. Only functions
   that can do no harm are run, within the limits of [SQ.05](SQ.05-proof-search.md): pure ones, and those that use
   nothing but the process dictionary besides.
-- **SQ13-R21** `different` is said only after both versions really gave different answers. An example from
-  the engine alone gives `open`. An example with two different values is preferred to one with an error, and for a
+- **SQ13-R21** `different` is said only after both versions really gave different answers. For a function that stays open,
+  the engine is asked up to three times for input that tells the versions apart, and both are run with that. If they
+  agree, it stays `open`. An example with two different values is preferred to one with an error, and for a
   private function the report says that perhaps nothing calls it like this.
 
 ### Report

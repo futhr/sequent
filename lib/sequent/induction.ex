@@ -81,7 +81,7 @@ defmodule Sequent.Induction do
   end
 
   @doc """
-  Up to `count` lists of values with which the claim could fail, or with `:allowed`, that pass its conditions. They come from
+  Lists of values with which the claim could fail, or with `:allowed`, that pass its conditions. They come from
   the engine, so they are a hint and no evidence, see `Sequent.Candidate`.
   """
   @spec candidates(Program.t(), Goal.t(), Claim.session(), :failing | :allowed, pos_integer()) ::

@@ -134,8 +134,14 @@ defmodule Sequent.CandidateTest do
       maps = [%{"c" => nil, a: %{b: [1]}}, %URI{host: "a"}, 1..2]
 
       for term <- kinds ++ maps do
-        assert find([any], fn s, [x] -> same(s, x, term) end) == [[term]]
+        assert [any] |> find(fn s, [x] -> same(s, x, term) end) |> List.last() == [term]
       end
+    end
+
+    test "end in an ordinary way first, where nothing says how a list ends" do
+      condition = fn state, [list] -> {Value.is(:C, list), state} end
+      assert [[[_ | _] = list] | _] = find([{:form, :any}], condition)
+      refute List.improper?(list)
     end
 
     test "are not made where a map would contain itself" do

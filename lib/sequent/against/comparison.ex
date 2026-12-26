@@ -7,6 +7,7 @@ defmodule Sequent.Against.Comparison do
   """
 
   alias Sequent.Answer
+  alias Sequent.Candidate
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
@@ -17,6 +18,7 @@ defmodule Sequent.Against.Comparison do
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
+  alias Sequent.Types.Form
   alias Sequent.Value
 
   @typedoc """
@@ -117,6 +119,15 @@ defmodule Sequent.Against.Comparison do
   @spec equal(Program.t(), Program.function_id(), Program.function_id(), way(), Session.t()) ::
           {Engine.outcome(), State.t() | nil, Session.t()}
   def equal(program, new, old, way, session) do
+    {_, same, state, session} = both(program, new, old, way, session)
+    {outcome, session} = ask(session, state, same)
+    {outcome, state, session}
+  catch
+    {:sequent, :out_of_fuel} -> {:budget, nil, session}
+  end
+
+  # The arguments, and the condition that both versions do the same for them.
+  defp both(program, new, old, way, session) do
     {_, module, name, arity} = new
     assume = if way.assume == :itself, do: {:only, {module, name, arity}}, else: way.assume
     options = [repeatable: true, assume: assume, trust_specs: way.trust_specs]
@@ -125,10 +136,23 @@ defmodule Sequent.Against.Comparison do
     {one, state} = read(state, new, arguments)
     {two, state} = read(state, old, arguments)
     {state, session} = pair_functions(state, session)
-    {outcome, session} = ask(session, state, same_outcome(one, two))
-    {outcome, state, session}
+    {arguments, same_outcome(one, two), state, session}
+  end
+
+  @doc """
+  Lists of arguments of these types for which the two versions could differ. They come from the engine, so they are a
+  hint and no evidence, see `Sequent.Candidate`.
+  """
+  @spec candidates(Program.t(), mfa(), [Form.typed()], Session.t(), pos_integer()) ::
+          {[[term()]], Session.t()}
+  def candidates(program, {module, name, arity} = function, types, session, count) do
+    inputs = if Specs.in_both?(program, function), do: :spec, else: :any
+    way = %{inputs: inputs, assume: :edited, trust_specs: true, read_packages: true}
+    [new, old] = for side <- [:new, :old], do: {side, module, name, arity}
+    {arguments, same, state, session} = both(program, new, old, way, session)
+    Candidate.find(session, state, Enum.zip(arguments, types), Term.negate(same), count)
   catch
-    {:sequent, :out_of_fuel} -> {:budget, nil, session}
+    {:sequent, :out_of_fuel} -> {[], session}
   end
 
   defp ask(session, _, true), do: {:proved, session}

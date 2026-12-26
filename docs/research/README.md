@@ -22,6 +22,7 @@ decision is changed by a new note, not by editing an old one.
 | [R.15](R.15-facts-found-by-running.md) | Can the prover find a missing step on its own? | Yes. By running the code, and proving what it sees |
 | [R.16](R.16-claims-about-ordinary-code.md) | Does it prove claims about money, permissions and maps? | Yes, after six ordinary gaps were closed |
 | [R.17](R.17-comparing-versions-held-out.md) | Is comparing versions good enough to approve a refactoring? | No. It finds differences. Our own rule had hidden that |
+| [R.18](R.18-arguments-from-the-engine.md) | Can the solver name the failures that random input misses? | Yes, and a run confirms them. In tested code there are few |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).

@@ -3,7 +3,7 @@ defmodule Sequent.Against.Trials do
   Runs both versions of edited functions on the same random inputs.
 
   This comes before any proof. A difference that is found here is certain, comes with a call that shows it, and saves
-  the search for a proof that does not exist.
+  the search for a proof that does not exist. Functions that stay open are run once more, with arguments from the engine.
   """
 
   alias Sequent.Calls
@@ -13,6 +13,7 @@ defmodule Sequent.Against.Trials do
   alias Sequent.Purity
   alias Sequent.Shapes
   alias Sequent.Specs
+  alias Sequent.Types.Form
   alias Sequent.Types.Member
 
   @type trial :: %{
@@ -34,12 +35,59 @@ defmodule Sequent.Against.Trials do
     count = Keyword.get(opts, :runs, 400)
 
     work =
-      for {module, name, arity} = function <- if(peer, do: edited, else: []),
-          Enum.all?([:new, :old], &Purity.harmless?(program, {&1, module, name, arity})),
+      for function <- if(peer, do: edited, else: []),
+          harmless?(program, function),
           {types, inputs} = inputs_for(program, function, count),
           inputs != [],
           do: {function, types, inputs}
 
+    try_out(program, peer, work)
+  end
+
+  @doc "Can both versions be run without harm?"
+  @spec harmless?(Program.t(), mfa()) :: boolean()
+  def harmless?(program, {module, name, arity}),
+    do: Enum.all?([:new, :old], &Purity.harmless?(program, {&1, module, name, arity}))
+
+  @doc "The types of the arguments with which a function is compared. Without a `@spec` in both versions, anything will do."
+  @spec types(Program.t(), mfa()) :: [Form.typed()]
+  def types(program, {module, name, arity} = function) do
+    if Specs.in_both?(program, function),
+      do: Specs.arguments(program, {:new, module, name, arity}),
+      else: List.duplicate({:form, :any}, arity)
+  end
+
+  @doc """
+  Runs both versions of some functions with given arguments. Those that do not certainly fit the `@spec`s of both are left out.
+  """
+  @spec again(Program.t(), Peer.t(), [{mfa(), [[term()]]}]) :: %{mfa() => trial()}
+  def again(program, peer, inputs) do
+    work =
+      for {{module, name, arity} = function, inputs} <- inputs,
+          types = types(program, function),
+          inputs = Enum.filter(inputs, &fits?(program, &1, types)),
+          inputs =
+            if(Specs.in_both?(program, function),
+              do:
+                Enum.filter(
+                  inputs,
+                  &fits?(program, &1, Specs.arguments(program, {:old, module, name, arity}))
+                ),
+              else: inputs
+            ),
+          inputs != [],
+          do: {function, types, inputs}
+
+    try_out(program, peer, work)
+  end
+
+  defp fits?(program, input, types) do
+    input
+    |> Enum.zip(types)
+    |> Enum.all?(fn {value, type} -> Member.of?(program, value, type) == true end)
+  end
+
+  defp try_out(program, peer, work) do
     reachable = both_sides(for {function, _, _} <- work, do: function)
 
     results =
@@ -113,14 +161,8 @@ defmodule Sequent.Against.Trials do
   defp allowed_by_specs(program, sides, options) do
     [types, old_types] = Enum.map(sides, &Specs.arguments(program, &1))
 
-    allowed? = fn arguments ->
-      arguments
-      |> Enum.zip(old_types)
-      |> Enum.all?(fn {value, type} -> Member.of?(program, value, type) == true end)
-    end
-
     case Generate.values(program, types, options) do
-      {:ok, inputs} -> {types, Enum.filter(inputs, allowed?)}
+      {:ok, inputs} -> {types, Enum.filter(inputs, &fits?(program, &1, old_types))}
       {:error, _} -> {types, []}
     end
   end

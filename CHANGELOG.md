@@ -23,7 +23,7 @@ and the kind of claim to check again.
   every claim on random input first and shows the smallest input that breaks it. What is left is proved, by induction where
   a function calls itself.
 - Failures that random input does not hit, such as `a == 2 * b + 4321`, are calculated by the solver and then confirmed by running
-  the code. It also finds input for a narrow `@requires`.
+  the code. The same is done to tell two versions of a function apart, and to find input for a narrow `@requires`.
 - Of the inputs that are tried, a quarter have only small numbers, so that two of them are often equal.
 - Missing steps of a proof are looked for: equations that hold in all runs are proved first and then used.
 - A law can use other laws of its module: `law sort_sorts(xs :: [integer()]), uses: [:insert_keeps_order], do: ...`.
