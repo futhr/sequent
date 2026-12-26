@@ -3,7 +3,8 @@ defmodule Sequent.GuidesTest do
   Checks every example in the README and in the guides that says `use Sequent`.
 
   All of its claims have to be proved without any assumption. A comment before an example says when that is not so:
-  `<!-- some of these are refuted -->`. A block after `<!-- report -->` has to be what `mix sequent --all` really prints about
+  `<!-- some of these are refuted -->`. With `<!-- needs Window -->` it is compiled together with the earlier example that defines this
+  module. A block after `<!-- report -->` has to be what `mix sequent --all` really prints about
   the last example.
   """
   use ExUnit.Case, async: true
@@ -31,7 +32,7 @@ defmodule Sequent.GuidesTest do
         for [_, note, kind, text] <- Regex.scan(@block, File.read!(unquote(file))),
             do: {note, kind, text}
 
-      Enum.reduce(blocks, nil, &block/2)
+      blocks |> Enum.map(&with_needed(&1, blocks)) |> Enum.reduce(nil, &block/2)
     end
   end
 
@@ -44,6 +45,14 @@ defmodule Sequent.GuidesTest do
 
     assert length(count) >= 8
   end
+
+  defp with_needed({"needs " <> name, kind, text}, blocks) do
+    needed = for {_, _, other} <- blocks, other =~ "defmodule #{name} do", do: other
+    assert [definition] = needed
+    {"", kind, definition <> text}
+  end
+
+  defp with_needed(block, _), do: block
 
   defp example?(text), do: text =~ ~r/^defmodule .*^  use Sequent$/ms
 

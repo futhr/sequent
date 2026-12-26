@@ -260,6 +260,27 @@ The claim is now that `per_piece/2` raises only `ArgumentError`. Without the fir
 function is still run, and a failure is still shown. The answer is then `proved_if`, and so is each answer that leans on it, so nobody takes it
 for a proof.
 
+## A library that should not depend on Sequent
+
+Contracts stand next to the code, so the module says `use Sequent`, and whoever compiles it needs Sequent. For a library that others install you
+may not want that. Then put laws into a module that is compiled only for your tests:
+
+<!-- needs Window -->
+```elixir
+# test/support/window_laws.ex
+defmodule WindowLaws do
+  use Sequent
+
+  law stays_inside(x :: integer(), low :: integer(), high :: integer()), requires: low <= high do
+    Window.clamp(x, low, high) in low..high
+  end
+end
+```
+
+With `{:sequent, "~> 0.1", only: :test, runtime: false}` in `mix.exs`, and `test/support` among the folders that are compiled for tests, check them
+with `MIX_ENV=test mix sequent`. Such a law can call public functions only, and the proof of another claim cannot lean on it. For everything else it is as good
+as a contract.
+
 ## A contract can be wrong too
 
 A proof says that the code does what you wrote. It cannot say that you wrote what you meant. So read a contract as you would read a test: is
