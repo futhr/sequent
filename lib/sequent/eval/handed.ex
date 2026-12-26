@@ -12,7 +12,7 @@ defmodule Sequent.Eval.Handed do
   alias Sequent.Calls
   alias Sequent.Contract
   alias Sequent.Eval.Call
-  alias Sequent.Primitives.Lists
+  alias Sequent.Primitives.Walks
   alias Sequent.Program
   alias Sequent.State
   alias Sequent.Term
@@ -22,49 +22,6 @@ defmodule Sequent.Eval.Handed do
 
   # Steps for reading one of them.
   @fuel 1_500
-
-  # What a library function gives to the function that it gets, beside those in `Sequent.Primitives.Lists.walks/0`, which all give
-  # an element. For each: where the collection is, where the function is, and what the function gets. A collection is given
-  # first and a function last, or the other way round for `:lists`.
-  @given %{
-    {Enum, :chunk_by, 2} => {0, 1, [:element]},
-    {Enum, :dedup_by, 2} => {0, 1, [:element]},
-    {Enum, :flat_map_reduce, 3} => {0, 2, [:element, :any]},
-    {Enum, :group_by, 3} => {0, 1, [:element]},
-    {Enum, :into, 3} => {0, 2, [:element]},
-    {Enum, :map_every, 3} => {0, 2, [:element]},
-    {Enum, :map_join, 3} => {0, 2, [:element]},
-    {Enum, :map_reduce, 3} => {0, 2, [:element, :any]},
-    {Enum, :max_by, 4} => {0, 1, [:element]},
-    {Enum, :min_by, 4} => {0, 1, [:element]},
-    {Enum, :min_max_by, 4} => {0, 1, [:element]},
-    {Enum, :reduce, 2} => {0, 1, [:element, :any]},
-    {Enum, :reduce, 3} => {0, 2, [:element, :any]},
-    {Enum, :reduce_while, 3} => {0, 2, [:element, :any]},
-    {Enum, :scan, 2} => {0, 1, [:element, :any]},
-    {Enum, :scan, 3} => {0, 2, [:element, :any]},
-    {Enum, :sort, 2} => {0, 1, [:element, :element]},
-    {Enum, :sort_by, 3} => {0, 1, [:element]},
-    {Enum, :with_index, 2} => {0, 1, [:element, :any]},
-    {Map, :new, 2} => {0, 1, [:element]},
-    {MapSet, :new, 2} => {0, 1, [:element]},
-    {:lists, :filtermap, 2} => {1, 0, [:element]},
-    {:lists, :foldl, 3} => {2, 0, [:element, :any]},
-    {:lists, :foldr, 3} => {2, 0, [:element, :any]},
-    {:lists, :mapfoldl, 3} => {2, 0, [:element, :any]},
-    {:lists, :mapfoldr, 3} => {2, 0, [:element, :any]},
-    {:lists, :sort, 2} => {1, 0, [:element, :element]}
-  }
-
-  @doc "What library functions give to a function: where the collection is, where the function is, and what it gets. For tests."
-  @spec given() :: %{mfa() => {non_neg_integer(), non_neg_integer(), [:element | :any]}}
-  def given do
-    for(
-      {id, {collection, at, _}} when at != nil <- Lists.walks(),
-      into: @given,
-      do: {id, {collection, at, [:element]}}
-    )
-  end
 
   @doc "The functions among the arguments of a call that is not read, also those inside of a tuple, a list or a map."
   @spec over(State.t(), Program.function_id() | nil, [Value.t()]) :: State.t()
@@ -197,9 +154,9 @@ defmodule Sequent.Eval.Handed do
   defp inputs(state, nil, _, _, wanted), do: anything(state, wanted)
 
   defp inputs(state, {side, module, name, arity} = function, arguments, at, wanted) do
-    case given()[{module, name, arity}] do
-      {collection, ^at, gets} when length(gets) == wanted ->
-        elements(state, Enum.at(arguments, collection), gets)
+    case Walks.gives({module, name, arity}, at) do
+      {collection, gets} when length(gets) == wanted ->
+        Walks.inputs(state, Enum.at(arguments, collection), arguments, gets)
 
       _ ->
         with true <- Program.own?(state.program, module),
@@ -209,21 +166,6 @@ defmodule Sequent.Eval.Handed do
           _ -> anything(state, wanted)
         end
     end
-  end
-
-  defp elements(state, collection, gets) do
-    {values, {conditions, state}} =
-      Enum.map_reduce(gets, {[], state}, fn
-        :element, {conditions, state} ->
-          {value, fits, state} = Lists.some_element(state, collection)
-          {value, {[fits | conditions], state}}
-
-        :any, {conditions, state} ->
-          {[value], true, state} = anything(state, 1)
-          {value, {conditions, state}}
-      end)
-
-    {values, Term.all(conditions), state}
   end
 
   defp declared(state, type, wanted) do

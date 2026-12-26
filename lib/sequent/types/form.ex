@@ -24,7 +24,7 @@ defmodule Sequent.Types.Form do
   | `{:union, types}` | |
   | `{:partly, type, wider, narrower}` | not understood; it lies between two types that are |
   | the same with `Enumerable.t()` | what the functions of `Enum` can go through; see `named?/2` |
-  | `{:made, how, collection, function}` | not from a `@spec`: what a function returns for each element of a collection, or the elements of the lists that it returns |
+  | `{:made, how, collection, function}` | not from a `@spec`: what a function returns for each element of a collection, the elements of the lists that it returns, or the elements for which it is true or not |
   """
 
   alias Sequent.Program
@@ -61,7 +61,7 @@ defmodule Sequent.Types.Form do
           | {:function, arity() | nil, typed() | nil}
           | {:union, [typed()]}
           | {:partly, type(), typed(), typed()}
-          | {:made, :each | :joined, collection :: Sequent.Value.t(),
+          | {:made, :each | :joined | :kept | :left, collection :: Sequent.Value.t(),
              function :: Sequent.Value.t()}
 
   # Aliases that lead only to other aliases stop here.

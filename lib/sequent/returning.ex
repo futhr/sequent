@@ -52,7 +52,9 @@ defmodule Sequent.Returning do
     ],
     List => [
       delete_at: 2,
+      first: 2,
       insert_at: 3,
+      last: 2,
       pop_at: 3,
       replace_at: 3
     ],
@@ -115,7 +117,7 @@ defmodule Sequent.Returning do
       sublist: 2,
       usort: 1
     ],
-    :maps => [from_keys: 2, keys: 1, to_list: 1, values: 1],
+    :maps => [from_keys: 2, from_list: 1, keys: 1, to_list: 1, values: 1],
     :persistent_term => [get: 2]
   }
 
@@ -127,7 +129,9 @@ defmodule Sequent.Returning do
   @integer {:type, 0, :integer, []}
   @length {:type, 0, :non_neg_integer, []}
   @list {:type, 0, :list, []}
+  @lists {:type, 0, :list, [@list]}
   @pid {:type, 0, :pid, []}
+  @positive {:type, 0, :pos_integer, []}
   @reference {:type, 0, :reference, []}
   @some_text {:type, 0, :nonempty_binary, []}
   @unit {:type, 0, :union,
@@ -138,10 +142,24 @@ defmodule Sequent.Returning do
 
   # What the library does not say in a `@spec`: which values are always accepted, and that integers add up to an integer.
   @signatures %{
+    {Enum, :at, 3} => {[@list, @integer, @any], @any, %{}},
+    {Enum, :chunk_every, 2} => {[@list, @positive], @lists, %{}},
+    {Enum, :chunk_every, 4} => {[@list, @positive, @positive, @list], @lists, %{}},
+    {Enum, :concat, 1} => {[@lists], @list, %{}},
+    {Enum, :concat, 2} => {[@list, @list], @list, %{}},
+    {Enum, :drop, 2} => {[@list, @integer], @list, %{}},
+    {Enum, :fetch, 2} => {[@list, @integer], @any, %{}},
+    {Enum, :intersperse, 2} => {[@list, @any], @list, %{}},
     {Enum, :join, 1} => {[@texts], @binary, %{}},
     {Enum, :join, 2} => {[@texts, @binary], @binary, %{}},
     {Enum, :product, 1} => {[@integers], @integer, %{}},
+    {Enum, :reverse, 2} => {[@list, @list], @list, %{}},
+    {Enum, :slice, 3} => {[@list, @integer, @length], @list, %{}},
+    {Enum, :split, 2} => {[@list, @integer], {:type, 0, :tuple, [@list, @list]}, %{}},
     {Enum, :sum, 1} => {[@integers], @integer, %{}},
+    {Enum, :take, 2} => {[@list, @integer], @list, %{}},
+    {Enum, :with_index, 2} =>
+      {[@list, @integer], {:type, 0, :list, [{:type, 0, :tuple, [@any, @integer]}]}, %{}},
     {Enum, :zip, 2} =>
       {[@list, @list], {:type, 0, :list, [{:type, 0, :tuple, [@any, @any]}]}, %{}},
     {Float, :to_string, 1} => {[@float], @binary, %{}},

@@ -26,6 +26,7 @@ defmodule Sequent.Types do
   reason, see `Sequent.Types.Form.named?/2`.
   """
 
+  alias Sequent.Eval
   alias Sequent.Eval.Call
   alias Sequent.Primitives.Lists
   alias Sequent.Program
@@ -131,6 +132,10 @@ defmodule Sequent.Types do
            types
            |> Enum.zip(parts)
            |> Enum.map(fn {type, part} -> typed(program, type, part.term, depth + 1) end)}
+
+        {:made, how, source, _} when how in [:kept, :left] ->
+          type = Value.type_of_elements(source)
+          if type, do: typed(program, type, term, depth).known
 
         _ ->
           nil
@@ -238,16 +243,14 @@ defmodule Sequent.Types do
   narrow. `false` means that it is not known.
   """
   @spec sure?(State.t(), Form.typed(), Value.t()) :: boolean()
-  def sure?(_, _, %Value{known: {:list_of, {:form, {:made, _, _, _}}}}), do: false
-
-  def sure?(state, type, %Value{known: {:list_of, known}}) do
-    case Form.of(state.program, type) do
-      {:list, element, false} -> Form.within?(state.program, known, element)
+  def sure?(state, type, value) do
+    with known when known != nil <- Value.type_of_elements(value),
+         {:list, element, false} <- Form.of(state.program, type) do
+      Form.within?(state.program, known, element)
+    else
       _ -> false
     end
   end
-
-  def sure?(_, _, _), do: false
 
   defp checked(state, type, value, mode) do
     {condition, inner} =
@@ -290,11 +293,12 @@ defmodule Sequent.Types do
 
   defp read(state, type, value, mode), do: read_form(state, type, value, mode)
 
-  defp list_known?(_, _, %Value{known: {:list_of, {:form, {:made, _, _, _}}}}, mode),
-    do: mode == :goal
+  defp list_known?(_, _, %Value{known: {:list_of, {:form, {:made, _, _, _}}}}, :goal), do: true
 
-  defp list_known?(state, element, %Value{known: {:list_of, known}}, _),
-    do: Form.within?(state.program, known, element)
+  defp list_known?(state, element, %Value{known: {:list_of, _}} = value, _) do
+    known = Value.type_of_elements(value)
+    known != nil and Form.within?(state.program, known, element)
+  end
 
   defp list_known?(_, _, value, _), do: Value.kind(value) not in [nil, :C]
 
@@ -374,6 +378,9 @@ defmodule Sequent.Types do
     read(state, narrower, value, deeper(mode, value))
   end
 
+  defp shape(state, {_, {:made, _, _, _} = made}, value, {:assume, _}),
+    do: Lists.made_element(state, made, value)
+
   defp shape(state, {_, {:made, _, _, _}}, _, mode),
     do: not_understood(state, {:type, 0, :term, []}, mode)
 
@@ -442,6 +449,27 @@ defmodule Sequent.Types do
     Term.all([Value.is(:I, value), low, high])
   end
 
+  @doc "The type that says what kind of value this is, as far as that is known."
+  @spec kind_of(Value.t()) :: Form.typed()
+  def kind_of(%Value{known: {:tuple, values}}),
+    do: {:form, {:tuple, Enum.map(values, &kind_of/1)}}
+
+  def kind_of(%Value{known: {:literal, literal}}) when is_float(literal), do: {:form, :float}
+  def kind_of(%Value{known: {:list_of, _}}), do: {:form, {:list, {:form, :any}, false}}
+
+  def kind_of(value) do
+    any = {:form, :any}
+
+    case {Value.kind(value), boolean?(value)} do
+      {:A, true} -> {:form, {:union, [{:form, {:literal, true}}, {:form, {:literal, false}}]}}
+      {:I, _} -> {:form, {:integer, nil, nil}}
+      {:B, _} -> {:form, {:bits, 0, 8}}
+      {kind, _} when kind in [:C, :N] -> {:form, {:list, any, false}}
+      {:M, _} -> {:form, :map}
+      _ -> any
+    end
+  end
+
   @doc "The value is `true` or `false`."
   @spec boolean?(Value.t()) :: Term.t()
   def boolean?(%Value{known: {:literal, literal}}), do: is_boolean(literal)
@@ -464,6 +492,29 @@ defmodule Sequent.Types do
   def other?(value, kind) do
     Term.all([Value.is(:O, value), {:=, [{:kind, [Term.field(:o, value.term)]}, kind]}])
   end
+
+  @doc "The value is a function with this many arguments."
+  @spec function?(State.t(), Value.t(), arity()) :: {Term.t(), State.t()}
+  def function?(state, %Value{known: {:function, function}}, arity),
+    do: {arity_of(function) == arity, state}
+
+  def function?(state, value, arity) do
+    case other?(value, @others.function) do
+      false ->
+        {false, state}
+
+      function? ->
+        {arity, state} = State.literal(state, arity)
+        {fits, state} = State.apply_unknown(state, :has_arity, :Bool, [value.term, arity.term])
+        {Term.all([function?, fits]), state}
+    end
+  end
+
+  defp arity_of({:fn, clauses, _, _}),
+    do: clauses |> Eval.arrows() |> hd() |> elem(1) |> length()
+
+  defp arity_of({:capture, {_, _, _, arity}}), do: arity
+  defp arity_of({:given, types, _}), do: length(types)
 
   # The length of a binary is known. That of another bitstring is not.
   defp bits(state, _, {0, 1}, value, _),
@@ -651,23 +702,37 @@ defmodule Sequent.Types do
       {:literal, _} ->
         {false, state}
 
-      {:list_of, {:form, {:made, how, collection, function}}} when elem(mode, 0) == :goal ->
+      {:list_of, {:form, {:made, :joined, collection, function}}} when elem(mode, 0) == :goal ->
         {item, possible, state} = Lists.some_element(state, collection)
         {made, raised, state} = Call.aside(state, function, [item])
-        wanted = if how == :each, do: element, else: {:form, {:list, element, false}}
-        {fits, state} = read(state, wanted, made, deeper(mode, value))
+        {fits, state} = read(state, {:form, {:list, element, false}}, made, deeper(mode, value))
         {Term.all([Value.is(:C, value), Term.any([Term.negate(possible), raised, fits])]), state}
 
-      {:list_of, known} ->
-        if Form.within?(state.program, known, element),
-          do: {Value.is(:C, value), state},
-          else: list_parts(state, element, value, mode)
+      {:list_of, _} ->
+        elements(state, element, value, mode)
 
       _ ->
         if Value.kind(value) in [nil, :C],
           do: list_parts(state, element, value, mode),
           else: {false, state}
     end
+  end
+
+  defp elements(state, element, value, mode) do
+    known = Value.type_of_elements(value)
+
+    cond do
+      known && Form.within?(state.program, known, element) -> {Value.is(:C, value), state}
+      elem(mode, 0) == :goal -> each_element(state, element, value, mode)
+      true -> list_parts(state, element, value, mode)
+    end
+  end
+
+  # An element of the list that would be wrong gets a name. If there is none, all of them fit.
+  defp each_element(state, element, value, mode) do
+    {item, possible, state} = Lists.some_element(state, value)
+    {fits, state} = read(state, element, item, deeper(mode, value))
+    {Term.all([Value.is(:C, value), Term.any([Term.negate(possible), fits])]), state}
   end
 
   # This is what `member/4` says about a list. If the answer stays open, the type of the list is what was missing.

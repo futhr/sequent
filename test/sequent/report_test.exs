@@ -46,7 +46,7 @@ defmodule Sequent.ReportTest do
           "proved     law more_costs_more in Sequent.Test.Everyday",
           "refuted    Sequent.Test.Everyday.dearest/1 never raises",
           "Sequent.Test.Everyday.dearest([])\n    raised Enum.EmptyError",
-          "Enum.max_by/2 at test/support/everyday.ex:"
+          "Enum.min_max_by/2 at test/support/everyday.ex:"
         ],
         do: assert(claims =~ text)
 
@@ -55,11 +55,11 @@ defmodule Sequent.ReportTest do
     assert summary =~ """
            laws                2 proved
            keeps its @ensures  1 proved
-           never raises        2 proved, 1 refuted
-           keeps its @spec     2 proved, 1 unknown
+           never raises        2 proved, 1 proved_if, 1 refuted
+           keeps its @spec     2 proved, 1 proved_if, 1 unknown
            """
 
-    assert summary =~ "Not understood, and part of an unknown:\n     1  Enum.max_by/2"
+    assert summary =~ "Not understood, and part of an unknown:\n     1  Enum.min_max_by/2"
 
     [refuted] = for %{verdict: :refuted} = answer <- answers, do: answer
     fields = program |> Report.json(refuted) |> IO.iodata_to_binary() |> JSON.decode!()

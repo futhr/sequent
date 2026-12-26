@@ -116,6 +116,14 @@ A problem is the text of one question to the engine.
   `@spec` allows too much, the list has a narrower one: `String.replace/3` returns if the pattern is a text that is not empty. A
   function that is given another function, or anything with code of its own, is not on the list. What is missing there costs a condition
   in an answer, and no more.
+- **SQ04-R25** A library function that goes through a list, such as `Enum.map/2`, is not read. `Sequent.Primitives.Walks` says what it does
+  with **one** element, which gets a name and is otherwise unknown. What is proved for that one holds for all.
+  - It fails only if the collection is no proper list and no map, if a given function takes the wrong number of arguments, or if a
+    given function fails for one element or returns something that is not allowed, such as a number as an order. Some also fail
+    for an empty list.
+  - Each element of `Enum.filter(list, test)` is one of `list` for which `test` was true. `Enum.max(list)` is an element of `list`.
+  - If a start value has a type, and each step keeps it, then the result of `Enum.reduce/3` has it. This is tried for the type that the
+    function being read declares for its own result, and for the kind of the start value. A sum is a reduction that adds.
 
 A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
@@ -149,6 +157,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T14 | Every library function on odd arguments that fit its `@spec`: improper lists, `-0.0`, broken texts and structs, functions that return any of these. About 160,000 calls that return | R21 R22 |
 | SQ04-T15 | From a project that uses the library: what is true about 18 results is proved, and what is not about 8 others never is | R21 R22 R23 |
 | SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | R24 |
+| SQ04-T17 | Ordinary functions on lists: what is true about 41 of them is proved, and nothing false about 38 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | R25 |
 
 ## Sources
 

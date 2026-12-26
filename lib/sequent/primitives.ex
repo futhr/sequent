@@ -188,9 +188,10 @@ defmodule Sequent.Primitives do
   end
 
   defp erlang(state, :is_function, 2, [x, arity]) do
-    case {x.known, arity.known} do
-      {{:function, function}, {:literal, arity}} when is_integer(arity) and arity >= 0 ->
-        State.literal(state, arity(function) == arity)
+    case arity.known do
+      {:literal, arity} when is_integer(arity) and arity >= 0 ->
+        {fits, state} = Types.function?(state, x, arity)
+        State.boolean(state, fits)
 
       _ ->
         {fits, state} = State.apply_unknown(state, :has_arity, :Bool, [x.term, arity.term])
@@ -356,10 +357,6 @@ defmodule Sequent.Primitives do
   defp kind(:list, value), do: list?(value)
   defp kind(:float, value), do: Types.other?(value, 0)
   defp kind(kind, value), do: Value.is(kind, value)
-
-  defp arity({:fn, clauses, _, _}), do: clauses |> Eval.arrows() |> hd() |> elem(1) |> length()
-  defp arity({:capture, {_, _, _, arity}}), do: arity
-  defp arity({:given, types, _}), do: length(types)
 
   # An operation that is exact for an integer. For a float it is not opened, but its kind is known.
   defp of_number(state, name, x, exact, float_result) do

@@ -199,6 +199,7 @@ flowchart LR
 | `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | From Elixir's compiled form to values, step by step | SQ.03 |
 | `Sequent.Eval.Handed` | Functions that are handed to code that is not read | SQ.06 |
 | `Sequent.Primitives`, `.Lists`, `.Maps` | Models of Erlang's built-in and library functions | SQ.03 |
+| `Sequent.Primitives.Walks` | What a library function that goes through a collection does with one element | SQ.04 |
 | `Sequent.Primitives.Neutral` | Sums with a zero and divisions by one, which the compiler may leave out | SQ.03 |
 | `Sequent.Models` | One step of library functions that go through a list, for proofs by induction | SQ.05 |
 | `Sequent.Types`, `.Form`, `.Member` | A `@spec` as an assumption, as a goal, and as a test of a real value | SQ.04 |

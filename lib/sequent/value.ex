@@ -161,6 +161,16 @@ defmodule Sequent.Value do
 
   def elements(_), do: nil
 
+  @doc """
+  The declared type of the elements of a list, or `nil`. What a filter lets through has the type that it had before.
+  """
+  @spec type_of_elements(t()) :: Sequent.Types.Form.typed() | nil
+  def type_of_elements(%__MODULE__{known: {:list_of, {:form, {:made, how, source, _}}}}),
+    do: if(how in [:kept, :left], do: type_of_elements(source))
+
+  def type_of_elements(%__MODULE__{known: {:list_of, type}}), do: type
+  def type_of_elements(_), do: nil
+
   @doc "Does the value count as true in `if`?"
   @spec truthy(t()) :: Term.t()
   def truthy(%__MODULE__{known: {:literal, term}}), do: term not in [nil, false]

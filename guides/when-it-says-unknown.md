@@ -54,6 +54,31 @@ end
 
 A `@spec` is never believed blindly. If the answer leans on it, it is checked, and if that fails the answer says so.
 
+## Use `Enum` instead of a loop
+
+Often no helper is needed. Sequent knows what the functions of `Enum` do with each element, so a pipeline is usually easier for it
+than a loop of your own. Nothing has to be added here:
+
+```elixir
+defmodule Cart do
+  @type item :: %{price: non_neg_integer(), count: non_neg_integer()}
+
+  @spec total([item()]) :: non_neg_integer()
+  def total(items) do
+    items
+    |> Enum.reject(&(&1.count == 0))
+    |> Enum.map(&(&1.price * &1.count))
+    |> Enum.sum()
+  end
+end
+```
+
+Both claims are proved: it never raises, and the total is never negative. It works because each step can be explained with a single
+element. A price times a count is not negative, and a sum of such numbers is not either.
+
+What only holds for the whole list is another matter. That the list is sorted, that its elements are all different, or that a
+total equals the sum of two other totals needs a law, or a loop with an `@ensures`.
+
 ## Say what a function gives that cannot be read
 
 Here the price comes from a function that is written in C:

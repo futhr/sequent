@@ -307,104 +307,16 @@ defmodule Sequent.Primitives.Lists do
 
   defp open(_, _, _, _), do: nil
 
-  # Library functions that walk a collection and do nothing else that can fail. For each: where the collection is, where
-  # the function is that is called for each element, and what that function must return.
-  @walks %{
-    {Enum, :all?, 1} => {0, nil, :any},
-    {Enum, :all?, 2} => {0, 1, :any},
-    {Enum, :any?, 1} => {0, nil, :any},
-    {Enum, :any?, 2} => {0, 1, :any},
-    {Enum, :count, 1} => {0, nil, :any},
-    {Enum, :count, 2} => {0, 1, :any},
-    {Enum, :dedup, 1} => {0, nil, :any},
-    {Enum, :drop_while, 2} => {0, 1, :any},
-    {Enum, :each, 2} => {0, 1, :any},
-    {Enum, :empty?, 1} => {0, nil, :any},
-    {Enum, :filter, 2} => {0, 1, :any},
-    {Enum, :find, 2} => {0, 1, :any},
-    {Enum, :find, 3} => {0, 2, :any},
-    {Enum, :find_index, 2} => {0, 1, :any},
-    {Enum, :find_value, 2} => {0, 1, :any},
-    {Enum, :find_value, 3} => {0, 2, :any},
-    {Enum, :flat_map, 2} => {0, 1, :list},
-    {Enum, :frequencies, 1} => {0, nil, :any},
-    {Enum, :frequencies_by, 2} => {0, 1, :any},
-    {Enum, :group_by, 2} => {0, 1, :any},
-    {Enum, :map, 2} => {0, 1, :any},
-    {Enum, :member?, 2} => {0, nil, :any},
-    {Enum, :reject, 2} => {0, 1, :any},
-    {Enum, :reverse, 1} => {0, nil, :any},
-    {Enum, :sort, 1} => {0, nil, :any},
-    {Enum, :sort_by, 2} => {0, 1, :any},
-    {Enum, :split_with, 2} => {0, 1, :any},
-    {Enum, :take_while, 2} => {0, 1, :any},
-    {Enum, :to_list, 1} => {0, nil, :any},
-    {Enum, :uniq, 1} => {0, nil, :any},
-    {Enum, :uniq_by, 2} => {0, 1, :any},
-    {Enum, :with_index, 1} => {0, nil, :any},
-    {:lists, :all, 2} => {1, 0, :boolean},
-    {:lists, :any, 2} => {1, 0, :boolean},
-    {:lists, :delete, 2} => {1, nil, :any},
-    {:lists, :dropwhile, 2} => {1, 0, :boolean},
-    {:lists, :enumerate, 1} => {0, nil, :any},
-    {:lists, :filter, 2} => {1, 0, :boolean},
-    {:lists, :flatmap, 2} => {1, 0, :list},
-    {:lists, :foreach, 2} => {1, 0, :any},
-    {:lists, :map, 2} => {1, 0, :any},
-    {:lists, :partition, 2} => {1, 0, :boolean},
-    {:lists, :reverse, 1} => {0, nil, :any},
-    {:lists, :search, 2} => {1, 0, :boolean},
-    {:lists, :sort, 1} => {0, nil, :any},
-    {:lists, :splitwith, 2} => {1, 0, :boolean},
-    {:lists, :takewhile, 2} => {1, 0, :boolean},
-    {:lists, :uniq, 1} => {0, nil, :any},
-    {:lists, :uniq, 2} => {1, 0, :any},
-    {:lists, :usort, 1} => {0, nil, :any}
-  }
+  # -- One element -------------------------------------------------------------------------------
 
-  @doc "The library functions about which `failure_facts/4` says something. For tests."
-  @spec walks() :: %{
-          mfa() => {non_neg_integer(), non_neg_integer() | nil, :any | :boolean | :list}
-        }
-  def walks, do: @walks
-
-  @doc """
-  Says when a library function that walks a collection cannot fail, given the condition that it does fail.
-
-  If the collection is a proper list, or for `Enum` a map that is not a struct, then the only thing that can go wrong is
-  the given function. It fails for some element, or it returns something that is not allowed. That
-  element gets a name, and the function is read for it.
-  """
-  @spec failure_facts(State.t(), mfa(), [Value.t()], Term.t()) :: State.t()
-  def failure_facts(state, {module, _, _} = function, arguments, fails)
-      when is_map_key(@walks, function) do
-    {position, callback, returns} = @walks[function]
-    collection = Enum.at(arguments, position)
-    {walked, state} = walkable(state, module, collection)
-
-    if walked == false or callback == nil do
-      State.fact(state, Term.any([Term.negate(fails), Term.negate(walked)]))
-    else
-      {element, fits, state} = some_element(state, collection)
-      {value, raised, state} = Call.aside(state, Enum.at(arguments, callback), [element])
-      {wrong, state} = wrong(state, returns, value)
-      cause = Term.all([fits, Term.any([raised, wrong])])
-      State.fact(state, Term.any([Term.negate(fails), Term.negate(walked), cause]))
-    end
-  end
-
-  def failure_facts(state, _, _, _), do: state
-
-  defp wrong(state, :any, _), do: {false, state}
-  defp wrong(state, :boolean, value), do: {Term.negate(Types.boolean?(value)), state}
-  defp wrong(state, :list, value), do: improper(state, value)
-
-  defp walkable(state, :lists, collection) do
+  @doc "The condition that the functions of a module, `Enum` or `:lists`, can go through this collection to its end."
+  @spec walkable(State.t(), module(), Value.t()) :: {Term.t(), State.t()}
+  def walkable(state, :lists, collection) do
     {improper, state} = improper(state, collection)
     {Term.negate(improper), state}
   end
 
-  defp walkable(state, Enum, collection) do
+  def walkable(state, Enum, collection) do
     {improper, state} = improper(state, collection)
     {name, state} = State.literal(state, :__struct__)
     {struct?, _, state} = State.lookup(state, collection, name)
@@ -426,8 +338,12 @@ defmodule Sequent.Primitives.Lists do
         {value, Term.all([fits, Term.negate(raised)]), state}
 
       {:list_of, {:form, {:made, :joined, _, _}}} ->
-        {symbol, state} = State.fresh(state, :V)
-        {Value.new(symbol), true, state}
+        anything(state)
+
+      {:list_of, {:form, {:made, how, source, test}}} ->
+        {element, fits, state} = some_element(state, source)
+        {passed, state} = passed(state, how, test, element)
+        {element, Term.all([fits, passed]), state}
 
       {:list_of, type} ->
         Types.some(state, type)
@@ -435,13 +351,57 @@ defmodule Sequent.Primitives.Lists do
       _ ->
         case Types.pair(state.program, collection) do
           nil ->
-            {symbol, state} = State.fresh(state, :V)
-            {Value.new(symbol), true, state}
+            anything(state)
 
           {key, type} ->
             some_element(state, %{collection | known: {:list_of, {:form, {:tuple, [key, type]}}}})
         end
     end
+  end
+
+  defp anything(state) do
+    {symbol, state} = State.fresh(state, :V)
+    {Value.new(symbol), true, state}
+  end
+
+  # What a filter has let through, or what it has left out.
+  defp passed(state, how, test, element) do
+    {passed, raised, state} = Call.aside(state, test, [element])
+    true? = Value.truthy(passed)
+
+    {Term.all([Term.negate(raised), if(how == :kept, do: true?, else: Term.negate(true?))]),
+     state}
+  end
+
+  @doc """
+  What is known about a value if it is an element of this collection. This says less than that it is one.
+  """
+  @spec element(State.t(), Value.t(), Value.t()) :: {Term.t(), State.t()}
+  def element(state, %Value{known: {:list_of, type}}, value), do: Types.assume(state, type, value)
+  def element(state, %Value{known: {:literal, []}}, _), do: {false, state}
+
+  def element(state, %Value{known: {:cons, head, tail}}, value) do
+    {later, state} = element(state, tail, value)
+    {Term.any([Value.same(value, head), later]), state}
+  end
+
+  def element(state, _, _), do: {true, state}
+
+  @doc "The same for a list that a function has made from another collection, see `Sequent.Types.Form`."
+  @spec made_element(State.t(), {:made, atom(), Value.t(), Value.t()}, Value.t()) ::
+          {Term.t(), State.t()}
+  def made_element(state, {:made, :each, source, function}, value) do
+    {element, fits, state} = some_element(state, source)
+    {made, raised, state} = Call.aside(state, function, [element])
+    {Term.all([fits, Term.negate(raised), Value.same(value, made)]), state}
+  end
+
+  def made_element(state, {:made, :joined, _, _}, _), do: {true, state}
+
+  def made_element(state, {:made, how, source, test}, value) do
+    {element, state} = element(state, source, value)
+    {passed, state} = passed(state, how, test, value)
+    {Term.all([element, passed]), state}
   end
 
   # -- Membership, search by key, length ---------------------------------------------------------
@@ -464,10 +424,18 @@ defmodule Sequent.Primitives.Lists do
   end
 
   # Does the value end in something other than `[]`? A value that is not a list at all does.
-  defp improper(state, %Value{known: {:list_of, _}}), do: {false, state}
-  defp improper(state, %Value{known: {:cons, _, tail}}), do: improper(state, tail)
+  @doc "The condition that a value is no list, or one that does not end in `[]`."
+  @spec improper(State.t(), Value.t()) :: {Term.t(), State.t()}
+  def improper(state, %Value{known: {:list_of, _}}), do: {false, state}
+  def improper(state, %Value{known: {:cons, _, tail}}), do: improper(state, tail)
 
-  defp improper(state, value) do
+  def improper(state, %Value{known: {:either, condition, yes, no}}) do
+    {yes, state} = improper(state, yes)
+    {no, state} = improper(state, no)
+    {Term.if_then(condition, yes, no), state}
+  end
+
+  def improper(state, value) do
     if Value.kind(value) in [nil, :C] do
       {ends_badly, state} = State.apply_unknown(state, :improper, :Bool, [value.term])
       {rest, state} = State.apply_unknown(state, :improper, :Bool, [Term.field(:tl, value.term)])

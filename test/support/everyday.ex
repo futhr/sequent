@@ -19,6 +19,9 @@ defmodule Sequent.Test.Everyday do
   @spec dearest([item()]) :: item()
   def dearest(items), do: Enum.max_by(items, & &1.price)
 
+  @spec cheapest_and_dearest([item(), ...]) :: {item(), item()}
+  def cheapest_and_dearest(items), do: Enum.min_max_by(items, & &1.price)
+
   law nothing_costs_nothing(), do: total([]) == 0
 
   law more_costs_more(item :: item(), items :: [item()]),

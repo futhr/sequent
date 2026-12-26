@@ -25,8 +25,8 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Library
   alias Sequent.Models
   alias Sequent.Primitives
-  alias Sequent.Primitives.Lists
   alias Sequent.Primitives.Neutral
+  alias Sequent.Primitives.Walks
   alias Sequent.Program
   alias Sequent.Purity
   alias Sequent.Purity.Passed
@@ -413,7 +413,7 @@ defmodule Sequent.Eval.Call do
       |> key(function)
 
     {value, raises, state} = State.answer(state, key, arguments)
-    state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
+    state = Walks.failure(state, {module, name, arity}, arguments, raises)
 
     state =
       if state.settings.equations or Program.own?(state.program, module),
@@ -421,7 +421,9 @@ defmodule Sequent.Eval.Call do
         else: state
 
     {value, state} = result_facts(state, function, arguments, value, raises)
-    {known_elements(value, state.program, {module, name}, arguments), raises, state}
+    state = Walks.fold(state, {module, name, arity}, arguments, value, raises)
+    {value, state} = Walks.result(state, {module, name, arity}, arguments, value, raises)
+    {value, raises, state}
   end
 
   # -- Equations ---------------------------------------------------------------------------------
@@ -760,7 +762,10 @@ defmodule Sequent.Eval.Call do
   end
 
   defp harmless?(state, %Value{known: {:tuple, [_, module]}}), do: harmless?(state, module)
-  defp harmless?(state, value), do: Eval.pure_function?(state, value)
+
+  # A number cannot be called, as the one in `Enum.with_index(list, 1)`.
+  defp harmless?(state, value),
+    do: Value.kind(value) == :I or Eval.pure_function?(state, value)
 
   # Walking a value is assumed to have no effects of its own. That is said when the value is not known to be a list. In a
   # model it is a list, or it was said before.
@@ -926,7 +931,8 @@ defmodule Sequent.Eval.Call do
     signatures = List.wrap(Returning.signature({module, name, arity})) ++ own
 
     Enum.reduce(signatures, state, fn {types, _, bounds}, state ->
-      {fits, state} = arguments_fit(state, types, arguments, Form.scope(:new, module, bounds))
+      scope = Form.scope(:new, module, bounds)
+      {fits, _, state} = premise(state, Enum.map(types, &{&1, scope}), arguments)
       State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))
     end)
   end
@@ -1029,7 +1035,7 @@ defmodule Sequent.Eval.Call do
     {sure, state} =
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
-        {fits, sure?, state} = applies(state, Enum.map(types, &{&1, scope}), arguments)
+        {fits, sure?, state} = premise(state, Enum.map(types, &{&1, scope}), arguments)
         {fits, state} = exceptions(state, function, {types, scope}, arguments, fits)
 
         state =
@@ -1060,7 +1066,7 @@ defmodule Sequent.Eval.Call do
           types
           |> Enum.zip(arguments)
           |> Enum.map_reduce(state, fn {type, value}, state ->
-            {condition, _, state} = Types.require(state, {type, scope}, value)
+            {condition, _, state} = Types.goal(state, {type, scope}, value)
 
             if Form.enumerable?(state.program, {type, scope}),
               do: {Term.any([condition, Value.is(:C, value), Value.is(:N, value)]), state},
@@ -1095,7 +1101,9 @@ defmodule Sequent.Eval.Call do
       [{types, _, bounds}] = signatures
       {side, module, _, _} = function
       scope = Form.scope(side, module, bounds)
-      {_, sure?, state} = applies(state, Enum.map(types, &{&1, scope}), arguments)
+
+      {_, sure?, state} =
+        applies(state, Enum.map(types, &{&1, scope}), arguments, &Types.require/3)
 
       if sure? and State.known?(state, allowed),
         do: {better, %{state | trusted: MapSet.put(state.trusted, function)}},
@@ -1131,69 +1139,27 @@ defmodule Sequent.Eval.Call do
   @doc "The condition that values have these types. It can be false for some that do."
   @spec fits(State.t(), [Form.typed()], [Value.t()]) :: {Term.t(), State.t()}
   def fits(state, types, values) do
-    {fits, _, state} = applies(state, types, values)
+    {fits, _, state} = applies(state, types, values, &Types.require/3)
     {fits, state}
   end
 
+  # The same as something that a fact only follows from: "if the arguments fit, then". If they do not, then a list among them has
+  # an element that is wrong, and that one can be named. See `Sequent.Types.goal/3`.
+  defp premise(state, types, values), do: applies(state, types, values, &Types.goal/3)
+
   # The same condition, and whether it is known to hold.
-  defp applies(state, types, values) do
+  defp applies(state, types, values, condition) do
     {conditions, state} =
       types
       |> Enum.zip(values)
       |> Enum.map_reduce(state, fn {type, value}, state ->
-        {condition, _, state} = Types.require(state, type, value)
+        {condition, _, state} = condition.(state, type, value)
         {{condition, Types.sure?(state, type, value) or State.known?(state, condition)}, state}
       end)
 
     {conditions, sure} = Enum.unzip(conditions)
     {Term.all(conditions), Enum.all?(sure), state}
   end
-
-  # The result of these has only elements of the list, so it has the same declared type.
-  @same_elements [
-    :dedup,
-    :drop,
-    :drop_while,
-    :filter,
-    :reject,
-    :reverse,
-    :sort,
-    :sort_by,
-    :take,
-    :take_while,
-    :uniq,
-    :uniq_by
-  ]
-
-  defp known_elements(value, _, {Enum, name}, [%Value{known: {:list_of, _} = known} | _])
-       when name in @same_elements,
-       do: %{value | known: known}
-
-  # `map` gives a list of what the function returned, and `flat_map` joins the lists that it returned.
-  defp known_elements(value, _, {module, name}, arguments)
-       when {module, name} in [
-              {Enum, :map},
-              {:lists, :map},
-              {Enum, :flat_map},
-              {:lists, :flatmap}
-            ] do
-    [collection, function] = if module == Enum, do: arguments, else: Enum.reverse(arguments)
-    how = if name == :map, do: :each, else: :joined
-    %{value | known: {:list_of, {:form, {:made, how, collection, function}}}}
-  end
-
-  # The same for the keys, the values and the pairs of a map.
-  defp known_elements(value, program, {module, name}, [map | _])
-       when module in [Map, :maps, Enum] and name in [:keys, :values, :to_list] do
-    case {name, Types.pair(program, map)} do
-      {_, nil} -> value
-      {:keys, {key, _}} -> %{value | known: {:list_of, key}}
-      {:values, {_, type}} -> %{value | known: {:list_of, type}}
-      {:to_list, {key, type}} -> %{value | known: {:list_of, {:form, {:tuple, [key, type]}}}}
-    end
-  end
-
-  defp known_elements(value, _, _, _), do: value
 
   # `Enum` takes the list first, `:lists` takes it last.
   defp list_first(Enum, [list | _]), do: [list]
