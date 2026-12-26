@@ -66,7 +66,7 @@ defmodule Sequent.Calls do
   defp mentions_function?(types) when is_list(types), do: Enum.any?(types, &mentions_function?/1)
   defp mentions_function?(_), do: false
 
-  defp visit({:receive, _, _} = node, calls, _), do: {node, [:receive | calls]}
+  defp visit({:receive, _, [_ | _]} = node, calls, _), do: {node, [:receive | calls]}
 
   defp visit({:&, _, [{:/, _, [{{:., _, [module, name]}, _, _}, arity]}]}, calls, _)
        when is_atom(module) and is_integer(arity) do

@@ -1,0 +1,121 @@
+defmodule Sequent.LawsTest do
+  use ExUnit.Case, async: true
+
+  alias Sequent.Engine
+  alias Sequent.Eval.Call
+  alias Sequent.Problem
+  alias Sequent.Program
+  alias Sequent.State
+  alias Sequent.Term
+  alias Sequent.Test.Laws
+  alias Sequent.Test.World
+  alias Sequent.Value
+
+  @moduletag :soundness
+
+  @values [
+    0,
+    1,
+    -1,
+    3,
+    7,
+    -7,
+    60,
+    1.0,
+    0.0,
+    -0.0,
+    0.1,
+    0.2,
+    1.0e300,
+    nil,
+    true,
+    false,
+    :a,
+    :b,
+    "",
+    "a",
+    "b",
+    "ab",
+    "abc",
+    "xyz",
+    "ŉ",
+    <<1::3>>,
+    [],
+    [1],
+    [nil],
+    [:a, 1],
+    [1 | 2],
+    [1, 2, 3, 4, 5],
+    [a: 1],
+    {},
+    {1},
+    {1, 2},
+    {:ok, 1},
+    {:ok, nil},
+    %{},
+    %{a: 1},
+    %{a: nil},
+    %{"a" => 1},
+    %{b: 2, a: 3},
+    %Laws.Point{},
+    %{__struct__: 1},
+    1..3,
+    :fail
+  ]
+
+  setup_all do
+    laws = for {name, 2} <- Laws.__info__(:functions), do: name
+
+    %{
+      sure: Enum.filter(laws, &named?(&1, "sure_")),
+      traps: Enum.filter(laws, &named?(&1, "trap_"))
+    }
+  end
+
+  defp named?(law, prefix), do: law |> Atom.to_string() |> String.starts_with?(prefix)
+
+  test "every law is on the right side", %{sure: sure, traps: traps} do
+    for law <- sure, x <- @values, y <- @values do
+      assert holds?(law, x, y), "#{law} is wrong for #{inspect(x)} and #{inspect(y)}"
+    end
+
+    for law <- traps do
+      assert Enum.any?(for(x <- @values, y <- @values, do: {x, y}), fn {x, y} ->
+               not holds?(law, x, y)
+             end),
+             "no value breaks #{law}"
+    end
+  end
+
+  defp holds?(law, x, y) do
+    apply(Laws, law, [x, y]) == true
+  rescue
+    _ -> false
+  catch
+    _, _ -> false
+  end
+
+  test "sure laws are proved and traps are not", %{sure: sure, traps: traps} do
+    program = Program.new(unread: [World])
+
+    {:ok, answers} =
+      Engine.map(sure ++ traps, [], fn law, session ->
+        {answer, session} = Engine.prove(session, question(program, law).text)
+        {{law, answer}, session}
+      end)
+
+    proved = for {law, :proved} <- answers, do: law
+    assert proved -- sure == [], "claims that are wrong were proved"
+    assert sure -- proved == []
+    assert for({law, {:rejected, _} = answer} <- answers, do: {law, answer}) == []
+  end
+
+  defp question(program, law) do
+    state = State.new(program)
+    {x, state} = State.fresh(state, :V)
+    {y, state} = State.fresh(state, :V)
+    {result, state} = Call.read(state, {:new, Laws, law, 2}, [Value.new(x), Value.new(y)])
+    {yes, state} = State.literal(state, true)
+    Problem.holds(state, Term.all([Term.negate(state.raised), Value.same(result, yes)]))
+  end
+end

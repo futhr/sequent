@@ -5,7 +5,8 @@
       name: "default",
       files: %{
         included: ["lib/", "test/"],
-        excluded: [~r"/_build/", ~r"/deps/"]
+        # These two files use every construct of the language, also those that nobody should write.
+        excluded: [~r"/_build/", ~r"/deps/", "test/support/language.ex", "test/support/laws.ex"]
       },
       strict: true,
       color: true,
