@@ -188,11 +188,19 @@ The compiler turns a protocol into code that looks for a module while the progra
 - **SQ03-R41** While two versions are compared, a call through a protocol is not followed. [SQ13-R26](SQ.13-same-behaviour.md) says what
   happens then.
 
+### Ranges and sets
+
+- **SQ03-R42** `x in low..high`, `Enum.member?/2` and `Enum.count/1` are followed for a range of which only the kind is known. A range answers
+  from its three numbers, and nothing has to be walked. A loop over a range is followed only when its bounds are known.
+- **SQ03-R43** A `MapSet` is a map from each element to `[]`. Asking for an element, adding one, taking one away and counting are one step on
+  that map. The functions for two sets, such as `MapSet.union/2`, are only known by their `@spec`s.
+
 ## Always unknown in 0.1
 
-Floats and `/`, processes, time, randomness, computed module or function names, protocols,
-`Stream`, `Enum` on anything but lists and known maps, `String` functions that work on
-characters, and regular expressions. When all arguments are known, the real function is run instead.
+Floats and `/`, processes, time, randomness, module or function names that are only known at run time,
+protocols of others for a value that is not a known struct, `Stream`, `Enum` on anything but lists, known maps, ranges and
+sets, `String` functions that work on characters, and regular expressions. When all arguments are known, the real function is
+run instead.
 
 ## How many primitives
 
@@ -205,7 +213,8 @@ functions. Below them are 472 primitives, in Erlang's library and in the VM:
 | 120 | 90.7% |
 | 200 | 97.8% |
 
-The first release aims at about 120.
+112 functions have a model written by hand. For 86 that go through a list or a map, a table says what they hand on to a function that they are
+given, and when they fail. Both are compared with the real functions on awkward values. So we are above the second row.
 
 ## Testing strategy
 
@@ -234,6 +243,7 @@ The first release aims at about 120.
 | SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
 | SQ03-T22 | A private function called by its short name, by its full name, through `&` and through `apply`, compared with the VM. Two versions, of which the second makes a function private: every caller from outside is found | R37 |
 | SQ03-T23 | Two protocols of the project, with and without `Any`, called with 27 kinds of values: maps with an odd `__struct__`, structs without an implementation, derived ones. Fourteen laws about them, six of them false. The same protocol as part of a package, and in two versions | R38 R39 R40 R41 |
+| SQ03-T24 | Ranges with every pair of small bounds and every small step, and sets, of which only the kind is known: the answers are those of the real ones. Twenty laws, seven of them false | R42 R43 |
 
 ## Sources
 

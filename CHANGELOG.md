@@ -47,6 +47,7 @@ and the kind of claim to check again.
   that needs it.
 - Protocols of the project are followed: `Shape.area(shape)` is read as a function with one clause for each implementation, and `Shape.t()` means
   every value that has one. For protocols of others, a value that is known to be a certain struct is enough.
+- `x in low..high` and `Enum.count/1` are understood for ranges with any bounds, and so are the simple functions of `MapSet`.
 - A call such as `Shop.price(x)` counts as a failure when `price/1` is private. The compiler only warns about it. `--against` finds
   the callers of a function that became private.
 - Functions that a native library can replace are never read and never run.

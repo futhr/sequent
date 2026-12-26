@@ -13,6 +13,7 @@ defmodule Sequent.CandidateTest do
   alias Sequent.Term
   alias Sequent.Test.FakeEngine
   alias Sequent.Test.Rare
+  alias Sequent.Test.Versions
   alias Sequent.Types
   alias Sequent.Types.Member
   alias Sequent.Value
@@ -39,6 +40,39 @@ defmodule Sequent.CandidateTest do
   defp same(state, value, term) do
     {literal, state} = State.literal(state, term)
     {Value.same(value, literal), state}
+  end
+
+  @tag :engine
+  test "a struct of the library that no program has is not an example" do
+    laws = """
+    defmodule Impossible do
+      use Sequent
+      law month(date :: Date.t()), do: date.month != 13
+      law day(date :: Date.t()), do: not (date.month == 2 and date.day == 30)
+      law hour(time :: Time.t()), do: time.hour != 24
+      law both(moment :: NaiveDateTime.t()), do: moment.month != 13 and moment.second != 60
+      law step(range :: Range.t()), do: range.step != 0
+      law set(set :: MapSet.t(integer())), do: is_map(set.map)
+      law inside(list :: [{:on, Date.t()}]), do: not match?([{:on, %{month: 13}} | _], list)
+      law possible(date :: Date.t()), do: date.month != 12
+    end
+    """
+
+    program = Versions.single(laws, own: [Impossible])
+    {:ok, answers} = Check.run(program, [Impossible], jobs: 4)
+    verdicts = for %{claim: {:law, {_, name, _}}} = answer <- answers, do: {name, answer.verdict}
+    assert length(verdicts) == 8
+
+    for {name, verdict} <- verdicts do
+      expected =
+        case name do
+          :possible -> [:refuted]
+          name when name in [:step, :set] -> [:proved]
+          _ -> [:unknown]
+        end
+
+      assert {name, true} == {name, verdict in expected}
+    end
   end
 
   describe "failures that are too rare for random arguments" do

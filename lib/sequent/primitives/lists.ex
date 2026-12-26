@@ -12,6 +12,7 @@ defmodule Sequent.Primitives.Lists do
   alias Sequent.Eval.Pattern
   alias Sequent.Primitives
   alias Sequent.Primitives.Maps
+  alias Sequent.Primitives.Ranges
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
@@ -27,23 +28,29 @@ defmodule Sequent.Primitives.Lists do
   def call(state, {Enum, name, 2}, arguments) when name in [:member?, :__in__] do
     [list, value] = if name == :member?, do: arguments, else: Enum.reverse(arguments)
 
-    State.branch(
-      state,
-      Primitives.list?(list),
-      &member(&1, value, list),
-      &Call.unknown(&1, {state.side, Enum, :member?, 2}, [list, value])
-    )
+    Ranges.ask(state, {name, 2}, arguments, list) ||
+      State.branch(
+        state,
+        Primitives.list?(list),
+        &member(&1, value, list),
+        &Call.unknown(&1, {state.side, Enum, :member?, 2}, [list, value])
+      )
   end
 
-  def call(state, {Enum, name, _}, [collection | rest]) do
+  def call(state, {Enum, :count, 1}, [collection] = arguments) do
+    Ranges.ask(state, {:count, 1}, arguments, collection) || walk(state, :count, collection, [])
+  end
+
+  def call(state, {Enum, name, _}, [collection | rest]), do: walk(state, name, collection, rest)
+  def call(_, _, _), do: nil
+
+  defp walk(state, name, collection, rest) do
     case Value.elements(collection) || pairs(state, collection) do
       nil -> open(state, name, collection, rest)
       {elements, state} -> loop(state, name, elements, rest)
       elements -> loop(state, name, elements, rest)
     end
   end
-
-  def call(_, _, _), do: nil
 
   # A known map is walked as a list of pairs, if the order is known.
   defp pairs(state, collection) do

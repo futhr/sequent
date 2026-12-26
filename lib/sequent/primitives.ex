@@ -16,6 +16,8 @@ defmodule Sequent.Primitives do
   alias Sequent.Primitives.Maps
   alias Sequent.Primitives.Neutral
   alias Sequent.Primitives.Products
+  alias Sequent.Primitives.Ranges
+  alias Sequent.Primitives.Sets
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
@@ -64,6 +66,10 @@ defmodule Sequent.Primitives do
     Lists.call(state, {module, name, arity}, arguments)
   end
 
+  def call(state, {module, _, _} = function, arguments) when module in [:sets, MapSet],
+    do: Sets.call(state, function, arguments)
+
+  def call(state, {Range, :new, 2}, [first, last]), do: Ranges.new(state, first, last)
   def call(state, {String.Chars, :to_string, 1}, [value]), do: to_string(state, value)
   def call(_, _, _), do: nil
 

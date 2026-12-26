@@ -58,6 +58,9 @@ defmodule Sequent.Generate do
     <<0, 1>>
   ]
   # Values nest at most this deep. Below that, only the simplest alternative of a type is taken.
+  # These have a generator of their own, see `known/3`.
+  @known [Date, DateTime, MapSet, NaiveDateTime, Range, Regex, Time]
+
   @deepest 5
   # When an input is made smaller, so many different numbers are looked at.
   @most_numbers 8
@@ -176,6 +179,13 @@ defmodule Sequent.Generate do
 
   # -- One value ---------------------------------------------------------------------------------
 
+  @doc "Is this a type of the standard library for which there is a generator of its own?"
+  @spec known?(Form.typed()) :: boolean()
+  def known?({{:remote_type, _, [{:atom, _, module}, {:atom, _, :t}, _]}, _}),
+    do: module in @known
+
+  def known?(_), do: false
+
   defp value(type, context, size) do
     case known(type, context) do
       {:ok, known} ->
@@ -188,7 +198,49 @@ defmodule Sequent.Generate do
     end
   end
 
-  # Types of the standard library whose values obey rules that the type does not state.
+  @doc """
+  Could a program have made this value? Some structs of the standard library obey rules that their type does not state.
+
+      iex> Enum.map([%{~D[2024-02-29] | year: 2023}, [~D[2024-02-29]], MapSet.new([1])], &Sequent.Generate.possible?/1)
+      [false, true, true]
+  """
+  @spec possible?(term()) :: boolean()
+  def possible?([head | tail]), do: possible?(head) and possible?(tail)
+  def possible?(value) when is_tuple(value), do: value |> Tuple.to_list() |> possible?()
+
+  def possible?(value) when is_map(value),
+    do: obeys?(value) and value |> :maps.to_list() |> possible?()
+
+  def possible?(_), do: true
+
+  defp obeys?(%Date{} = date), do: date?(date)
+  defp obeys?(%Time{} = time), do: time?(time)
+  defp obeys?(%NaiveDateTime{} = moment), do: date?(moment) and time?(moment)
+
+  defp obeys?(%DateTime{} = moment) do
+    zone = Map.take(moment, [:time_zone, :zone_abbr, :utc_offset, :std_offset])
+    utc = %{time_zone: "Etc/UTC", zone_abbr: "UTC", utc_offset: 0, std_offset: 0}
+    zone == utc and date?(moment) and time?(moment)
+  end
+
+  defp obeys?(%MapSet{map: map}), do: is_map(map) and Enum.all?(:maps.values(map), &(&1 == []))
+  defp obeys?(%Range{step: step}), do: step != 0
+  defp obeys?(%Regex{re_pattern: pattern}), do: is_tuple(pattern)
+  defp obeys?(_), do: true
+
+  defp date?(%{calendar: calendar, year: year, month: month, day: day}) do
+    calendar == Calendar.ISO and Enum.all?([year, month, day], &is_integer/1) and
+      Calendar.ISO.valid_date?(year, month, day)
+  end
+
+  defp time?(%{hour: hour, minute: minute, second: second, microsecond: {_, _} = microsecond}) do
+    Enum.all?([hour, minute, second | Tuple.to_list(microsecond)], &is_integer/1) and
+      Calendar.ISO.valid_time?(hour, minute, second, microsecond)
+  end
+
+  defp time?(_), do: false
+
+  # Types of the standard library whose values obey rules that the type does not state. See `possible?/1`.
   defp known(
          {{:remote_type, _, [{:atom, _, module}, {:atom, _, :t}, arguments]}, scope},
          context

@@ -27,6 +27,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Models
   alias Sequent.Primitives
   alias Sequent.Primitives.Neutral
+  alias Sequent.Primitives.Ranges
   alias Sequent.Primitives.Walks
   alias Sequent.Program
   alias Sequent.Protocols
@@ -62,6 +63,15 @@ defmodule Sequent.Eval.Call do
     Time,
     URI,
     Version
+  ]
+  # These do one thing to the map inside, see `Sequent.Primitives.Sets`.
+  @read [
+    {MapSet, :delete, 2},
+    {MapSet, :equal?, 2},
+    {MapSet, :member?, 2},
+    {MapSet, :new, 0},
+    {MapSet, :put, 2},
+    {MapSet, :size, 1}
   ]
   @library_fuel 150
 
@@ -492,6 +502,7 @@ defmodule Sequent.Eval.Call do
 
   defp equation(state, function, arguments) do
     with {:ok, definition} <- definition(state, function),
+         false <- Ranges.counted?(state, function, arguments),
          true <- pure?(state, function, arguments) do
       by_shape(state, {function, definition}, arguments, @most_shapes)
     else
@@ -738,8 +749,10 @@ defmodule Sequent.Eval.Call do
     end
   end
 
-  defp code(state, {_, module, _, _} = function, arguments) do
-    if (module in @not_read and not only_defaults?(state, function)) or function in state.too_big or
+  defp code(state, {_, module, name, arity} = function, arguments) do
+    skipped? = module in @not_read and {module, name, arity} not in @read
+
+    if (skipped? and not only_defaults?(state, function)) or function in state.too_big or
          not (state.settings.read_packages or Program.own?(state.program, module)) or
          not Program.defined?(state.program, function) or
          deep?(state, function, arguments),

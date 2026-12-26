@@ -55,13 +55,20 @@ defmodule Sequent.PrimitivesTest do
     %{1 => 2},
     %{1.0 => 2},
     %{"a" => 1},
-    1..3
+    1..3,
+    1..7//3,
+    3..-1//-2,
+    3..1//1,
+    MapSet.new([1, :a, 1.0]),
+    MapSet.new(),
+    %MapSet{map: :a}
   ]
 
   @modules [
     :erlang,
     :lists,
     :maps,
+    :sets,
     :binary,
     Access,
     Enum,
@@ -70,6 +77,8 @@ defmodule Sequent.PrimitivesTest do
     Keyword,
     List,
     Map,
+    MapSet,
+    Range,
     String,
     String.Chars,
     Tuple

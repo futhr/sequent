@@ -139,6 +139,15 @@ A problem is the text of one question to the engine.
   - A law that is used as a fact needs more than the type, because its variables always return (SQ02-R20). So the function has to be pure, and
     to return for every `a`.
 
+### Structs of the standard library
+
+- **SQ04-R27** Some structs of the standard library obey rules that their type does not state: `month: 13` fits `Date.t()`, and `MapSet.t()`
+  has a field that can be anything. A program that uses the library as it is meant to be used never has such a value.
+  - No example is ever made of one. When the engine finds `~D[2023-02-29]`, another date is tried in its place.
+  - `MapSet.t(a)` means what `MapSet` makes: a map from each element to `[]`. Proofs rely on it. Whoever writes `%MapSet{map: :a}` by
+    hand is outside of what is claimed.
+  - The other rules are not assumed. A proof that needs a month to be at most 12 has to get that from the code or from a `@requires`.
+
 A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
 ```text
@@ -174,6 +183,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T17 | Ordinary functions on lists: what is true about 41 of them is proved, and nothing false about 38 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | R25 |
 | SQ04-T18 | Random pipelines of such functions, asked without any runs and then run: the same seeds on each change, new ones each night | R25 |
 | SQ04-T19 | Functions as an argument, in a field, as a result and in a law: what is true about 20 of them is proved, and 17 twins that differ in one place are not | R26 |
+| SQ04-T20 | Laws that only fail for a date, time, range or set that no program has: never refuted with one. Laws about sets with a true and a false twin, and each function of `MapSet` that is read, compared with the real one | R27 |
 
 ## Sources
 

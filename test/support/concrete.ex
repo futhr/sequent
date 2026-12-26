@@ -177,6 +177,7 @@ defmodule Sequent.Test.Concrete do
   defp world(_, _, _), do: :open
 
   defp known(:=, [a, b], _, _), do: a === b
+  defp known(:loose, [a, b], _, _), do: a == b
   defp known(:not, [a], _, _), do: not a
   defp known(:"=>", [a, b], _, _), do: not a or b
   defp known(:<, [a, b], _, _), do: a < b

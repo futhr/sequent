@@ -299,9 +299,11 @@ defmodule Sequent.Candidate do
 
   # The value with as few changes as needed, and how much was given up for them.
   defp nearest(program, value, type) do
-    if Member.of?(program, value, type) == true,
-      do: {value, 0},
-      else: program |> Form.of(type) |> changed(program, value, type)
+    cond do
+      Member.of?(program, value, type) == true and Generate.possible?(value) -> {value, 0}
+      Generate.known?(type) -> {some(program, type), size(value)}
+      true -> program |> Form.of(type) |> changed(program, value, type)
+    end
   end
 
   defp changed({:union, types}, program, value, _),

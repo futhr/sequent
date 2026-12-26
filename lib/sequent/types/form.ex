@@ -548,6 +548,10 @@ defmodule Sequent.Types.Form do
 
   defp keyword(value), do: {:list, {:form, {:tuple, [{:form, :atom}, value]}}, false}
 
+  # `MapSet` says nothing about what is inside. It is a set of Erlang, version 2: a map from each element to `[]`.
+  defp named(_, {_, scope}, {_, MapSet, :internal}, [element], _),
+    do: {:map, [], [{{element, scope}, {:form, {:literal, []}}}]}
+
   # Follows a name to its definition. What is opaque to the module that uses it stays unknown.
   defp named(program, {type, scope}, {side, module, name}, arguments, depth) do
     case Program.type(program, side, module, {name, length(arguments)}) do
