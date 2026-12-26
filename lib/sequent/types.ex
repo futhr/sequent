@@ -540,7 +540,18 @@ defmodule Sequent.Types do
   defp other_fields(state, {_, _, []}, _, _), do: {true, state}
   defp other_fields(state, _, _, {:assume, _}), do: {true, state}
 
-  defp other_fields(state, {_, named, others}, %Value{known: {:map, fields}} = value, mode) do
+  # `%{optional(any()) => any()}` is every map.
+  defp other_fields(state, {type, named, others}, value, mode) do
+    any? = fn {key, value} ->
+      Form.of(state.program, key) == :any and Form.of(state.program, value) == :any
+    end
+
+    if Enum.any?(others, any?),
+      do: {true, state},
+      else: each_field(state, {type, named, others}, value, mode)
+  end
+
+  defp each_field(state, {_, named, others}, %Value{known: {:map, fields}} = value, mode) do
     fields = Map.drop(fields, Enum.map(named, &elem(&1, 0)))
 
     {conditions, state} =
@@ -555,19 +566,19 @@ defmodule Sequent.Types do
   end
 
   # Fields that were written into another map, and then the other map.
-  defp other_fields(state, {type, named, others}, %Value{known: {:changed, map, fields}}, mode) do
+  defp each_field(state, {type, named, others}, %Value{known: {:changed, map, fields}}, mode) do
     {written, state} =
-      other_fields(state, {type, named, others}, %{map | known: {:map, fields}}, mode)
+      each_field(state, {type, named, others}, %{map | known: {:map, fields}}, mode)
 
     named =
       Enum.uniq_by(named ++ for({key, _} <- fields, do: {key, nil, :optional}), &elem(&1, 0))
 
-    {rest, state} = other_fields(state, {type, named, others}, map, mode)
+    {rest, state} = each_field(state, {type, named, others}, map, mode)
     {Term.all([written, rest]), state}
   end
 
   # The names do not matter here: they were looked at one by one.
-  defp other_fields(state, {type, named, others}, %Value{known: {:map_of, known}}, mode) do
+  defp each_field(state, {type, named, others}, %Value{known: {:map_of, known}}, mode) do
     {:map, known_named, known_others} = Form.of(state.program, known)
     rest = Enum.reject(known_named, fn {key, _, _} -> List.keymember?(named, key, 0) end)
 
@@ -581,7 +592,7 @@ defmodule Sequent.Types do
        else: not_understood(state, part(type), mode)
   end
 
-  defp other_fields(state, {type, _, _}, _, mode), do: not_understood(state, part(type), mode)
+  defp each_field(state, {type, _, _}, _, mode), do: not_understood(state, part(type), mode)
 
   # Keys that can only be strings or integers leave no room for `:__struct__`.
   defp not_a_struct(state, others, value) do

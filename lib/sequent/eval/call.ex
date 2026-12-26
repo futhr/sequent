@@ -359,24 +359,31 @@ defmodule Sequent.Eval.Call do
   Leaves a call unread: any value, or no return.
   """
   @spec unknown(State.t(), Program.function_id(), [Value.t()]) :: Eval.result()
-  def unknown(state, {_, module, name, arity} = function, arguments) do
+  def unknown(state, function, arguments) do
     if pure?(state, function, arguments) do
       {value, raises, state} = pure_unknown(state, function, arguments)
-      {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
+      {value, State.raise_if(state, raises, {:unknown_call, as_written(state, function)})}
     else
       {key, state} = state |> note_unread(function, arguments) |> key(function)
       {value, raises, state} = State.effect(state, {:call, key}, arguments)
       {value, state} = State.name_value(state, value)
       {value, state} = result_facts(state, function, arguments, value, raises)
-      {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
+      {value, State.raise_if(state, raises, {:unknown_call, as_written(state, function)})}
     end
   end
 
-  defp note_unread(state, {_, module, name, arity}, arguments) do
+  defp note_unread(state, {_, module, name, _} = function, arguments) do
     state
-    |> State.note_unknown({:call, {module, name, arity}})
+    |> State.note_unknown({:call, as_written(state, function)})
     |> note_walk(module, name, arguments)
   end
+
+  # Who writes `String.split(text, ",")` does not want to read about `String.split/3`. See `only_defaults?/2`.
+  defp as_written(%{module: module, function: {name, arity}}, {_, module, name, _})
+       when module in @not_read,
+       do: {module, name, arity}
+
+  defp as_written(_, {_, module, name, arity}), do: {module, name, arity}
 
   defp pure_unknown(state, {_, module, name, arity} = function, arguments) do
     {key, state} = state |> note_unread(function, arguments) |> key(function)
@@ -629,12 +636,20 @@ defmodule Sequent.Eval.Call do
   end
 
   defp code(state, {_, module, _, _} = function, arguments) do
-    if module in @not_read or function in state.too_big or
+    if (module in @not_read and not only_defaults?(state, function)) or function in state.too_big or
          not (state.settings.read_packages or Program.own?(state.program, module)) or
          not Program.defined?(state.program, function) or
          deep?(state, function, arguments),
        do: :no,
        else: attempt(state, function, arguments)
+  end
+
+  # `String.split/2` has no `@spec`. All it does is to call `String.split/3`, which has one.
+  defp only_defaults?(state, function) do
+    match?(
+      [{_, _, [], {:super, [{:super, _}, {:default, true} | _], _}}],
+      Program.clauses(state.program, function)
+    )
   end
 
   # Recursion is followed only while one of the arguments gets smaller, as far as it is known. A function that calls

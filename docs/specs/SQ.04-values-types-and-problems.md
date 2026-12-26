@@ -109,6 +109,8 @@ A problem is the text of one question to the engine.
   `Enum.count(fn _, _ -> :a end)` is `:a`. So it is read as what it means: something that the functions of `Enum` can go through. A
   proper list and a map are that. Anything else, such as a stream, only counts if a `@spec` says so. A function that goes through a
   whole list raises at the end of an improper one, so there any list will do.
+- **SQ04-R23** A library function with a default argument has no `@spec` for the short form. It is read as the call of the long
+  form that it is. Messages name the form that stands in the code.
 
 A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
@@ -140,7 +142,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T12 | Equal text from two processes and two VMs | R19 |
 | SQ04-T13 | No generated symbol appears in any message | R20 |
 | SQ04-T14 | Every library function on odd arguments that fit its `@spec`: improper lists, `-0.0`, broken texts and structs, functions that return any of these. About 160,000 calls that return | R21 R22 |
-| SQ04-T15 | From a project that uses the library: what is true about 12 results is proved, and what is not about 8 others never is | R21 R22 |
+| SQ04-T15 | From a project that uses the library: what is true about 18 results is proved, and what is not about 8 others never is | R21 R22 R23 |
 
 ## Sources
 

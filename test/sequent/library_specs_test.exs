@@ -39,6 +39,19 @@ defmodule Sequent.LibrarySpecsTest do
     @spec right_stream(Enumerable.t()) :: integer()
     def right_stream(x), do: x |> Stream.map(&{&1}) |> Enum.count()
 
+    @spec right_split(String.t()) :: [String.t()]
+    def right_split(x), do: String.split(x, ",")
+    @spec right_split_sorted(String.t()) :: list()
+    def right_split_sorted(x), do: Enum.sort(String.split(x, ","))
+    @spec right_replace(String.t()) :: String.t()
+    def right_replace(x), do: String.replace(x, ",", ";")
+    @spec right_keys(map()) :: list()
+    def right_keys(x), do: Map.keys(x)
+    @spec right_pairs(map()) :: [{term(), term()}]
+    def right_pairs(x), do: Map.to_list(x)
+    @spec right_values_sorted(map()) :: list()
+    def right_values_sorted(x), do: Enum.sort(Map.values(x))
+
     # `fn _, _ -> :a end` can be counted as well.
     @spec wrong_count(term()) :: integer()
     def wrong_count(x), do: Enum.count(x)
@@ -75,7 +88,7 @@ defmodule Sequent.LibrarySpecsTest do
     names = for {_, _, name, _} <- functions, do: Atom.to_string(name)
     assert Enum.filter(proved, &String.starts_with?(&1, "wrong_")) == []
     assert Enum.filter(names, &String.starts_with?(&1, "right_")) -- proved == []
-    assert length(names) == 20
+    assert length(names) == 26
   end
 
   # `Enum.drop/2` promises a list, and gives back `[[] | 1]` here. When both were said about one value, everything followed from it,
