@@ -250,6 +250,8 @@ defmodule Sequent.Trial do
     do: %{twin: twin, requires: Enum.map(requires, &elem(&1, 2)), call: call, ensures: nil}
 
   defp trial(program, {types, result}, about, count, {call, passing}) do
+    # Without arguments every call is the same one.
+    count = if types == [], do: min(count, 1), else: count
     many = if about.filter, do: count * @spare, else: count
     {written, more} = written(program, about, types)
     literals = Generate.all_literals(program, about.code ++ more)
