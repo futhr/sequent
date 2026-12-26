@@ -115,12 +115,20 @@ flowchart LR
   engine of its own. Their answers are laid ready, and the worker that needs them goes through its questions one after the other as if it
   had asked each of them just then. So the result, and the count of what ran out of steps, are the same as without help.
 
+### Second attempts
+
+- **SQ07-R25** A question that uses up its counted limit is asked once more, with ten times the limit, by the program that writes the
+  proof. So a success needs no further step. If this attempt finds that the question is open, it counts as open and not as too long. After
+  one attempt in vain the other questions about the same function get none, because code that is too large for one question is mostly too
+  large for the next.
+
 ## Defaults
 
 | Setting | First value |
 |---------|-------------|
 | Wall-clock guard for a search question | 10 s |
-| Wall-clock guard for writing a proof, and for checking it | 30 s each |
+| Wall-clock guard for writing a proof, and for checking it | 20 s each |
+| Counted steps for a question, for a question about a fact, and for the second attempt | 200,000, 50,000 and 2,000,000 |
 | Sessions | Half of the CPU cores, at least 1 |
 
 ## Evidence
@@ -180,6 +188,7 @@ misbehaves on command.
 | SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | R9 R11 R13 |
 | SQ07-T15 | A claim with a place that can fail asks for no certificate; one that is proved has one for each place that was left out; an engine that lies about a place proves nothing | R16 R23 |
 | SQ07-T16 | The same answers and counts with and without helpers, also when most questions run out of steps; nobody helps while everybody is busy | R13 R24 |
+| SQ07-T17 | Two questions that are too long for the session: the second attempt closes one and finds the other one open | R25 |
 
 ## Sources
 

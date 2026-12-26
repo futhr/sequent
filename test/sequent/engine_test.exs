@@ -28,6 +28,31 @@ defmodule Sequent.EngineTest do
     assert Engine.map(Enum.reverse(items), [jobs: 4], ask) == {:ok, Enum.reverse(expected)}
   end
 
+  # Two squares that add up to a number.
+  defp squares(sum) do
+    """
+    (set-logic ALL)
+    (declare-const x Int)
+    (declare-const y Int)
+    (assert (and (< 0 x) (<= x y) (< y 20)))
+    (assert (= (+ (* x x) (* y y)) #{sum}))
+    (check-sat)
+    """
+  end
+
+  # The step limit of the session is far too small for these. The second attempt has two million.
+  test "a question that is too long gets a second attempt, and its answer counts" do
+    {:ok, session} = Session.new(steps: 100)
+    {closed, open} = {squares(67), squares(65)}
+
+    assert {:budget, session} = Session.ask(session, closed)
+    assert {:budget, session} = Session.ask(session, open)
+    assert {:proved, session} = Engine.prove(session, closed)
+    assert {:open, session} = Engine.prove(session, open)
+    assert {:budget, session} = Engine.prove(session, open, retry: false)
+    Session.stop(session)
+  end
+
   test "nothing to do needs no engine" do
     assert Engine.map([], [], fn _, session -> {:never, session} end) == {:ok, []}
   end

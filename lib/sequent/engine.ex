@@ -173,12 +173,15 @@ defmodule Sequent.Engine do
 
     case Store.fetch(store, key) do
       {:ok, true} -> :proved
+      {:ok, :open} -> :open
       {:ok, false} -> otherwise
       :error -> store |> check(key, problem, opts) |> result(otherwise)
     end
   end
 
   defp result(:accepted, _), do: :proved
+  # With more steps there is an answer, and it is not the one that was hoped for.
+  defp result({:no_proof, "sat"}, _), do: :open
   defp result({:no_proof, _}, otherwise), do: otherwise
   defp result(other, _), do: other
 
@@ -190,6 +193,7 @@ defmodule Sequent.Engine do
 
     case verdict do
       :accepted -> Store.put(store, key, true)
+      {:no_proof, "sat"} -> Store.put(store, key, :open)
       {:no_proof, _} when time < @surely_counted -> Store.put(store, key, false)
       _ -> :ok
     end
