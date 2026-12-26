@@ -1,0 +1,156 @@
+defmodule Sequent.Current do
+  @moduledoc """
+  The current version of a project, with what earlier runs found out about it.
+
+  The command and `Sequent.ExUnit` both ask here, so they give the same answers and share what is kept.
+  """
+
+  alias Sequent.Answer
+  alias Sequent.Check
+  alias Sequent.Index
+  alias Sequent.Kept
+  alias Sequent.Program
+  alias Sequent.Project
+  alias Sequent.Revision
+  alias Sequent.Store
+  alias Sequent.Sweep
+
+  @enforce_keys [:project, :options, :store, :index, :program]
+  defstruct [:project, :options, :store, :index, :program]
+
+  @type t :: %__MODULE__{
+          project: Project.t(),
+          options: keyword(),
+          store: Store.t() | nil,
+          index: Index.t(),
+          program: Program.t()
+        }
+
+  @typedoc """
+  What to do with answers before all of them are there. `kept` gets those of earlier runs, and `new` each new one.
+  """
+  @type watcher :: %{kept: ([Answer.t()] -> term()), new: (Answer.t() -> term())}
+
+  @doc """
+  Reads the project for as long as a function runs.
+
+  Options: `:runs` and `:jobs`, as for the command, and `:fresh`. With `fresh: true` nothing from earlier runs is used, and
+  nothing is kept.
+  """
+  @spec open(Project.t(), keyword(), (t() -> result)) :: result when result: term()
+  def open(project, options, fun) do
+    with_store(project, options, fn store ->
+      index = project.beams |> Revision.read() |> Index.new(project.libraries, store)
+      program = Program.new(files: index.beams, own: Map.keys(index.modules))
+
+      fun.(%__MODULE__{
+        project: project,
+        options: options,
+        store: store,
+        index: index,
+        program: program
+      })
+    end)
+  end
+
+  @doc "The same for a store alone."
+  @spec with_store(Project.t(), keyword(), (Store.t() | nil -> result)) :: result
+        when result: term()
+  def with_store(project, options, fun) do
+    if options[:fresh] do
+      fun.(nil)
+    else
+      store = Store.open(project.answers)
+      result = fun.(store)
+      # A folder that cannot be written to costs time in the next run, and nothing else.
+      _ = Store.save(store)
+      result
+    end
+  end
+
+  @doc "The modules in some source files, or in all of them when none is named, for which `which?` says yes."
+  @spec modules(t(), [Path.t()], (Index.about() -> boolean())) :: [module()]
+  def modules(current, files, which?) do
+    for {module, about} <- Enum.sort(current.index.modules),
+        which?.(about) and (files == [] or about.file in files),
+        do: module
+  end
+
+  @doc "Answers what is written in some modules, in the order of the source."
+  @spec check(t(), [module()], watcher() | nil) :: {:ok, [Answer.t()]} | {:error, String.t()}
+  def check(current, modules, watcher \\ nil) do
+    answers(current, {:check, modules}, watcher, fn missing, settings ->
+      Check.run(current.program, missing, [{:around, around(current.index, missing)} | settings])
+    end)
+  end
+
+  @doc "Answers what can be asked with nothing written, in the order of the source."
+  @spec sweep(t(), [module()], watcher() | nil) :: {:ok, [Answer.t()]} | {:error, String.t()}
+  def sweep(current, modules, watcher \\ nil) do
+    answers(current, {:sweep, modules}, watcher, fn missing, settings ->
+      Sweep.run(current.program, Sweep.functions(current.program, missing), settings)
+    end)
+  end
+
+  # What the functions of these modules ensure can help with a proof.
+  defp around(index, modules) do
+    for module <- index |> Index.reach(modules) |> Enum.sort(),
+        index.modules[module].written and module not in modules,
+        do: module
+  end
+
+  # Only modules about which something can have changed are looked at again.
+  defp answers(current, {kind, modules}, watcher, ask) do
+    known = fn found -> if watcher, do: found |> in_order() |> watcher.kept.() end
+    extra = if watcher, do: [on_answer: watcher.new], else: []
+
+    fresh = fn missing ->
+      with_code(current, extra, &(ask.(missing, &1) |> by_module(missing)))
+    end
+
+    question = {{kind, current.options[:runs]}, modules}
+
+    with {:ok, found} <- Kept.run(current.index, current.store, question, known, fresh),
+         do: {:ok, in_order(found)}
+  end
+
+  # Runs something for which the code of the project has to be there.
+  defp with_code(current, extra, fun) do
+    paths = current.project.beams |> Enum.map(&Path.dirname/1) |> Enum.uniq()
+
+    Project.with_peer(paths ++ current.project.libraries, [], fn peer ->
+      settings = Keyword.take(current.options, [:runs, :jobs])
+      fun.([peer: peer, store: current.store] ++ extra ++ settings)
+    end)
+  end
+
+  defp by_module({:ok, answers}, modules) do
+    found = Enum.group_by(answers, fn %{claim: {_, {module, _, _}}} -> module end)
+    {:ok, Map.new(modules, &{&1, Map.get(found, &1, [])})}
+  end
+
+  defp by_module(error, _), do: error
+
+  defp in_order(found),
+    do: found |> Map.values() |> Enum.concat() |> Enum.sort_by(&{&1.file, &1.line, &1.claim})
+
+  @doc "The calls of functions with a `@requires` in these modules that nobody looks at."
+  @spec unchecked(t(), [module()]) :: {:ok, [{mfa(), mfa()}]} | {:error, term()}
+  def unchecked(current, modules) do
+    index = current.index
+    with_requires = for module <- modules, index.modules[module].requires, do: module
+
+    callers =
+      for {module, about} <- index.modules,
+          Enum.any?(with_requires, &(&1 in about.atoms)),
+          do: module
+
+    ask = fn missing -> {:ok, Map.new(missing, &{&1, Check.unchecked(current.program, [&1])})} end
+
+    with {:ok, found} <-
+           Kept.run(index, current.store, {:unchecked, callers}, fn _ -> :ok end, ask) do
+      calls = found |> Enum.sort() |> Enum.flat_map(&elem(&1, 1))
+      {:ok, Enum.filter(calls, fn {_, {module, _, _}} -> module in modules end)}
+    end
+  end
+end
