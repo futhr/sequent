@@ -77,22 +77,29 @@ defmodule Sequent.Sweep do
 
     with {:ok, answers} <- checked(program, functions, early, opts),
          {:ok, needs} <- Termination.collect(program, waiting(answers), opts),
-         {:ok, %{kept: kept, refuted: refuted}} <- settle_specs(program, answers, needs, opts) do
+         {:ok, %{kept: kept, refuted: refuted, models: models}} <-
+           settle_specs(program, answers, needs, opts) do
       ending =
-        for {_, module, name, arity} <- Termination.settle(needs, kept),
-            into: MapSet.new(),
-            do: {module, name, arity}
+        for {_, module, name, arity} = function <- Termination.settle(needs, kept),
+            into: %{},
+            do: {{module, name, arity}, Termination.models(needs, function, models)}
 
       settled = MapSet.new(kept, &Specs.assumption/1)
+      models = Map.new(models, fn {id, models} -> {Specs.assumption(id), models} end)
       refuted = MapSet.new(refuted, &Specs.assumption/1)
 
       final =
         for answer <- answers do
-          returns? = elem(answer.claim, 1) in ending
-          better = if returns?, do: Termination.settled(answer), else: answer
+          better =
+            case ending[elem(answer.claim, 1)] do
+              nil -> answer
+              needed -> Termination.settled(answer, needed)
+            end
 
           {final?(answer),
-           better |> Specs.drop(&(&1 in settled)) |> Specs.without_refuted(&(&1 in refuted))}
+           better
+           |> Specs.drop(&(&1 in settled), models)
+           |> Specs.without_refuted(&(&1 in refuted))}
         end
 
       for {false, answer} <- final, do: report.(answer)

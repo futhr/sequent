@@ -11,6 +11,7 @@ defmodule Sequent.Report do
   alias Sequent.Answer
   alias Sequent.Explanation
   alias Sequent.Message
+  alias Sequent.Modelled
   alias Sequent.Program
   alias Sequent.Settings
   alias Sequent.Unhandled
@@ -406,6 +407,52 @@ defmodule Sequent.Report do
   @spec waiting(non_neg_integer()) :: iodata()
   def waiting(time), do: "\nDone in #{time} ms. Waiting for the next change, until Ctrl+C.\n"
 
+  @doc """
+  The functions that proofs read in place of others, and whether both gave the same.
+
+      iex> entry = %{function: {Geo, :distance, 2}, model: {GeoModel, :distance, 2}, line: 3}
+      iex> [{entry, {:agree, 400}}] |> Sequent.Report.models() |> IO.iodata_to_binary() |> String.trim() |> String.split("\\n")
+      [
+        "Models from .sequent.exs:",
+        "  Geo.distance/2 behaves like its model GeoModel.distance/2",
+        "    Both gave the same for 400 random inputs."
+      ]
+  """
+  @spec models([{Modelled.entry(), Modelled.found()}]) :: iodata()
+  def models([]), do: []
+
+  def models(models) do
+    entries =
+      for {%{function: function, model: model, line: line}, found} <- models do
+        title = Message.assumption({:model, function, model})
+
+        case found do
+          {:differ, example} ->
+            entry(:refuted, title, {Settings.file_name(), line}, [
+              "  #{Message.call(function, example.arguments)}",
+              "    #{Message.outcome(example.outcome)}",
+              "  #{Message.call(model, example.arguments)}",
+              "    #{Message.outcome(example.before)}",
+              "Nothing leans on this model until that is repaired."
+            ])
+
+          {:agree, runs} ->
+            ["  ", title, "\n    Both gave the same for #{runs} random inputs.\n"]
+
+          {:not_run, nil} ->
+            ["  ", title, "\n    They were not compared, because no arguments could be made.\n"]
+
+          {:not_run, what} ->
+            [
+              ["  ", title, "\n    They were not compared. Running "],
+              [Message.part({:call, what}), " can do more than give a result.\n"]
+            ]
+        end
+      end
+
+    ["\nModels from ", Settings.file_name(), ":\n", entries]
+  end
+
   @doc "How many answers were not shown, because they are the same as before."
   @spec as_before(non_neg_integer()) :: iodata()
   def as_before(0), do: []
@@ -677,6 +724,37 @@ defmodule Sequent.Report do
       file: place.file,
       line: place.line,
       results: results
+    }
+
+    [JSON.encode_to_iodata!(fields), "\n"]
+  end
+
+  @doc "A function with a model as a JSON object, on a line of its own."
+  @spec json_model({Modelled.entry(), Modelled.found()}) :: iodata()
+  def json_model({%{function: function, model: model, line: line}, found}) do
+    {result, runs, example} =
+      case found do
+        {:agree, runs} -> {:agree, runs, nil}
+        {:differ, example} -> {:differ, nil, example}
+        {:not_run, _} -> {:not_run, nil, nil}
+      end
+
+    fields = %{
+      claim: :model,
+      function: Message.function(function),
+      model: Message.function(model),
+      result: result,
+      runs: runs,
+      example:
+        if(example,
+          do: %{
+            call: Message.call(function, example.arguments),
+            outcome: Message.outcome(example.outcome),
+            model: Message.outcome(example.before)
+          }
+        ),
+      file: Settings.file_name(),
+      line: line
     }
 
     [JSON.encode_to_iodata!(fields), "\n"]

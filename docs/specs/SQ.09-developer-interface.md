@@ -155,12 +155,16 @@ always matches. The fourth is right about the callee, but the caller filters its
   allow: [:proved_if],
   accept: [
     {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}
+  ],
+  models: [
+    {&Tariff.price/1, &TariffModel.price/1}
   ]
 ]
 ```
 
 `allow:` takes the same words as the option `--allow`. The claim in an entry is `:law`, `:ensures`,
-`:never_raises` or `:keeps_spec`.
+`:never_raises` or `:keeps_spec`. For `models:` see [SQ.02](SQ.02-contracts-and-capture.md), R18. The report lists them, and says
+of each whether it was compared with the real function.
 
 - **SQ09-R21** `.sequent.exs` is data. It is read without evaluating code. Anything else in it is a
   mistake, reported with its line.

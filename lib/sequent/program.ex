@@ -23,12 +23,13 @@ defmodule Sequent.Program do
   alias Sequent.Reads
 
   @enforce_keys [:table]
-  defstruct [:table, :own, :index, versions: %{new: [], old: []}]
+  defstruct [:table, :own, :index, models: %{}, versions: %{new: [], old: []}]
 
   @type t :: %__MODULE__{
           table: :ets.table(),
           own: MapSet.t(module()) | nil,
           index: Index.t() | nil,
+          models: %{mfa() => mfa()},
           versions: %{side() => [module()]}
         }
   @type side :: :new | :old
@@ -45,12 +46,15 @@ defmodule Sequent.Program do
   project. Positions in answers point into them.
 
   `:index` is a `Sequent.Index` of a project. It takes the place of `:files` and `:own`.
+
+  `:models` has functions that a proof reads in place of others, see `Sequent.Modelled`.
   """
   @spec new(keyword()) :: t()
   def new(opts \\ []) do
     opts = from_index(opts)
     table = :ets.new(__MODULE__, [:public, :set, read_concurrency: true])
-    program = %__MODULE__{table: table, index: opts[:index]}
+    models = Keyword.get(opts, :models, %{})
+    program = %__MODULE__{table: table, index: opts[:index], models: models}
 
     for module <- Keyword.get(opts, :unread, []),
         do: store_problem(program, :new, module, :unread)
@@ -98,6 +102,17 @@ defmodule Sequent.Program do
   def own?(%{own: own} = program, module) do
     note(program, :own, module)
     MapSet.member?(own, module)
+  end
+
+  @doc "The function that a proof reads in place of this one, or `nil`. While two versions are compared there is none."
+  @spec model(t(), mfa()) :: function_id() | nil
+  def model(%{versions: %{old: [_ | _]}}, _), do: nil
+
+  def model(program, function) do
+    case program.models do
+      %{^function => {module, name, arity}} -> {:new, module, name, arity}
+      _ -> nil
+    end
   end
 
   @doc "The clauses of a function, or `nil` when there is no code for it."

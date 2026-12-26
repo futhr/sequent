@@ -103,18 +103,22 @@ defmodule Mix.Tasks.Sequent do
         allow: [:proved_if],
         accept: [
           {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}
+        ],
+        models: [
+          {&Tariff.price/1, &TariffModel.price/1}
         ]
       ]
 
   `allow:` is the same as `--allow` on each run. `accept:` is about one claim each, which is `:law`, `:ensures`,
-  `:never_raises` or `:keeps_spec`. The file is read and never run.
+  `:never_raises` or `:keeps_spec`. `models:` names functions that a proof reads in place of others, such as one that is written in
+  C. Both are run on the same arguments if that is safe, and what leans on a model says so. The file is read and never run.
 
   ## Exit codes
 
   | Code | `--against` | otherwise |
   |-----:|-------------|-----------|
   | 0 | all are `same`, or allowed | all are `proved`, allowed or accepted |
-  | 1 | something is `different` | something is `refuted` |
+  | 1 | something is `different` | something is `refuted`, or a model is wrong |
   | 2 | something is `open` or `same_if` | something is not proved, or an entry of `accept:` is not needed |
   | 3 | the check could not be done | the check could not be done |
 

@@ -106,12 +106,12 @@ was wrong and what counts from now on.
 - [x] The public induction problems on open values: 76 of 86 and 62 of 74, where the typed prototype
       had 62 and 31 ([R.15](../research/R.15-facts-found-by-running.md)).
 - [x] The claim set: 32 claims about ordinary code, each with a false twin ([R.16](../research/R.16-claims-about-ordinary-code.md)).
-- [ ] Contracts, laws and ghosts with equal bytecode on every supported version, also on private
+- [x] Contracts, laws and ghosts with equal bytecode on every supported version, also on private
       functions.
-- [ ] The twin module, and random runs with shrinking.
+- [x] The twin module, and random runs with shrinking.
 - [x] Gates for termination, for not returning and for emptiness, each with its traps written first.
 - [x] The fixed list of inductions, facts that are found by running, laws that use other laws.
-- [ ] Models that a project adds, and the file of assumptions.
+- [x] Models that a project adds. They are named in `.sequent.exs`, so there is no second file for assumptions.
 
 **Exit test:** no false law is proved. At least 25 of the 30 true claims in the claim set are proved,
 three of them of the kind "the parts add up to the total". The induction problems reach at least

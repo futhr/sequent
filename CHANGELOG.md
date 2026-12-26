@@ -39,6 +39,9 @@ and the kind of claim to check again.
 - The input with which a claim failed is tried first in the next run, so a repair is tried with the very call that was shown.
 - `.sequent.exs` lists claims that a project accepts without a proof, each with a reason. An entry that is not needed any more is
   reported.
+- `models:` in `.sequent.exs` names a function that says what another one gives, such as one that is written in C. Proofs then read the
+  model, and say that they lean on it. Both are run on the same arguments where that is safe, and a wrong model takes back every answer
+  that needs it.
 - Functions that a native library can replace are never read and never run.
 - `@raises SomeError` names the exceptions that a function raises on purpose. "Never raises" is then about all others.
 - `@example call(1, 2)` gives an input that is tried first. It helps where neither random input nor the solver finds one that passes `@requires`.

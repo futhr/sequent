@@ -17,7 +17,11 @@ defmodule Sequent.Specs do
   @type id :: Program.function_id() | Generic.id()
 
   @typedoc "What was found out: the largest set of functions that keep their `@spec`s, and those for which one failed."
-  @type settled :: %{kept: MapSet.t(id()), refuted: MapSet.t(id())}
+  @type settled :: %{
+          kept: MapSet.t(id()),
+          refuted: MapSet.t(id()),
+          models: %{id() => [Answer.assumption()]}
+        }
 
   @doc "The functions whose `@spec` an answer leans on."
   @spec needed([Answer.t()]) :: [mfa()]
@@ -43,9 +47,39 @@ defmodule Sequent.Specs do
             do: {id, dependencies(program, side(id), answer.assumptions)}
 
       refuted = for {id, %{verdict: :refuted}} <- answers, into: MapSet.new(), do: id
-      {:ok, %{kept: candidates |> closed() |> Map.keys() |> MapSet.new(), refuted: refuted}}
+      kept = closed(candidates)
+
+      {:ok,
+       %{
+         kept: kept |> Map.keys() |> MapSet.new(),
+         refuted: refuted,
+         models: models(kept, answers)
+       }}
     end
   end
+
+  # The models on which each `@spec` rests, also through those that it leans on.
+  defp models(kept, answers) do
+    own =
+      Map.new(kept, fn {id, _} ->
+        {id, for({:model, _, _} = model <- answers[id].assumptions, do: model)}
+      end)
+
+    for {id, _} <- kept,
+        models = models([id], kept, own, %{}),
+        models != [],
+        into: %{},
+        do: {id, models}
+  end
+
+  defp models([], _, own, seen),
+    do: seen |> Map.keys() |> Enum.flat_map(&own[&1]) |> Enum.uniq() |> Enum.sort()
+
+  defp models([id | rest], kept, own, seen) when is_map_key(seen, id),
+    do: models(rest, kept, own, seen)
+
+  defp models([id | rest], kept, own, seen),
+    do: models(kept[id] ++ rest, kept, own, Map.put(seen, id, true))
 
   # Checks what is missing, then what those answers lean on, and so on.
   defp collect(program, needed, known, check) do
@@ -87,9 +121,11 @@ defmodule Sequent.Specs do
   def on_side(program, side, {module, name, arity}),
     do: {Program.side_of(program, side, module), module, name, arity}
 
-  # Whether a call returns does not matter here: the `@spec` says what is true when it does.
+  # Whether a call returns does not matter here: the `@spec` says what is true when it does. Models are not checked here. What
+  # rests on one is kept with it, see `models/2`.
   defp dependencies(program, side, assumptions) do
-    for assumption <- assumptions, not match?({:returns, _, _}, assumption) do
+    for assumption <- assumptions,
+        elem(assumption, 0) not in [:returns, :model] do
       case assumption do
         {:spec, function} -> on_side(program, side, function)
         {:spec_for, function, instance} -> {on_side(program, side, function), instance}
@@ -105,10 +141,16 @@ defmodule Sequent.Specs do
     if map_size(supported) == map_size(candidates), do: candidates, else: closed(supported)
   end
 
-  @doc "Drops the assumptions that were settled. An answer without assumptions is `:proved`."
-  @spec drop(Answer.t(), (Answer.assumption() -> boolean())) :: Answer.t()
-  def drop(answer, settled?) do
-    assumptions = Enum.reject(answer.assumptions, settled?)
+  @doc """
+  Drops the assumptions that were settled. An answer without assumptions is `:proved`. `models` has those on which a settled one
+  rests, and these take its place.
+  """
+  @spec drop(Answer.t(), (Answer.assumption() -> boolean()), %{
+          Answer.assumption() => [Answer.assumption()]
+        }) :: Answer.t()
+  def drop(answer, settled?, models \\ %{}) do
+    {settled, open} = Enum.split_with(answer.assumptions, settled?)
+    assumptions = Enum.uniq(open ++ Enum.flat_map(settled, &Map.get(models, &1, [])))
 
     verdict =
       if answer.verdict == :proved_if and assumptions == [], do: :proved, else: answer.verdict

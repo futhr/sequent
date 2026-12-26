@@ -135,12 +135,22 @@ end
 
 ### Models and assumptions
 
-- **SQ02-R18** A model of a function that is not understood is an ordinary Elixir function, named
-  with `model &Real.fun/2, as: &Model.fun/2`. It is compared with the real one on random inputs.
-  Every claim that uses it is at best `proved_if`.
-- **SQ02-R19** `@trusted`, models and other assumptions of a project are written to
-  `.sequent.assumptions`, one per line, sorted. The file is committed. CI fails when it is out of
-  date.
+- **SQ02-R18** A model of a function that is not understood is an ordinary Elixir function. The entry
+  `{&Real.fun/2, &Model.fun/2}` under `models:` in `.sequent.exs` names it, and a proof then reads the model wherever the function
+  is called. Every claim that uses it is at best `proved_if`, also when it does so only through a `@spec` or through a function
+  that has to return. Inside of the model, the real function is the real one.
+- **SQ02-R19** Before anything is proved, each function and its model run on the same random arguments. After one difference the
+  exit code is 1, and every answer that leans on the model is `unknown`, kind `refuted_assumption`. A model never makes it
+  allowed to run something: only what is pure without any model is run. If one of the two is not, the report says that they were
+  not compared.
+
+A model belongs to the project and not to a module, so it stands in `.sequent.exs`. It then works for `--sweep` without
+`use Sequent`, and needs nothing at compile time. An earlier version of this text had a second file, `.sequent.assumptions`, with
+everything that is taken on trust. It is gone. There are two places for that now, `@trusted` with its reason above a function and
+`.sequent.exs`, both are written by hand, and a review sees each change of them. A generated copy adds nothing but a way to be out
+of date.
+
+While two versions are compared there are no models. A call of the same function with the same arguments is equal in both anyway.
 
 ### Functions as arguments
 
@@ -195,8 +205,8 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | SQ02-T10 | The twin and the original agree on every public function | R15 |
 | SQ02-T11 | A contract that raises, loops or returns `4` does not hold | R16 |
 | SQ02-T12 | A contract that reads the clock is named as unsupported | R17 |
-| SQ02-T13 | A wrong model is refuted by the comparison; a right one gives `proved_if` | R18 |
-| SQ02-T14 | An assumption that is missing from the file fails the check | R19 |
+| SQ02-T13 | A right model gives `proved_if`, for a loop, a law and an `@ensures` too. One that hands everything to an impure function gives nothing | R18 |
+| SQ02-T14 | A wrong model is found and takes back what leans on it, also after an edit of the model alone. A function with an effect is not run | R19 |
 | SQ02-T15 | Laws about any function: the same twice, its declared result, an input that it does not take | R20 |
 | SQ02-T16 | Of two `@ensures`, one is wrong, first or last: each gets its own answer, and nothing leans on the function | R21 |
 | SQ02-T17 | Functions that raise what they say, and others that raise something else: earlier, in place of it, in the library, or by `throw`. The table of exceptions is compared with the VM | R22 |

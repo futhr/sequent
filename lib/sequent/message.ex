@@ -213,6 +213,10 @@ defmodule Sequent.Message do
   def assumption({:law, {_, name, _}}), do: "the law #{name} holds"
   def assumption({:trusted, function}), do: "#{function(function)} can be @trusted"
   def assumption({:same, function}), do: "#{function(function)} behaves as before"
+
+  def assumption({:model, function, model}),
+    do: "#{function(function)} behaves like its model #{function(model)}"
+
   def assumption({:returns, {_, _, _} = function, _}), do: "#{function(function)} returns"
   def assumption({:returns, what, _}), do: "#{part(what)} returns"
 

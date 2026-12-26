@@ -6,12 +6,14 @@ defmodule Sequent.Index do
   count, also inside constants. That is more than a module uses, so an answer may be looked for again without need. It is never
   taken for current when something below it changed.
 
-  Two things need care:
+  Three things need care:
 
     * Nobody names the implementation of a protocol. It runs only for its own type, so one for a struct of the project
       belongs to what this struct reaches. Every other one belongs to what every module reaches.
     * A program can put a name together while it runs. Sequent reads a call of such a module as an unknown, and never runs
       code that makes one. No answer depends on what is behind it.
+    * Nobody names a model either, see `Sequent.Modelled`. A function that has one can be called inside of a package, so
+      models belong to what every module reaches.
 
   What a module reaches is quickly known, but it is a lot. After an edit, most functions in the modules that reach the edited
   one are still not touched by it. So there is also a digest for each function, `@spec` and type, see `digest/2`.
@@ -27,8 +29,8 @@ defmodule Sequent.Index do
   alias Sequent.Rows
   alias Sequent.Store
 
-  @enforce_keys [:modules, :beams, :base, :implementations, :unnamed, :project]
-  defstruct [:modules, :beams, :base, :implementations, :unnamed, :project]
+  @enforce_keys [:modules, :beams, :base, :implementations, :unnamed, :models, :project]
+  defstruct [:modules, :beams, :base, :implementations, :unnamed, :models, :project]
 
   @typedoc """
   About one module: a digest of its `.beam` file, its source file, all atoms in its code, the type for which it implements a
@@ -49,8 +51,8 @@ defmodule Sequent.Index do
   @typedoc """
   The modules of the project, the contents of their `.beam` files, and a digest of all that does not belong to the project:
   packages, languages, and Sequent. `implementations` has those for each struct of the project, and all others under `nil`.
-  `unnamed` has the functions that can run when a module is mentioned, and under `nil` those that can always run. `project` is
-  a digest of all modules.
+  `unnamed` has the functions that can run when a module is mentioned, and under `nil` those that can always run. `models` has
+  the modules with functions that are read in place of others, see `Sequent.Modelled`. `project` is a digest of all modules.
   """
   @type t :: %__MODULE__{
           modules: %{module() => about()},
@@ -58,14 +60,16 @@ defmodule Sequent.Index do
           base: binary(),
           implementations: %{(module() | nil) => [module()]},
           unnamed: %{(module() | nil) => [mfa()]},
+          models: [module()],
           project: binary()
         }
 
   @doc """
   Looks at the compiled modules of a project. `beams` are the contents of their files, and `folders` have the compiled packages.
+  `models` are those of `Sequent.Program.new/1`.
   """
-  @spec new([binary()], [Path.t()], Store.t() | nil) :: t()
-  def new(beams, folders, store) do
+  @spec new([binary()], [Path.t()], Store.t() | nil, %{mfa() => mfa()}) :: t()
+  def new(beams, folders, store, models \\ %{}) do
     found =
       beams
       |> Task.async_stream(&about(&1, store), timeout: :infinity)
@@ -83,9 +87,10 @@ defmodule Sequent.Index do
     %__MODULE__{
       modules: modules,
       beams: Map.new(found, fn {module, _, beam} -> {module, beam} end),
-      base: base(folders),
+      base: Store.key([base(folders), :erlang.term_to_binary(Enum.sort(models))]),
       implementations: Enum.group_by(implementations, &elem(&1, 0), &elem(&1, 1)),
       unnamed: unnamed(modules),
+      models: for({_, {module, _, _}} <- models, uniq: true, do: module),
       project:
         modules |> Enum.map(fn {_, about} -> about.digest end) |> Enum.sort() |> Store.key()
     }
@@ -209,7 +214,7 @@ defmodule Sequent.Index do
   @doc "The modules of the project that these can reach, themselves included, in alphabetical order."
   @spec reach(t(), [module()]) :: [module()]
   def reach(index, modules),
-    do: reach(index, modules ++ Map.get(index.implementations, nil, []), %{})
+    do: reach(index, modules ++ index.models ++ Map.get(index.implementations, nil, []), %{})
 
   defp reach(_, [], seen), do: seen |> Map.keys() |> Enum.sort()
 

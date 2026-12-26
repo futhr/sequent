@@ -37,6 +37,33 @@ defmodule Sequent.SettingsTest do
     end
   end
 
+  test "models are read as names, in their order" do
+    text =
+      "[\n  models: [\n    {&Geo.near/1, &GeoModel.near/1},\n    {&:geo.far/2, &GeoModel.far/2}\n  ]\n]"
+
+    assert {:ok, %{models: models}} = Settings.parse(text)
+
+    assert models == [
+             %{function: {Geo, :near, 1}, model: {GeoModel, :near, 1}, line: 3},
+             %{function: {:geo, :far, 2}, model: {GeoModel, :far, 2}, line: 4}
+           ]
+
+    entry = "`{&Module.name/arity, &Model.name/arity}`"
+
+    for {text, line, message} <- [
+          {"[models: [{&Geo.near/1, &GeoModel.near/2}]]", 1, entry},
+          {"[models: [{&near/1, &GeoModel.near/1}]]", 1, entry},
+          {"[models: [\n  {Geo, GeoModel}\n]]", 2, entry},
+          {"[models: [{&Geo.near(&1), &GeoModel.near/1}]]", 1, entry},
+          {"[models: &Geo.near/1]", 1, entry},
+          {"[models: [\n  {&A.b/1, &C.b/1},\n  {&A.b/1, &D.b/1}\n]]", 3, "two models"}
+        ] do
+      assert {:error, error} = Settings.parse(text)
+      assert error =~ message
+      assert String.starts_with?(error, ".sequent.exs:#{line}: "), error
+    end
+  end
+
   # The process would get the message if one of these were run.
   test "nothing in the file is run" do
     send = "send(:erlang.list_to_pid(~c\"#{:erlang.pid_to_list(self())}\"), :ran)"

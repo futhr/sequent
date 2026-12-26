@@ -264,8 +264,7 @@ defmodule Sequent.Claim do
 
   defp assumptions(state) do
     specs = Enum.map(state.trusted, &Specs.assumption/1)
-    walks = for {function, at} <- state.walks, do: {:walk, function, at}
-    Enum.sort(specs) ++ Enum.sort(walks)
+    Enum.sort(specs) ++ State.walked(state)
   end
 
   defp unknowns(state),

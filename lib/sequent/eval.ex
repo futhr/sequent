@@ -620,7 +620,7 @@ defmodule Sequent.Eval do
         |> Enum.all?(&Purity.pure_call?(state.program, side, &1))
 
       {:capture, function} ->
-        Purity.pure?(state.program, function)
+        Purity.taken_as_pure?(state.program, function)
 
       {:given, _, _} ->
         true

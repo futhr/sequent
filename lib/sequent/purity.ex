@@ -24,6 +24,24 @@ defmodule Sequent.Purity do
   end
 
   @doc """
+  Is this function pure as far as a proof is concerned?
+
+  A function with a model counts as pure when the model is, see `Sequent.Modelled`. The proof says that it leans on that. This is
+  never a reason to run something: whether that is safe depends on the real functions, and so on `pure?/2`.
+  """
+  @spec taken_as_pure?(Program.t(), Program.function_id()) :: boolean()
+  def taken_as_pure?(%{models: models} = program, function) when models == %{},
+    do: pure?(program, function)
+
+  def taken_as_pure?(program, {side, module, name, arity}) do
+    function = {Program.side_of(program, side, module), module, name, arity}
+
+    Program.remember(program, {:taken_as_pure, function}, fn ->
+      search(program, [function], %{modelled: true})
+    end)
+  end
+
+  @doc """
   What makes a function impure: a function from outside of the project that is not pure, or what `Sequent.Calls` says about a
   call that is not known. `nil` for a pure function.
   """
@@ -110,7 +128,7 @@ defmodule Sequent.Purity do
     end
   end
 
-  @doc "Is everything that this piece of code calls pure?"
+  @doc "Is everything that this piece of code calls pure, as far as a proof is concerned?"
   @spec pure_code?(Program.t(), Program.side(), module(), Macro.t()) :: boolean()
   def pure_code?(program, side, module, code) do
     program
@@ -118,10 +136,10 @@ defmodule Sequent.Purity do
     |> Enum.all?(&pure_call?(program, side, &1))
   end
 
-  @doc "Is this call pure, seen from code of the given side?"
+  @doc "The same for one call, seen from code of the given side."
   @spec pure_call?(Program.t(), Program.side(), Calls.t()) :: boolean()
   def pure_call?(program, side, {module, name, arity}),
-    do: pure?(program, {side, module, name, arity})
+    do: taken_as_pure?(program, {side, module, name, arity})
 
   def pure_call?(_, _, _), do: false
 
@@ -167,14 +185,22 @@ defmodule Sequent.Purity do
   defp search(_, [], _), do: true
 
   defp search(program, [{side, module, name, arity} = function | rest], seen) do
-    if is_map_key(seen, function) do
-      search(program, rest, seen)
-    else
-      case Library.purity({module, name, arity}) do
-        :pure -> search(program, rest, seen)
-        :effect -> false
-        :unlisted -> search_code(program, side, function, rest, Map.put(seen, function, true))
-      end
+    model = if is_map_key(seen, :modelled), do: Program.model(program, {module, name, arity})
+
+    cond do
+      is_map_key(seen, function) ->
+        search(program, rest, seen)
+
+      # The model has to be pure by itself. If it hands a part of the work to the real function, that one counts.
+      model ->
+        pure?(program, model) and search(program, rest, seen)
+
+      true ->
+        case Library.purity({module, name, arity}) do
+          :pure -> search(program, rest, seen)
+          :effect -> false
+          :unlisted -> search_code(program, side, function, rest, Map.put(seen, function, true))
+        end
     end
   end
 

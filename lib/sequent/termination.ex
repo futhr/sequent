@@ -38,8 +38,15 @@ defmodule Sequent.Termination do
   alias Sequent.Types
   alias Sequent.Types.Form
 
-  @typedoc "What a function needs in order to return: other functions that do, and `@spec`s that hold."
-  @type needs :: %{ends: [Program.function_id()], specs: [Specs.id()]}
+  @typedoc """
+  What a function needs in order to return: other functions that do, `@spec`s that hold, and models that are right, see
+  `Sequent.Modelled`.
+  """
+  @type needs :: %{
+          required(:ends) => [Program.function_id()],
+          required(:specs) => [Specs.id()],
+          optional(:models) => [Answer.assumption()]
+        }
 
   @doc """
   Checks functions, then the functions they lean on, and so on.
@@ -222,30 +229,64 @@ defmodule Sequent.Termination do
 
   # A walk over something that is not known to be a list may run code of the project.
   defp needs(state) do
-    if MapSet.size(state.walks) == 0,
-      do: %{ends: Enum.sort(state.ends), specs: Enum.sort(state.trusted)}
+    walked = State.walked(state)
+
+    if Enum.all?(walked, &match?({:model, _, _}, &1)),
+      do: %{ends: Enum.sort(state.ends), specs: Enum.sort(state.trusted), models: walked}
   end
 
-  @doc "The answer about a function that was found to return."
-  @spec settled(Answer.t()) :: Answer.t()
-  def settled(%Answer{kind: kind} = answer) when kind in [:empty_requires, :wrong_example],
+  @doc """
+  The models on which it rests that a function returns: its own, those of the functions that it needs, and those of the `@spec`s,
+  see `Sequent.Specs.settle/4`.
+
+      iex> needs = %{a: %{ends: [:b], specs: []}, b: %{ends: [:a], specs: [:s], models: [:m]}, c: %{ends: [], specs: []}}
+      iex> {Sequent.Termination.models(needs, :a, %{s: [:n]}), Sequent.Termination.models(needs, :c, %{s: [:n]})}
+      {[:m, :n], []}
+  """
+  @spec models(%{function => needs()}, function, %{Specs.id() => [Answer.assumption()]}) ::
+          [Answer.assumption()]
+        when function: term()
+  def models(needs, function, by_spec),
+    do: needs |> models([function], by_spec, %{}, []) |> Enum.uniq() |> Enum.sort()
+
+  defp models(_, [], _, _, found), do: found
+
+  defp models(needs, [function | rest], by_spec, seen, found) when is_map_key(seen, function),
+    do: models(needs, rest, by_spec, seen, found)
+
+  defp models(needs, [function | rest], by_spec, seen, found) do
+    own = Map.fetch!(needs, function)
+    specs = Enum.flat_map(own.specs, &Map.get(by_spec, &1, []))
+    found = Map.get(own, :models, []) ++ specs ++ found
+    models(needs, own.ends ++ rest, by_spec, Map.put(seen, function, true), found)
+  end
+
+  @doc "The answer about a function that was found to return, as long as some models are right."
+  @spec settled(Answer.t(), [Answer.assumption()]) :: Answer.t()
+  def settled(answer, models)
+
+  def settled(%Answer{kind: kind} = answer, _) when kind in [:empty_requires, :wrong_example],
     do: answer
 
-  def settled(%Answer{assumptions: [{:trusted, _}]} = answer), do: answer
+  def settled(%Answer{assumptions: [{:trusted, _}]} = answer, _), do: answer
 
-  def settled(%Answer{verdict: verdict} = answer) when verdict in [:refuted, :proved], do: answer
+  def settled(%Answer{verdict: verdict} = answer, _) when verdict in [:refuted, :proved],
+    do: answer
 
-  def settled(%Answer{claim: {:never_raises, _}} = answer),
-    do: %{answer | verdict: :proved, kind: nil, detail: nil, sites: [], assumptions: []}
+  def settled(%Answer{claim: {:never_raises, _}} = answer, models) do
+    verdict = if models == [], do: :proved, else: :proved_if
+    %{answer | verdict: verdict, kind: nil, detail: nil, sites: [], assumptions: models}
+  end
 
-  def settled(%Answer{claim: {:keeps_spec, _}, verdict: verdict} = answer)
+  def settled(%Answer{claim: {:keeps_spec, _}, verdict: verdict} = answer, models)
       when verdict in [:proved_if, :proved_if_returns] do
-    assumptions = Enum.reject(answer.assumptions, &match?({:returns, _, _}, &1))
+    without = Enum.reject(answer.assumptions, &match?({:returns, _, _}, &1))
+    assumptions = Enum.uniq(without ++ models)
 
     Specs.drop(%{answer | verdict: :proved_if, sites: [], assumptions: assumptions}, fn _ ->
       false
     end)
   end
 
-  def settled(answer), do: answer
+  def settled(answer, _), do: answer
 end

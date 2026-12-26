@@ -246,34 +246,43 @@ defmodule Sequent.Command do
   # `before` has the answers of the round before, when the project is watched. Then only what is new is shown, and what is wrong.
   # The third part of the result has the answers of this one.
   defp one_version(project, asked, before) do
-    Current.open(project, asked.options, fn current ->
+    open(project, asked, fn current ->
       if asked.options[:sweep],
         do: sweep(current, asked, before),
         else: check(current, asked, before)
     end)
   end
 
+  defp open(project, asked, fun),
+    do: Current.open(project, [{:models, asked.settings.models} | asked.options], fun)
+
   defp sweep(current, %{options: options, write: write} = asked, before) do
     modules = Current.modules(current, asked.files, fn _ -> true end)
     show = shown(current, asked, before, &(&1.verdict in [:refuted, :aborted]))
 
     with {:ok, answers} <- Current.sweep(current, modules, watcher(options, show)),
-         {:ok, unhandled} <- Current.unhandled(current, modules) do
+         {:ok, unhandled} <- Current.unhandled(current, modules),
+         {:ok, models} <- Current.models(current) do
       finish(options, answers, show)
       places = Enum.filter(unhandled, &(&1.kind != :lost or options[:lost_errors]))
       news = places -- Map.get(before, :unhandled, [])
 
       if json?(options),
-        do: Enum.each(places, &write.(Report.json_unhandled(&1))),
+        do:
+          write.([
+            Enum.map(places, &Report.json_unhandled/1),
+            Enum.map(models, &Report.json_model/1)
+          ]),
         else:
           write.([
             as_before(answers, asked, before),
             Report.unhandled(news),
-            Report.summary(answers)
+            Report.summary(answers),
+            Report.models(models -- Map.get(before, :models, []))
           ])
 
-      code = if options[:strict], do: code(answers, asked), else: 0
-      {:ok, code, answers |> by_claim() |> Map.put(:unhandled, places)}
+      code = if options[:strict], do: code(answers, models, asked), else: 0
+      {:ok, code, answers |> by_claim() |> Map.merge(%{unhandled: places, models: models})}
     end
   end
 
@@ -297,26 +306,29 @@ defmodule Sequent.Command do
       shown(current, asked, before, &(&1.verdict != :proved and accepted(asked, &1) == nil))
 
     with {:ok, answers} <- Current.check(current, modules, watcher(options, show)),
-         {:ok, unchecked} <- Current.unchecked(current, modules) do
+         {:ok, unchecked} <- Current.unchecked(current, modules),
+         {:ok, models} <- Current.models(current) do
       finish(options, answers, show)
       stale = Settings.stale(asked.settings, answers, modules, &exists?(current, &1))
       accepted = Enum.count(answers, &(accepted(asked, &1) != nil))
 
       if json?(options) do
         # Standard output has nothing but answers.
+        write.(Enum.map(models, &Report.json_model/1))
         asked.warn.(Report.stale(stale))
       else
         write.([
           as_before(answers, asked, before),
           Report.summary(answers),
+          Report.models(models -- Map.get(before, :models, [])),
           Report.accepted(accepted),
           Report.unchecked(unchecked),
           Report.stale(stale)
         ])
       end
 
-      code = with 0 <- code(answers, asked), do: if(stale == [], do: 0, else: 2)
-      {:ok, code, by_claim(answers)}
+      code = with 0 <- code(answers, models, asked), do: if(stale == [], do: 0, else: 2)
+      {:ok, code, answers |> by_claim() |> Map.put(:models, models)}
     end
   end
 
@@ -387,7 +399,7 @@ defmodule Sequent.Command do
   defp explain_claims(project, %{options: options} = asked) do
     name = options[:explain]
 
-    Current.open(project, options, fn current ->
+    open(project, asked, fn current ->
       with {:ok, module, about?} <- named(current, name),
            {:ok, answers} <- answers(current, module) do
         answers |> Enum.filter(&about?.(elem(&1.claim, 1))) |> explain_each(current, asked)
@@ -446,11 +458,15 @@ defmodule Sequent.Command do
   defp exists?(current, module), do: is_map_key(current.index.modules, module)
   defp accepted(asked, answer), do: Settings.reason(asked.settings, answer)
 
-  # The answers that are accepted do not count.
-  defp code(answers, asked) do
-    answers
-    |> Enum.filter(&(accepted(asked, &1) == nil))
-    |> strict_code(Keyword.get_values(asked.options, :allow))
+  # The answers that are accepted do not count. A wrong model does, also when nothing leans on it.
+  defp code(answers, models, asked) do
+    if Enum.any?(models, &match?({_, {:differ, _}}, &1)) do
+      1
+    else
+      answers
+      |> Enum.filter(&(accepted(asked, &1) == nil))
+      |> strict_code(Keyword.get_values(asked.options, :allow))
+    end
   end
 
   defp json?(options), do: options[:format] == "json"

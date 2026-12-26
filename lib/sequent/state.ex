@@ -124,7 +124,7 @@ defmodule Sequent.State do
     * `items`, `facts` - the lines of the problem; `literals`, `atoms`, `functions` - the numbers and symbols
       handed out;
     * `unknowns`, `sites`, `walks` - what was not understood, what may raise, and which values were walked by
-      a library function;
+      a library function or which functions were replaced by a model, see `walked/1`;
     * `closures`, `made` - the places where anonymous functions were made, and those that were made;
     * `too_big` - functions that did not fit into `call_fuel`;
     * `ends`, `calls` - the functions that were taken to return, and the calls of project functions that were not followed;
@@ -795,6 +795,19 @@ defmodule Sequent.State do
   def plain_reason({kind, _}) when kind in [:raise, :throw, :exit], do: kind
   def plain_reason({:not_handled, _, _}), do: :not_handled
   def plain_reason(reason), do: reason
+
+  @doc "What a proof takes for granted about values that were walked, and about functions that were replaced by a model."
+  @spec walked(t()) :: [Sequent.Answer.assumption()]
+  def walked(state) do
+    Enum.sort(
+      for {what, at} <- state.walks do
+        case what do
+          {:model, _, _} -> what
+          function -> {:walk, function, at}
+        end
+      end
+    )
+  end
 
   @doc "Notes what clauses are about to be tried with, if that was asked for with the setting `:looks`."
   @spec look(t(), :case | :with, Value.t()) :: t()

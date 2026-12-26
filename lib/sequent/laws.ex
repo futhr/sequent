@@ -18,6 +18,7 @@ defmodule Sequent.Laws do
   alias Sequent.Purity
   alias Sequent.Purity.Passed
   alias Sequent.Specs
+  alias Sequent.State
   alias Sequent.Sweep
   alias Sequent.Termination
   alias Sequent.Trial
@@ -248,7 +249,9 @@ defmodule Sequent.Laws do
   # A contract is an expression that is read, and never a part of the program. So it may not do anything.
   defp effect(program, goal) do
     Enum.find_value([goal.body | goal.requires], fn function ->
-      if Passed.positions(program, function) == nil, do: Purity.blame(program, function)
+      if not Purity.taken_as_pure?(program, function) and
+           Passed.positions(program, function) == nil,
+         do: Purity.blame(program, function)
     end)
   end
 
@@ -341,11 +344,19 @@ defmodule Sequent.Laws do
            Enum.flat_map(leans, &Enum.to_list(&1.specs)) ++
              Enum.flat_map(needs, &elem(&1, 1).specs),
          keep = &Sweep.keep_specs(program, &1, opts),
-         {:ok, %{kept: kept, refuted: refuted}} <- Specs.settle(program, specs, %{}, keep) do
+         {:ok, %{kept: kept, refuted: refuted, models: models}} <-
+           Specs.settle(program, specs, %{}, keep) do
       settled = %{
         refuted: MapSet.union(MapSet.new(refuted, &Specs.assumption/1), refuted_claims(found)),
-        specs: kept,
-        ends: MapSet.new(Termination.settle(needs, kept)),
+        # What rests on a model is not beyond doubt, so it stays among the things that the answer names.
+        specs: MapSet.reject(kept, &is_map_key(models, &1)),
+        ends:
+          for(
+            function <- Termination.settle(needs, kept),
+            Termination.models(needs, function, models) == [],
+            into: MapSet.new(),
+            do: function
+          ),
         laws: [],
         ensures: MapSet.new()
       }
@@ -467,6 +478,6 @@ defmodule Sequent.Laws do
         end
       end
 
-    doubts ++ for {function, at} <- state.walks, do: {:walk, function, at}
+    doubts ++ State.walked(state)
   end
 end

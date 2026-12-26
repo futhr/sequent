@@ -74,7 +74,8 @@ defmodule Sequent.Answer do
     * `{:law, law}` - this law holds. It was named with `uses:`, and there is no proof of it;
     * `{:trusted, function}` - all that is claimed about this function holds, as its `@trusted` says;
     * `{:same, function}` - this function behaves as it did in the earlier version;
-    * `{:walk, function, position}` - walking the value has no effects.
+    * `{:walk, function, position}` - walking the value has no effects;
+    * `{:model, function, model}` - this function behaves like its model, see `Sequent.Modelled`.
   """
   @type assumption ::
           {:returns, term(), State.position() | nil}
@@ -85,6 +86,7 @@ defmodule Sequent.Answer do
           | {:trusted, mfa()}
           | {:same, mfa()}
           | {:walk, term(), State.position()}
+          | {:model, mfa(), mfa()}
 
   @typedoc """
   A real call that shows a failure: its arguments and what happened. When two versions are compared, `before` is what

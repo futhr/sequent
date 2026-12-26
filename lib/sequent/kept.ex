@@ -60,9 +60,8 @@ defmodule Sequent.Kept do
   @doc """
   The same for a question about everything at once. `question` has to hold all that the answers depend on.
   """
-  @spec all(Store.t() | nil, term(), (-> {:ok, [Answer.t()]} | error)) ::
-          {:ok, [Answer.t()]} | error
-        when error: {:error, term()}
+  @spec all(Store.t() | nil, term(), (-> {:ok, [result]} | error)) :: {:ok, [result]} | error
+        when result: term(), error: {:error, term()}
   def all(store, question, ask) do
     key = Store.key(:erlang.term_to_binary({:all, question}))
 

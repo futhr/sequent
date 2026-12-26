@@ -103,7 +103,29 @@ defmodule Sequent.Eval.Call do
     {allowed, state} = allowed(state, function, arguments)
     reason = {:callee_requires, {module, name, arity}}
     state = State.raise_if(state, Term.negate(allowed), reason)
-    if state.raised == true, do: {State.nothing(), state}, else: call(state, function, arguments)
+
+    cond do
+      state.raised == true -> {State.nothing(), state}
+      model = model(state, function) -> by_model(state, function, model, arguments)
+      true -> call(state, function, arguments)
+    end
+  end
+
+  # The project says what this function gives, see `Sequent.Modelled`. Inside of the model it is the real one, and so it is while
+  # its own code is read.
+  defp model(state, {_, module, name, arity} = function) do
+    with {_, _, _, _} = model <- Program.model(state.program, {module, name, arity}),
+         false <- Enum.any?(state.stack, &(&1.function in [function, model])),
+         do: model,
+         else: (_ -> nil)
+  end
+
+  # What the standard library gives for known values is known without a model.
+  defp by_model(state, {_, module, name, arity} = function, model, arguments) do
+    with :no <- computed(state, function, arguments) do
+      walk = {{:model, {module, name, arity}, mfa(model)}, nil}
+      call(%{state | walks: MapSet.put(state.walks, walk)}, model, arguments)
+    end
   end
 
   defp call(state, function, arguments) do
@@ -669,7 +691,7 @@ defmodule Sequent.Eval.Call do
   defp pure?(state, {_, module, name, arity} = function, arguments) do
     positions =
       cond do
-        Purity.pure?(state.program, function) ->
+        Purity.taken_as_pure?(state.program, function) ->
           Calls.function_positions(state.program, {module, name, arity})
 
         Enum.any?(arguments, &match?({:function, _}, &1.known)) ->
@@ -687,7 +709,7 @@ defmodule Sequent.Eval.Call do
 
   # A module that says how to compare, as in `Enum.sort(dates, Date)`.
   defp harmless?(state, %Value{known: {:literal, module}}) when is_atom(module) do
-    Purity.pure?(state.program, {state.side, module, :compare, 2})
+    Purity.taken_as_pure?(state.program, {state.side, module, :compare, 2})
   end
 
   defp harmless?(state, %Value{known: {:tuple, [_, module]}}), do: harmless?(state, module)

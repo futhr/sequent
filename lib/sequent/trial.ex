@@ -331,6 +331,20 @@ defmodule Sequent.Trial do
     do: %{trial | outcomes: again(program, trial, inputs).outcomes ++ trial.outcomes}
 
   @doc """
+  The same trial with another public function beside the first. Each outcome is then a pair. `nil` when the other one cannot be run.
+  """
+  @spec beside(Program.t(), t(), Program.function_id(), Peer.t() | nil) :: t() | nil
+  def beside(program, trial, {_, module, name, arity} = function, peer) do
+    if Purity.pure?(program, function) and there?(program, [function], peer) do
+      other = calls({module, name, arity}, peer)
+      call = fn inputs -> Enum.zip(trial.call.(inputs), other.(inputs)) end
+      {inputs, outcomes} = Enum.unzip(trial.outcomes)
+      pairs = Enum.zip(outcomes, other.(inputs))
+      %{trial | call: call, outcomes: Enum.zip(inputs, pairs)}
+    end
+  end
+
+  @doc """
   The same trial with more arguments, when few random ones passed `@requires`. `find` gets the number that is missing, and gives
   arguments that may pass. Whatever else it gives is handed on.
   """

@@ -9,11 +9,15 @@ defmodule Sequent.Current do
   alias Sequent.Check
   alias Sequent.Index
   alias Sequent.Kept
+  alias Sequent.Message
+  alias Sequent.Modelled
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Project
   alias Sequent.Revision
+  alias Sequent.Settings
   alias Sequent.Spare
+  alias Sequent.Specs
   alias Sequent.Store
   alias Sequent.Sweep
   alias Sequent.Unhandled
@@ -37,14 +41,15 @@ defmodule Sequent.Current do
   @doc """
   Reads the project for as long as a function runs.
 
-  Options: `:runs` and `:jobs`, as for the command, and `:fresh`. With `fresh: true` nothing from earlier runs is used, and
+  Options: `:runs` and `:jobs`, as for the command, `:models`, as in `Sequent.Settings`, and `:fresh`. With `fresh: true` nothing from earlier runs is used, and
   nothing is kept. `:spare` is a `Sequent.Spare` from which the second VM is taken.
   """
   @spec open(Project.t(), keyword(), (t() -> result)) :: result when result: term()
   def open(project, options, fun) do
     with_store(project, options, fn store ->
-      index = project.beams |> Revision.read() |> Index.new(project.libraries, store)
-      program = Program.new(index: index)
+      models = options |> Keyword.get(:models, []) |> Modelled.by_function()
+      index = project.beams |> Revision.read() |> Index.new(project.libraries, store, models)
+      program = Program.new(index: index, models: models)
 
       fun.(%__MODULE__{
         project: project,
@@ -95,6 +100,56 @@ defmodule Sequent.Current do
     end)
   end
 
+  @doc """
+  The functions with a model, and what came of running both. This is done once, and before there is any answer.
+  """
+  @spec models(t()) :: {:ok, [{Modelled.entry(), Modelled.found()}]} | {:error, String.t()}
+  def models(current) do
+    entries = Keyword.get(current.options, :models, [])
+
+    with :error <- Program.recall(current.program, :models),
+         nil <- Modelled.missing(current.program, entries),
+         {:ok, found} <- compare(current, entries) do
+      models = Enum.zip(entries, found)
+      Program.put(current.program, :models, models)
+      {:ok, models}
+    else
+      {:ok, models} ->
+        {:ok, models}
+
+      {%{line: line}, function} ->
+        {:error,
+         "#{Settings.file_name()}:#{line}: there is no public function #{Message.function(function)}."}
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp compare(_, []), do: {:ok, []}
+
+  # The second VM is started only when something about these functions changed.
+  defp compare(current, entries) do
+    modules =
+      for %{function: {a, _, _}, model: {b, _, _}} <- entries, module <- [a, b], do: module
+
+    keys = Enum.map(modules, &Index.key(current.index, &1, :modelled))
+    question = {:modelled, current.options[:runs], entries, keys}
+
+    Kept.all(current.store, question, fn ->
+      with_code(current, [], &Modelled.compare(current.program, entries, &1))
+    end)
+  end
+
+  # An answer that leans on a wrong model is none.
+  defp without_wrong_models(models) do
+    wrong =
+      for {%{function: function, model: model}, {:differ, _}} <- models,
+          do: {:model, function, model}
+
+    &Specs.without_refuted(&1, fn assumption -> assumption in wrong end)
+  end
+
   @doc "The calls in these modules whose caller has no clause for something that can come back, and the errors that get lost."
   @spec unhandled(t(), [module()]) :: {:ok, [Unhandled.t()]} | {:error, term()}
   def unhandled(current, modules) do
@@ -122,18 +177,30 @@ defmodule Sequent.Current do
   end
 
   # Only modules about which something can have changed are looked at again.
-  defp answers(current, {kind, modules}, watcher, ask) do
-    known = fn found -> if watcher, do: found |> in_order() |> watcher.kept.() end
-    extra = if watcher, do: [on_answer: watcher.new], else: []
+  defp answers(current, question, watcher, ask) do
+    with {:ok, models} <- models(current) do
+      right = without_wrong_models(models)
+      in_order = fn found -> found |> in_order() |> Enum.map(right) end
+      known = fn found -> if watcher, do: found |> in_order.() |> watcher.kept.() end
+      extra = if watcher, do: [on_answer: &watcher.new.(right.(&1))], else: []
 
+      with {:ok, found} <- found(current, question, {known, extra}, ask),
+           do: {:ok, in_order.(found)}
+    end
+  end
+
+  defp found(current, {kind, modules}, {known, extra}, ask) do
     fresh = fn missing ->
       with_code(current, extra, &(ask.(missing, &1) |> by_module(missing)))
     end
 
-    question = {{kind, current.options[:runs]}, modules}
-
-    with {:ok, found} <- Kept.run(current.index, current.store, question, known, fresh),
-         do: {:ok, in_order(found)}
+    Kept.run(
+      current.index,
+      current.store,
+      {{kind, current.options[:runs]}, modules},
+      known,
+      fresh
+    )
   end
 
   # Runs something for which the code of the project has to be there.

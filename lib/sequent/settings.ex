@@ -6,6 +6,9 @@ defmodule Sequent.Settings do
         allow: [:proved_if],
         accept: [
           {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input, see issue 12"}
+        ],
+        models: [
+          {&Geo.distance/2, &GeoModel.distance/2}
         ]
       ]
 
@@ -15,6 +18,8 @@ defmodule Sequent.Settings do
 
   A claim that is refuted cannot be accepted. An entry that is not needed any more is reported, so the list does not grow old.
 
+  `models:` names functions that a proof reads in place of others, see `Sequent.Modelled`.
+
   The file is data. It is read, and never run.
   """
 
@@ -22,18 +27,23 @@ defmodule Sequent.Settings do
   # credo:disable-for-this-file Credo.Check.Warning.UnsafeToAtom
 
   alias Sequent.Answer
+  alias Sequent.Modelled
 
   @file_name ".sequent.exs"
   @claims [:law, :ensures, :never_raises, :keeps_spec]
   @allowable [:proved_if, :proved_if_returns, :unknown, :open, :same_if]
   @acceptable [:proved_if, :proved_if_returns, :unknown]
 
-  defstruct allow: [], accept: []
+  defstruct allow: [], accept: [], models: []
 
   @typedoc "A claim that is accepted without a proof, why, and the line that says so."
   @type entry :: %{claim: Answer.claim(), reason: String.t(), line: pos_integer()}
 
-  @type t :: %__MODULE__{allow: [String.t()], accept: [entry()]}
+  @type t :: %__MODULE__{
+          allow: [String.t()],
+          accept: [entry()],
+          models: [Modelled.entry()]
+        }
 
   @doc "The name of the file."
   @spec file_name() :: String.t()
@@ -79,7 +89,7 @@ defmodule Sequent.Settings do
   defp settings(quoted) do
     if not (is_list(quoted) and Enum.all?(quoted, &match?({key, _} when is_atom(key), &1))) do
       _ = literal(quoted)
-      wrong(quoted, "the file holds a list with `allow:` and `accept:`.")
+      wrong(quoted, "the file holds a list with `allow:`, `accept:` and `models:`.")
     end
 
     for {key, value} <- quoted, reduce: %__MODULE__{} do
@@ -91,8 +101,14 @@ defmodule Sequent.Settings do
           :accept ->
             %{settings | accept: settings.accept ++ accepted(value)}
 
+          :models ->
+            %{settings | models: settings.models ++ modelled(value)}
+
           other ->
-            wrong(value, "there is no setting `#{other}:`. There are `allow:` and `accept:`.")
+            wrong(
+              value,
+              "there is no setting `#{other}:`. There are `allow:`, `accept:` and `models:`."
+            )
         end
     end
   end
@@ -131,6 +147,45 @@ defmodule Sequent.Settings do
     wrong(
       quoted,
       "an entry of `accept:` is `{Module, :name, arity, claim, \"reason\"}`, and the claim is one of #{listed(@claims)}."
+    )
+  end
+
+  defp modelled(pairs) when is_list(pairs) do
+    entries = Enum.map(pairs, &model/1)
+
+    for {pair, at} <- Enum.with_index(pairs),
+        %{function: function} = Enum.at(entries, at),
+        Enum.any?(Enum.take(entries, at), &(&1.function == function)),
+        do: wrong(pair, "there are two models for this function.")
+
+    entries
+  end
+
+  defp modelled(other), do: no_model(other)
+
+  defp model({function, model} = pair) do
+    with {_, _, arity} = function <- capture(function),
+         {_, _, ^arity} = model <- capture(model) do
+      %{function: function, model: model, line: line(pair) || 1}
+    else
+      _ -> no_model(pair)
+    end
+  end
+
+  defp model(other), do: no_model(other)
+
+  # `&Geo.distance/2` is a name here, and nothing is called.
+  defp capture({:&, _, [{:/, _, [{{:., _, [module, name]}, _, []}, arity]}]})
+       when is_atom(name) and is_integer(arity),
+       do: {literal(module), name, arity}
+
+  defp capture(_), do: nil
+
+  @spec no_model(Macro.t()) :: no_return()
+  defp no_model(quoted) do
+    wrong(
+      quoted,
+      "an entry of `models:` is `{&Module.name/arity, &Model.name/arity}`, with the same arity twice."
     )
   end
 

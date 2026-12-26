@@ -67,6 +67,23 @@ defmodule Sequent.CommandTest do
   end
   """
 
+  # Sequent does not follow the text, so it does not know that this is a number of at least 0.
+  @geo """
+  defmodule Geo do
+    @spec steps([integer()]) :: integer()
+    def steps(way), do: way |> Enum.map_join(",", &Integer.to_string/1) |> String.split(",", trim: true) |> length()
+
+    @spec back_and_forth([integer()]) :: non_neg_integer()
+    def back_and_forth(way), do: 2 * steps(way)
+  end
+
+  defmodule GeoModel do
+    @spec steps([integer()]) :: non_neg_integer()
+    def steps([]), do: 0
+    def steps([_ | rest]), do: 1 + steps(rest)
+  end
+  """
+
   @calm "defmodule Calm do\n  @spec twice(integer()) :: integer()\n  def twice(x), do: x * 2\nend\n"
   @calm_too "defmodule Calm do\n  @spec twice(integer()) :: integer()\n  def twice(x) do\n    y = x * 2\n    y\n  end\nend\n"
 
@@ -183,6 +200,7 @@ defmodule Sequent.CommandTest do
 
     accepting = with_settings(folder)
     unhandled = with_depot(folder)
+    models = with_models(folder)
 
     both = fn -> for arguments <- [[], ["--against", "main"]], do: mix(folder, arguments) end
     both.()
@@ -196,7 +214,8 @@ defmodule Sequent.CommandTest do
        again: again,
        kept: kept,
        accepting: accepting,
-       unhandled: unhandled
+       unhandled: unhandled,
+       models: models
      })}
   end
 
@@ -227,6 +246,30 @@ defmodule Sequent.CommandTest do
 
     File.rm!(module)
     %{plain: plain, lost: lost, json: json}
+  end
+
+  # The same command each time. Only the files change.
+  defp with_models(folder) do
+    settings = Path.join(folder, ".sequent.exs")
+    module = Path.join(folder, "lib/geo.ex")
+    run = fn more -> mix(folder, ["--sweep", "--strict", "--all", "lib/geo.ex" | more]) end
+    right = "[models: [{&Geo.steps/1, &GeoModel.steps/1}]]"
+
+    File.write!(module, @geo)
+    without = run.([])
+    File.write!(settings, right)
+    named = run.([])
+    File.write!(module, String.replace(@geo, "do: 1 + steps(rest)", "do: 2 + steps(rest)"))
+    # A file that is changed twice within a second looks the same to Mix.
+    File.touch!(module, System.os_time(:second) + 5)
+    changed = run.([])
+    json = run.(["--format", "json"])
+    File.write!(settings, String.replace(right, "GeoModel.steps", "GeoModel.step"))
+    typo = run.([])
+
+    File.rm!(settings)
+    File.rm!(module)
+    %{without: without, named: named, changed: changed, json: json, typo: typo}
   end
 
   defp mix(folder, arguments) do
@@ -370,6 +413,48 @@ defmodule Sequent.CommandTest do
                "line" => 2
              }
            ]
+  end
+
+  test "reads a model in place of a function, and takes everything back when it is wrong", %{
+    models: models
+  } do
+    assert {output, 2} = models.without
+    assert output =~ "proved_if_returns Geo.back_and_forth/1 keeps its @spec"
+    refute output =~ "Models from"
+
+    assert {output, 2} = models.named
+    assert output =~ ~r"proved_if  Geo.back_and_forth/1 keeps its @spec +lib/geo.ex:6"
+
+    assert output =~ """
+           Models from .sequent.exs:
+             Geo.steps/1 behaves like its model GeoModel.steps/1
+               Both gave the same for 400 random inputs.
+           """
+
+    assert {output, 1} = models.changed
+    assert output =~ ~r"unknown    Geo.back_and_forth/1 keeps its @spec +lib/geo.ex:6"
+
+    assert output =~ """
+             A proof was found, but it takes something for granted that is wrong:
+               Geo.steps/1 behaves like its model GeoModel.steps/1
+           """
+
+    assert output =~ """
+               Geo.steps([0])
+                 returned 1
+               GeoModel.steps([0])
+                 returned 2
+             Nothing leans on this model until that is repaired.
+           """
+
+    assert {output, 1} = models.json
+    objects = for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)
+
+    assert %{"result" => "differ", "example" => %{"call" => "Geo.steps([0])"}} =
+             Enum.find(objects, &(&1["claim"] == "model"))
+
+    assert {output, 3} = models.typo
+    assert output =~ ".sequent.exs:1: there is no public function GeoModel.step/1."
   end
 
   test "checks what is written", %{check: check, check_calm: calm, check_json: json} do

@@ -27,6 +27,7 @@ The next lines name what stood in the way:
 | *It may not return, because* a list of places | Something there can raise, or run forever | Look at the first place. It may be a real mistake |
 | *No input can pass the condition*, or *No input was found* | `@requires` asks for too much | Look at the condition |
 | *The function never returns* | It raised or ran on for every input | A promise about its result says nothing. Look at the function |
+| *Not understood:* a function that is written in C or Rust, or one of a package | There is no code that Sequent can follow | [Say what it gives](#say-what-a-function-gives-that-cannot-be-read) |
 | *It was not run and not proved, because it uses* a call | A contract may only read values | Pass the value in as an argument |
 
 One line is easy to misread. *3 calls were stopped* means that they took more than a million steps or too much memory. That is not a failure. Often
@@ -52,6 +53,55 @@ end
 ```
 
 A `@spec` is never believed blindly. If the answer leans on it, it is checked, and if that fails the answer says so.
+
+## Say what a function gives that cannot be read
+
+Here the price comes from a function that is written in C:
+
+```text
+defmodule Parcel do
+  @spec total([pos_integer()]) :: non_neg_integer()
+  def total([]), do: 0
+  def total([grams | rest]), do: Tariff.price(grams) + total(rest)
+end
+```
+
+Is a total ever negative? Nobody can tell from this code. But you know what `Tariff.price/1` does, so write it down as an ordinary function:
+
+```text
+defmodule TariffModel do
+  def price(grams) when grams <= 1000, do: 450
+  def price(grams), do: 450 + div(grams - 1, 1000) * 120
+end
+```
+
+and name both in `.sequent.exs`:
+
+```text
+[
+  models: [
+    {&Tariff.price/1, &TariffModel.price/1}
+  ]
+]
+```
+
+Your program still calls the real one. Only the proof reads the model, and it says so:
+
+```text
+proved_if  Parcel.total/1 never raises                        lib/parcel.ex:3
+  if Tariff.price/1 behaves like its model TariffModel.price/1
+
+Models from .sequent.exs:
+  Tariff.price/1 behaves like its model TariffModel.price/1
+    They were not compared. Running Tariff.price/1 can do more than give a result.
+```
+
+Take the last line seriously. Sequent never runs native code, so whether this model is right is up to you, and a test with some known
+prices is a good idea. A model of a function that is pure Elixir is compared with it on hundreds of inputs. If they ever differ, you see
+the input, and nothing that leans on the model counts.
+
+A model does not have to say everything. It can call the real function for the cases that it leaves open. If it calls itself, it needs a
+`@spec`.
 
 ## Write the missing step down
 
