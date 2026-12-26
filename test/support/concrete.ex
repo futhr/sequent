@@ -10,6 +10,20 @@ defmodule Sequent.Test.Concrete do
   alias Sequent.Test.World
   alias Sequent.Value
 
+  @doc """
+  A value that the evaluator knows nothing about, although `run/2` does.
+
+  With a known argument the evaluator runs the real function. Only with a hidden one does it use its own model.
+  """
+  @spec hidden(State.t(), term()) :: {Value.t(), State.t()}
+  def hidden(state, term) do
+    {value, state} = State.literal(state, term)
+    symbol = {:x, state.next}
+    item = {:define, symbol, :V, value.term}
+    {Value.new(symbol), %{state | next: state.next + 1, items: [item | state.items]}}
+  end
+
+  @doc "What the function gives and what it asked the world, or `:open` if something is not known."
   @spec run(State.t(), Value.t()) :: {:known, {:ok, term()} | :raise, [term()]} | {:open, term()}
   def run(state, result) do
     context = %{

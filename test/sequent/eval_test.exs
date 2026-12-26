@@ -81,27 +81,33 @@ defmodule Sequent.EvalTest do
     %{__struct__: 1}
   ]
 
-  test "a function read with known arguments does what the VM does" do
-    program = Program.new(unread: [World])
+  # With known arguments the real library functions are run. With hidden ones the models are used, and more stays open.
+  for {how, read, share} <- [{"known", :literal, 0.85}, {"hidden", :hidden, 0.6}] do
+    test "a function read with #{how} arguments does what the VM does" do
+      program = Program.new(unread: [World])
 
-    results =
-      for {name, 1} <- Enum.sort(Program.exports(program, :new, Language)),
-          Program.defined?(program, {:new, Language, name, 1}),
-          value <- @values ++ @structs do
-        real = World.watch(fn -> apply(Language, name, [value]) end)
-        state = State.new(program, repeatable: true)
-        {argument, state} = State.literal(state, value)
-        {result, state} = Call.read(state, {:new, Language, name, 1}, [argument])
-        check(name, value, real, Concrete.run(state, result))
-      end
+      results =
+        for {name, 1} <- Enum.sort(Program.exports(program, :new, Language)),
+            Program.defined?(program, {:new, Language, name, 1}),
+            value <- @values ++ @structs do
+          real = World.watch(fn -> apply(Language, name, [value]) end)
+          state = State.new(program, repeatable: true)
+          {argument, state} = argument(unquote(read), state, value)
+          {result, state} = Call.read(state, {:new, Language, name, 1}, [argument])
+          check(name, value, real, Concrete.run(state, result))
+        end
 
-    wrong = for {:wrong, text} <- results, do: text
-    assert wrong == [], Enum.join(wrong, "\n")
+      wrong = for {:wrong, text} <- results, do: text
+      assert wrong == [], Enum.join(wrong, "\n")
 
-    exact = Enum.count(results, &(&1 == :exact))
-    # Most answers are known in full. If this number drops, the evaluator has become weaker.
-    assert exact / length(results) > 0.85, "only #{exact} of #{length(results)} are exact"
+      exact = Enum.count(results, &(&1 == :exact))
+      # If this number drops, the evaluator has become weaker.
+      assert exact / length(results) > unquote(share), "only #{exact} of #{length(results)}"
+    end
   end
+
+  defp argument(:literal, state, value), do: State.literal(state, value)
+  defp argument(:hidden, state, value), do: Concrete.hidden(state, value)
 
   # What is known has to be right. What is not known is allowed to be anything.
   defp check(_, _, {result, asked}, {:known, result, asked}), do: :exact
