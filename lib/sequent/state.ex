@@ -9,7 +9,7 @@ defmodule Sequent.State do
 
   Three things are tracked in the order in which the program does them:
 
-    * `path` - the conditions under which this point is reached;
+    * `path` - the conditions under which this point is reached, each with its name and as it was written;
     * `raised` - the condition under which something has raised on the way here. After that nothing else
       happens, whatever the text of the program says;
     * `history` - what the outside world was asked, oldest call innermost. A call made after a raise is not
@@ -329,12 +329,18 @@ defmodule Sequent.State do
   def known_here?(state, {:and, conditions}), do: Enum.all?(conditions, &known_here?(state, &1))
 
   def known_here?(state, condition) do
-    known?(state, condition) or condition in state.path or
-      Enum.any?(
-        state.path,
-        &(match?({:and, conditions} when conditions != [], &1) and condition in elem(&1, 1))
-      )
+    known?(state, condition) or
+      Enum.any?(state.path, fn {name, written} ->
+        condition in [name, written] or part?(condition, name) or part?(condition, written)
+      end)
   end
+
+  defp part?(condition, {:and, conditions}), do: condition in conditions
+  defp part?(_, _), do: false
+
+  @doc "The names of the conditions under which this point is reached."
+  @spec path(t()) :: [Term.t()]
+  def path(state), do: Enum.map(state.path, &elem(&1, 0))
 
   # -- Literals ---------------------------------------------------------------------------------
 
@@ -779,7 +785,7 @@ defmodule Sequent.State do
     earlier = Term.any([state.before, state.raised])
 
     site = %{
-      when: Term.all([Term.negate(earlier), condition | state.path]),
+      when: Term.all([Term.negate(earlier), condition | path(state)]),
       reason: reason,
       at: if(inside, do: inside.at, else: position(state)),
       cause: cause,
@@ -855,7 +861,7 @@ defmodule Sequent.State do
     look = %{
       module: state.module,
       at: {form, state.line},
-      when: Term.all([Term.negate(Term.any([state.before, state.raised])) | state.path]),
+      when: Term.all([Term.negate(Term.any([state.before, state.raised])) | path(state)]),
       value: value
     }
 
@@ -872,11 +878,12 @@ defmodule Sequent.State do
   def branch(state, true, yes, _), do: scoped(state, yes)
   def branch(state, false, _, no), do: scoped(state, no)
 
-  def branch(state, condition, yes, no) do
-    {condition, state} = name(state, condition, :Bool)
+  def branch(state, written, yes, no) do
+    {condition, state} = name(state, written, :Bool)
     {before, state} = name(state, Term.any([state.before, state.raised]), :Bool)
-    {value1, after1} = in_branch(state, state, condition, before, yes)
-    {value2, after2} = in_branch(after1, state, Term.negate(condition), before, no)
+    {value1, after1} = in_branch(state, state, {condition, written}, before, yes)
+    otherwise = {Term.negate(condition), Term.negate(written)}
+    {value2, after2} = in_branch(after1, state, otherwise, before, no)
     {value, joined} = either(after2, condition, {value1, after1.raised}, {value2, after2.raised})
 
     {raised, joined} = name(joined, Term.if_then(condition, after1.raised, after2.raised), :Bool)
@@ -894,7 +901,7 @@ defmodule Sequent.State do
   @spec apart(t(), (t() -> {result, t()}), Term.t()) :: {result, Term.t(), t()}
         when result: term()
   def apart(state, fun, condition \\ true) do
-    path = if condition == true, do: [], else: [condition]
+    path = if condition == true, do: [], else: [{condition, condition}]
     {value, inner} = fun.(%{state | raised: false, before: false, path: path})
 
     {value, inner.raised,

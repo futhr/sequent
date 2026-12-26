@@ -99,7 +99,7 @@ defmodule Sequent.Primitives.Neutral do
       said: MapSet.new()
     }
 
-    context = Enum.reduce([state.raised | state.path], context, &said/2)
+    context = Enum.reduce([state.raised | State.path(state)], context, &said/2)
     known(term, context, @most_steps) == 0
   end
 

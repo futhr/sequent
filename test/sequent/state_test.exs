@@ -138,4 +138,27 @@ defmodule Sequent.StateTest do
     assert length(state.calls) == 40
     assert time < 1_000
   end
+
+  test "inside a branch its condition is known, and so are the parts of it, but only there", %{
+    state: state
+  } do
+    # Long enough to get a name.
+    parts = for name <- [:a, :b, :c, :d], do: {:is_int, [{:first, [name]}]}
+
+    {_, state} =
+      State.branch(
+        state,
+        Term.all(parts),
+        fn state ->
+          for part <- parts, do: assert({part, State.known_here?(state, part)} == {part, true})
+          {Value.new(:N), state}
+        end,
+        fn state ->
+          for part <- parts, do: refute(State.known_here?(state, part))
+          {Value.new(:N), state}
+        end
+      )
+
+    for part <- parts, do: refute(State.known_here?(state, part))
+  end
 end

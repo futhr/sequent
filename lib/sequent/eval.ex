@@ -456,16 +456,17 @@ defmodule Sequent.Eval do
 
   defp field_or_call(state, value, name) do
     {key, state} = State.literal(state, name)
+    state = State.note_map(state, value)
 
-    State.branch(
-      State.note_map(state, value),
-      Value.is(:M, value),
-      fn state ->
-        {present, field, state} = State.lookup(state, value, key)
-        {field, State.raise_if(state, Term.negate(present), {:no_key, {:known, name}})}
-      end,
-      &Call.on_module(&1, value, name, [])
-    )
+    field = fn state ->
+      {present, field, state} = State.lookup(state, value, key)
+      {field, State.raise_if(state, Term.negate(present), {:no_key, {:known, name}})}
+    end
+
+    # In a clause for a struct it is no module, and there is nothing to say about a call.
+    if State.known_here?(state, Value.is(:M, value)),
+      do: field.(state),
+      else: State.branch(state, Value.is(:M, value), field, &Call.on_module(&1, value, name, []))
   end
 
   @doc """
