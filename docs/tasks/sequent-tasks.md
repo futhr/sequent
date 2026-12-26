@@ -78,9 +78,9 @@ name and a position. Linux and macOS agree.
 - [x] The history set, fixed by its written rule before the first run.
 - [x] The earlier version from Git, compiled without touching the working tree.
 - [x] Functions known by content, assumptions between edited functions, replaced helpers.
-- [ ] The tested list of library equalities.
+- [x] The tested list of library equalities, and induction for loops that were written in another way.
 - [x] Both real versions on random input. `different` only after a real run.
-- [ ] Comparison on short lists for rewritten loops.
+- [x] Comparison on short lists for rewritten loops.
 - [x] Conditions for changed functions that are called without being named.
 - [x] A private function judged by its callers.
 - [x] `mix sequent --against`, exit codes, messages, JSON.

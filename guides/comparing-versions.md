@@ -31,8 +31,17 @@ Do not use it to approve a refactoring. In commits of ordinary size it proves fe
 [research note](../docs/research/R.17-comparing-versions-held-out.md) has all numbers.
 
 What it proves are small steps: a renamed variable, clauses in another order where that makes no difference, a `case` that became a `with`,
-a helper that was pulled out or put back, a condition turned around. It gives up when a loop was written in another way. It also
-gives up when functions in the middle pass on something new, such as a tuple with three parts where there were two.
+a helper that was pulled out or put back, a condition turned around. Most rewrites of list code belong to them too: `Enum.map/2` that became a
+comprehension, `Enum.filter/2` and `length/1` that became `Enum.count/2`, a loop of your own that became a call of `Enum`.
+
+It gives up when functions in the middle pass on something new, such as a tuple with three parts where there were two. It also gives up on
+loops that collect their result in an argument. For those you may see a line like this:
+
+```text
+Proved to be the same as long as no list has more than 4 elements.
+```
+
+That covers every possible element, so it is worth more than any number of test runs. A mistake that needs a fifth element is still possible.
 
 ## Calls that do not say where they go
 

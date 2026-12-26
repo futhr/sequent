@@ -15,6 +15,8 @@ defmodule Sequent.Against do
   alias Sequent.Against.Callers
   alias Sequent.Against.Comparison
   alias Sequent.Against.Helpers
+  alias Sequent.Against.Late
+  alias Sequent.Against.Loops
   alias Sequent.Against.Trials
   alias Sequent.Answer
   alias Sequent.Calls
@@ -85,6 +87,7 @@ defmodule Sequent.Against do
          :ok <- if(aliases == %{}, do: :ok, else: Identity.index(program, aliases)),
          {:ok, first} <- each(rest, opts, &try_ways(program, &1, @ways, &2)),
          {:ok, second} <- again(program, first, opts),
+         {:ok, second} <- by_induction(program, second, opts),
          {:ok, second} <- calculated(program, second, opts),
          {:ok, %{kept: kept}} <- settle_specs(program, second, opts) do
       answers = finish(program, second, kept)
@@ -94,31 +97,64 @@ defmodule Sequent.Against do
     end
   end
 
-  # The engine often knows arguments with which the two versions could differ. Whether they do is seen by running both.
-  defp calculated(program, answers, opts) do
-    peer = opts[:peer]
+  # A loop that was written in another way. The edited places by themselves are less to look at than the whole function.
+  defp by_induction(program, answers, opts) do
+    {open, done} = Enum.split_with(answers, &(&1.verdict == :unknown))
 
-    open =
-      for %{verdict: :unknown, claim: {:same, function}} <- answers,
-          peer != nil and Keyword.get(opts, :runs, 1) > 0,
-          Trials.harmless?(program, function),
-          do: function
+    with {:ok, tried} <-
+           each(open, opts, fn %{claim: {:same, function}} = answer, session ->
+             {found, session} = Loops.by_pieces(program, function, Session.forgive(session))
+
+             {found, session} =
+               if found == nil and Loops.rewritten?(program, function),
+                 do: Loops.compare(program, function, session),
+                 else: {found, session}
+
+             {if(found, do: %{found | time: answer.time}, else: answer), session}
+           end) do
+      {:ok, Enum.sort_by(done ++ tried, & &1.claim)}
+    end
+  end
+
+  # What can still be said about functions that stay open. The engine often knows arguments with which the two versions could differ.
+  # Whether they do is seen by running both. If they do not, they may at least be the same for short lists.
+  defp calculated(program, answers, opts) do
+    open = for %{verdict: :unknown, claim: {:same, function}} <- answers, do: function
+    peer = if Keyword.get(opts, :runs, 1) > 0, do: opts[:peer]
+    run? = fn function -> peer != nil and Trials.harmless?(program, function) end
 
     ask = fn function, session ->
-      types = Trials.types(program, function)
-      Comparison.candidates(program, function, types, Session.forgive(session), @most_tries)
+      session = Session.forgive(session)
+      {short, session} = short(program, function, session)
+
+      if run?.(function) and short.inputs == [] do
+        types = Trials.types(program, function)
+        {inputs, session} = Comparison.candidates(program, function, types, session, @most_tries)
+        {%{short | inputs: inputs}, session}
+      else
+        {short, session}
+      end
     end
 
-    with {:ok, inputs} <- Engine.map(open, opts, ask) do
-      found = Trials.again(program, peer, Enum.zip(open, inputs))
+    with {:ok, found} <- Engine.map(open, opts, ask) do
+      found = open |> Enum.zip(found) |> Map.new()
+      inputs = for function <- open, run?.(function), do: {function, found[function].inputs}
+      trials = Trials.again(program, peer, inputs)
+      {:ok, Enum.map(answers, &with_hints(program, &1, found, trials))}
+    end
+  end
 
-      {:ok,
-       Enum.map(answers, fn %{claim: {:same, function}} = answer ->
-         case found do
-           %{^function => %{example: %{}} = trial} -> different(program, function, trial)
-           _ -> answer
-         end
-       end)}
+  defp short(program, function, session) do
+    if Loops.rewritten?(program, function) and Late.changed(program, function) == [],
+      do: Loops.short(program, function, session),
+      else: {%{up_to: nil, inputs: []}, session}
+  end
+
+  defp with_hints(program, %{claim: {:same, function}} = answer, found, trials) do
+    case {trials, found} do
+      {%{^function => %{example: %{}} = trial}, _} -> different(program, function, trial)
+      {_, %{^function => %{up_to: up_to}}} -> %{answer | up_to: up_to}
+      _ -> answer
     end
   end
 

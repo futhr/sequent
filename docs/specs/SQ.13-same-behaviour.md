@@ -8,7 +8,7 @@ sequent:
   created: "2026-12-26"
   updated: "2026-12-26"
   tags: ["equivalence", "refactoring", "diff"]
-  depends_on: ["SQ.03", "SQ.06", "R.10", "R.14"]
+  depends_on: ["SQ.03", "SQ.06", "R.10", "R.14", "R.20"]
 ---
 
 # SQ.13 - Same behaviour as before
@@ -98,8 +98,8 @@ end still ends. `same` therefore means "same, if both end".
   If it cannot, the answer is `same_if` and names it.
 - **SQ13-R18** Every input is tried first. If that fails, the inputs that both `@spec`s allow are tried. The
   answer says which of the two was shown.
-- **SQ13-R19** Equalities between library functions, such as `map` then `join` and `map_join`, come from a
-  fixed list. Each is tested against the real functions.
+- **SQ13-R19** A library function that is a short way to say something else, such as `Enum.sum_by/2` for a `map` and a sum, is
+  read as its long form. The long forms are a fixed list. Each is tested against the real function.
 
 ### Finding a difference
 
@@ -157,6 +157,16 @@ same_if    Card.normalize/1                                   lib/card.ex:91
   library too. When only the module is not known, each public function of that name counts, and inside a protocol only its implementations. A module
   that only one version has does not count, because it is no argument that both could be given. An implementation for a type that both have does.
 
+### Loops and edited places
+
+- **SQ13-R27** A function that stays open is compared place by place. Where both versions are built in the same way, the parts are compared
+  instead of the whole. Two pieces that differ, that have no effects, and that give no name to something used outside of them, have
+  to do the same for all values of their variables. Everything else has to be the same text and call the same functions.
+- **SQ13-R28** If that is not enough and both versions are pure, they are compared by induction. No `@ensures`, and no `@spec` of a
+  loop, is used in such a proof without being named in the answer.
+- **SQ13-R29** What stays open after this is tried for short lists, as [SQ.05](SQ.05-proof-search.md) says. The answer is still `open`. A list
+  for which the engine sees a difference is run in both versions, like every other example.
+
 ## Limits
 
 - Other processes and the packages of others are the outside world. If a change reaches a function only through a message to a process, that
@@ -164,7 +174,8 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 - `value.name` without parentheses is read as a field. A module in `value` would make it a call. Elixir warns about that.
 - Walking a value is assumed to have no effects. A stream over a file breaks this.
 - A public function is judged for every input, also when nothing in the project calls it that way.
-- A loop that was written in another way needs an induction. Until [M3](../tasks/sequent-tasks.md) it is `open`.
+- A loop that collects its result in an argument is only compared for short lists when it was written in another way
+  ([R.20](../research/R.20-loops-written-in-another-way.md)).
 - In the refactoring commits of five public libraries, 22% of the edited functions were proved `same`
   ([R.14](../research/R.14-comparing-versions-on-public-history.md)).
 
@@ -183,14 +194,17 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T9 | A chain of assumptions with one false link gives no `same`, in any order | R13 R14 |
 | SQ13-T10 | An edit that is harmless only if a `@spec` holds: with a provable one, an unproved one and a false one | R17 R18 |
 | SQ13-T11 | The history set: `same` functions agree when both versions run | R13 R20 |
-| SQ13-T12 | Each library equality on random input | R19 |
+| SQ13-T12 | Each long form next to the real function, on random and on strange input | R19 |
 | SQ13-T13 | A wrong example from a fake engine gives `open` | R21 |
 | SQ13-T14 | Order and exit code for a project with one of each answer | R22 R23 |
 | SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | R24 |
 | SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | R25 |
 | SQ13-T17 | A changed `compare/2`, reached in six ways; a changed, a new and an unchanged implementation of `String.Chars` | R26 |
+| SQ13-T18 | Nine harmless and eleven harmful edits of one place, most of them between effects | R27 |
+| SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | R28 R29 |
+| SQ13-T20 | Random edits of random pipelines, compared without a run and then run | R19 R27 R28 R29 |
 
 ## Sources
 
 - [R.10](../research/R.10-versions-and-rules.md),
-  [R.11](../research/R.11-related-work-for-daily-use.md)
+  [R.11](../research/R.11-related-work-for-daily-use.md), [R.20](../research/R.20-loops-written-in-another-way.md)

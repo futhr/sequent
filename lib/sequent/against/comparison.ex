@@ -62,6 +62,11 @@ defmodule Sequent.Against.Comparison do
     {answer(program, function, way, outcome, state), session}
   end
 
+  @doc "The answer for a function that was proved to do the same for these inputs, given what was read for the proof."
+  @spec proved(Program.t(), mfa(), :any | :spec, State.t()) :: Answer.t()
+  def proved(program, function, inputs, state),
+    do: answer(program, function, %{inputs: inputs}, :proved, state)
+
   @doc "An answer about a function, before anything is known."
   @spec base(Program.t(), mfa()) :: Answer.t()
   def base(program, {module, name, arity} = function) do

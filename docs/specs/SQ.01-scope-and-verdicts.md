@@ -235,6 +235,7 @@ flowchart LR
 | `Sequent.Revision` | An earlier version from Git, compiled | SQ.13 |
 | `Sequent.Against`, `.Changes`, `.Comparison`, `.Helpers`, `.Callers`, `.Trials` | Two versions side by side: what changed, one comparison, replaced helpers, callers, runs | SQ.13 |
 | `Sequent.Against.Late` | Changed functions that are called without being named | SQ.13 |
+| `Sequent.Against.Loops`, `Sequent.Against.Edits`, `Sequent.Longhand` | Loops that were written in another way, the edited places of a function, short forms read as long ones | SQ.13 |
 | `Sequent.Peer`, `.Keeper` | The second VM, in which the project's code runs, and a new one when that code has blocked it | SQ.13, SQ.05 |
 | `Sequent.Rules` | Questions about rules known at run time | SQ.14 |
 

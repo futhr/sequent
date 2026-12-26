@@ -13,6 +13,9 @@ and the kind of claim to check again.
 
 - `mix sequent --against REVISION` finds edited functions that behave in another way than before. It compares each with an earlier
   version from Git, and answers `same`, `same_if`, `different` or `open`. It has exit codes for CI, and `--format json`.
+- `mix sequent --against` recognises most rewrites of list code, such as `Enum.map/2` and `Enum.sum/1` that became `Enum.sum_by/2`, and looks at the edited
+  place alone when the rest of a function is too much for a proof or has effects.
+- A claim about lists that stays open is proved for all short lists, and the answer says up to which length. If it fails for one, that list is shown.
 - `mix sequent --sweep` asks of every public function with a `@spec` whether it can raise, and whether it
   returns what the `@spec` says.
 - The sweep lists calls whose caller has no clause for something that can come back, such as `{:error, :late}`. With `--lost-errors` it also
