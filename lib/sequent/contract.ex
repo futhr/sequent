@@ -451,7 +451,7 @@ defmodule Sequent.Contract do
       keep(kept, [], expression, line)
     else
       check_spec(env, contract)
-      names = names(env, contract, clauses)
+      names = names(env, contract, expression, clauses)
       result = if contract.kind == :ensures, do: [{:result, [line: line], nil}], else: []
       keep(kept, Enum.map(names, &{&1, [line: line], nil}) ++ result, expression, line)
     end
@@ -474,23 +474,33 @@ defmodule Sequent.Contract do
   defp spec_of({name, _, arguments}) when is_list(arguments), do: {name, length(arguments)}
   defp spec_of({name, _, _}), do: {name, 0}
 
-  # The name of each argument, from the head or from all clauses that give it one.
-  defp names(env, contract, clauses) do
-    names =
-      for position <- 0..(contract.arity - 1)//1 do
-        case shared(for clause <- clauses, do: clause |> Enum.at(position) |> name_of()) do
-          [name] ->
-            name
+  # The name of each argument, from the head or from all clauses that give it one. One that has no single name is no mistake
+  # as long as the contract does not mention it.
+  defp names(env, contract, expression, clauses) do
+    given =
+      for position <- 0..(contract.arity - 1)//1,
+          do: for(clause <- clauses, do: clause |> Enum.at(position) |> name_of())
 
-          _ ->
-            error(
-              env,
-              contract.meta,
-              "argument #{position + 1} of #{contract.name}/#{contract.arity} has no single name. Add a head that names the arguments, such as `def #{contract.name}(#{example(contract.arity)})`."
-            )
+    known = Enum.flat_map(given, &shared/1)
+    used = used(expression) -- [:result]
+
+    names =
+      for {names, number} <- Enum.with_index(given, 1) do
+        with nil <- single(shared(names)) do
+          # Either some clause has this name for it, or no argument has it.
+          if Enum.any?(used, &(&1 in Enum.concat(names) or &1 not in known)),
+            do: no_name(env, contract, number),
+            else: :"_argument #{number}"
         end
       end
 
+    unmistakable(env, contract, names)
+  end
+
+  defp single([name]), do: name
+  defp single(_), do: nil
+
+  defp unmistakable(env, contract, names) do
     if contract.kind == :ensures and :result in names,
       do:
         error(
@@ -508,6 +518,44 @@ defmodule Sequent.Contract do
         )
 
     names
+  end
+
+  @spec no_name(Macro.Env.t(), map(), pos_integer()) :: no_return()
+  defp no_name(env, contract, number) do
+    error(
+      env,
+      contract.meta,
+      "argument #{number} of #{contract.name}/#{contract.arity} has no single name. Add a head that names the arguments, such as `def #{contract.name}(#{example(contract.arity)})`."
+    )
+  end
+
+  # The variables of an expression, without those that it gives a value itself.
+  defp used(expression), do: variables(expression) -- bound(expression)
+
+  defp bound(expression) do
+    {_, patterns} =
+      Macro.prewalk(expression, [], fn
+        {operator, _, [pattern, _]} = node, found when operator in [:=, :<-, :->] ->
+          {node, [pattern | found]}
+
+        node, found ->
+          {node, found}
+      end)
+
+    variables(patterns)
+  end
+
+  defp variables(code) do
+    {_, found} =
+      Macro.prewalk(code, [], fn
+        {name, _, context} = node, found when is_atom(name) and is_atom(context) ->
+          {node, [name | found]}
+
+        node, found ->
+          {node, found}
+      end)
+
+    found |> Enum.uniq() |> Enum.reject(&(&1 in [:__MODULE__, :__ENV__, :_]))
   end
 
   # The names that all clauses use which name the argument at all.

@@ -104,7 +104,8 @@ end
   kind, the function, its arity and an index. A line number is never part of an identity.
 - **SQ02-R7** A mistake in a contract is a compile error at the contract's own line and column.
 - **SQ02-R8** Argument names come from the function head, or from the clauses when they all agree
-  after dropping a leading underscore. Otherwise the compile error asks for a head.
+  after dropping a leading underscore. If the contract mentions an argument that has no single name, the compile error asks
+  for a head. One that it does not mention needs no name.
 - **SQ02-R9** A parameter named `result` is an error on a function with `@ensures`.
 - **SQ02-R10** A function with a contract has a `@spec`, and every law argument has a type.
   Otherwise the module does not compile.

@@ -136,8 +136,10 @@ defmodule Sequent.ContractTest do
           {"@requires a > 0", 3, "no function after this @requires"},
           {"@requires a > 0\ndef f(a), do: a", 3,
            "f/1 has a @requires, so it also needs a @spec"},
-          {"@requires a > 0\n#{spec}def f(0, _), do: 0\ndef f(a, _), do: a", 3,
+          {"@requires b > 0\n#{spec}def f(0, _), do: 0\ndef f(a, _), do: a", 3,
            "argument 2 of f/2 has no single name"},
+          {"@requires Enum.all?([1], fn n -> n > b end)\n#{spec}def f(0, _), do: 0\ndef f(a, _), do: a",
+           3, "argument 2 of f/2 has no single name"},
           {"@requires a > 0\n#{spec}def f(a, 0), do: a\ndef f(b, a), do: a + b", 3,
            "argument 1 of f/2 has no single name"},
           {"@ensures result > 0\n#{spec}def f(result, b), do: result + b", 3,
@@ -155,6 +157,38 @@ defmodule Sequent.ContractTest do
 
     assert {1, "use Sequent does not know the option :chek" <> _} =
              failure("defmodule Wrong do use Sequent, chek: :contracts\nend")
+  end
+
+  # A head is asked for only when the contract needs it.
+  test "an argument without a name is fine when no contract mentions it" do
+    Code.put_compiler_option(:debug_info, true)
+
+    [{module, beam}] =
+      Code.compile_string("""
+      defmodule Unnamed do
+        use Sequent
+
+        @ensures result >= 0
+        @spec count([term()]) :: integer()
+        def count([]), do: 0
+        def count([_ | rest]), do: 1 + count(rest)
+
+        @requires Enum.all?([1, 2], fn n -> n < limit end)
+        @ensures (case result do
+                    kept -> length(kept) <= limit
+                  end)
+        @spec first([term()], integer()) :: [term()]
+        def first([], _), do: []
+        def first([item | _], limit) when limit > 0, do: [item]
+      end
+      """)
+
+    :code.delete(module)
+    :code.purge(module)
+    contracts = Contract.all(Program.new(new: [beam], own: [module]), module)
+
+    assert [{:ensures, :count}, {:requires, :first}, {:ensures, :first}] =
+             for(c <- contracts, do: {c.kind, c.name})
   end
 
   test "a name that does not exist is the compiler's own error" do
