@@ -31,10 +31,25 @@ defmodule Sequent.Test.FakeEngine do
     """)
   end
 
-  @doc "Is a process with this script in its command line still alive?"
-  @spec running?(Path.t()) :: boolean()
-  def running?(path) do
+  @doc """
+  Is a process with this script in its command line still alive?
+
+  A process that was killed can be visible for a moment longer, so this looks again for up to two seconds.
+  """
+  @spec running?(Path.t(), non_neg_integer()) :: boolean()
+  def running?(path, attempts \\ 40) do
     {output, _} = System.cmd("ps", ["-A", "-o", "command"])
-    String.contains?(output, path)
+
+    cond do
+      not String.contains?(output, path) ->
+        false
+
+      attempts == 0 ->
+        true
+
+      true ->
+        Process.sleep(50)
+        running?(path, attempts - 1)
+    end
   end
 end
