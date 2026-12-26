@@ -2,8 +2,11 @@ defmodule Sequent.ReportTest do
   use ExUnit.Case, async: true
 
   alias Sequent.Answer
+  alias Sequent.Check
   alias Sequent.Program
   alias Sequent.Report
+  alias Sequent.Test.Everyday
+  alias Sequent.Test.Required
 
   defp text(changes) do
     answer = %Answer{claim: {:ensures, {Card, :issue, 1}}, verdict: :unknown, kind: :open}
@@ -30,6 +33,52 @@ defmodule Sequent.ReportTest do
     assert both =~ "1 call was stopped. It took too many steps or too much memory.\n"
 
     assert after_runs(400, 0, 400) =~ "none of these calls returned.\n"
+  end
+
+  @moduletag :engine
+
+  test "tells everything about a module, in words and as JSON" do
+    program = Program.new(own: [Everyday])
+    {:ok, answers} = Check.run(program, [Everyday], jobs: 4)
+    claims = Enum.map_join(answers, "\n", &Report.claim(program, &1))
+
+    for text <- [
+          "proved     law more_costs_more in Sequent.Test.Everyday",
+          "refuted    Sequent.Test.Everyday.dearest/1 never raises",
+          "Sequent.Test.Everyday.dearest([])\n    raised Enum.EmptyError",
+          "Enum.max_by/2 at test/support/everyday.ex:"
+        ],
+        do: assert(claims =~ text)
+
+    summary = answers |> Report.summary() |> IO.iodata_to_binary()
+
+    assert summary =~ """
+           laws                2 proved
+           keeps its @ensures  1 proved
+           never raises        2 proved, 1 refuted
+           keeps its @spec     2 proved, 1 unknown
+           """
+
+    assert summary =~ "Not understood, and part of an unknown:\n     1  Enum.max_by/2"
+
+    [refuted] = for %{verdict: :refuted} = answer <- answers, do: answer
+    fields = program |> Report.json(refuted) |> IO.iodata_to_binary() |> JSON.decode!()
+
+    assert %{
+             "claim" => "never_raises",
+             "function" => "Sequent.Test.Everyday.dearest/1",
+             "verdict" => "refuted",
+             "file" => "test/support/everyday.ex",
+             "example" => %{"call" => "Sequent.Test.Everyday.dearest([])"}
+           } = fields
+  end
+
+  test "names the calls of functions with a condition that nobody checks" do
+    program = Program.new(own: [Required])
+    calls = Check.unchecked(program, [Required])
+    text = calls |> Report.unchecked() |> IO.iodata_to_binary()
+    assert text =~ "Sequent.Test.Required.share/2 from "
+    assert Report.unchecked([]) == []
   end
 
   test "names each thing that an answer leans on" do

@@ -3,8 +3,10 @@ defmodule Sequent.AgainstTest do
 
   alias Sequent.Against
   alias Sequent.Against.Changes
+  alias Sequent.Message
   alias Sequent.Peer
   alias Sequent.Program
+  alias Sequent.Report
   alias Sequent.Test.Edits
   alias Sequent.Test.Versions
 
@@ -26,8 +28,27 @@ defmodule Sequent.AgainstTest do
         Against.run(program, Changes.list(program).edited, jobs: 4, peer: peer)
 
       Peer.stop(peer)
+      told!(program, Changes.list(program), answers)
       {name, Map.new(answers, &{&1.claim, &1})}
     end)
+  end
+
+  # Whatever the answers are, they can be told, in words and as JSON.
+  defp told!(program, changes, answers) do
+    text = program |> Report.against(changes, answers) |> IO.iodata_to_binary()
+    assert text =~ "#{length(changes.edited)} functions edited"
+
+    for %{claim: {:same, function}, verdict: verdict} when verdict != :proved <- answers,
+        do: assert(text =~ Message.function(function))
+
+    refute text =~ ~r/#Function|#PID/
+
+    for answer <- answers do
+      fields = program |> Report.json(answer) |> IO.iodata_to_binary() |> JSON.decode!()
+
+      assert %{"claim" => "same", "function" => _, "verdict" => _, "assumptions" => _} =
+               fields
+    end
   end
 
   # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom

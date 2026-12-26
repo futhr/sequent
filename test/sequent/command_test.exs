@@ -261,8 +261,8 @@ defmodule Sequent.CommandTest do
              It was not run and not proved, because it uses System.get_env/1.
              A contract or a law can only use pure functions.
 
-           keeps its @ensures  2 refuted
            laws                1 proved, 1 refuted, 1 unknown
+           keeps its @ensures  2 refuted
            never raises        2 proved
            keeps its @spec     2 proved
 

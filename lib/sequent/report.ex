@@ -304,8 +304,10 @@ defmodule Sequent.Report do
   def summary([]), do: "Nothing to check: no public function has a @spec.\n"
 
   def summary(answers) do
+    by_claim = Enum.group_by(answers, &elem(&1.claim, 0))
+
     tables =
-      for {claim, answers} <- Enum.group_by(answers, &elem(&1.claim, 0)) do
+      for claim <- [:law, :ensures, :never_raises, :keeps_spec], answers = by_claim[claim] do
         counts = Enum.frequencies_by(answers, & &1.verdict)
 
         shown =

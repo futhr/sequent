@@ -8,16 +8,75 @@ defmodule Sequent.Message do
   alias Sequent.Generate
   alias Sequent.Types.Generic
 
+  # The compiler puts these in the place of what is written in the source.
+  @written_as %{
+    {:atom_to_binary, 1} => {Atom, :to_string, 1},
+    {:atom_to_list, 1} => {Atom, :to_charlist, 1},
+    {:binary_to_atom, 1} => {String, :to_atom, 1},
+    {:binary_to_existing_atom, 1} => {String, :to_existing_atom, 1},
+    {:binary_to_float, 1} => {String, :to_float, 1},
+    {:binary_to_integer, 1} => {String, :to_integer, 1},
+    {:binary_to_integer, 2} => {String, :to_integer, 2},
+    {:band, 2} => {Bitwise, :band, 2},
+    {:bnot, 1} => {Bitwise, :bnot, 1},
+    {:bor, 2} => {Bitwise, :bor, 2},
+    {:bsl, 2} => {Bitwise, :bsl, 2},
+    {:bsr, 2} => {Bitwise, :bsr, 2},
+    {:bxor, 2} => {Bitwise, :bxor, 2},
+    {:function_exported, 3} => {Kernel, :function_exported?, 3},
+    {:integer_to_binary, 1} => {Integer, :to_string, 1},
+    {:integer_to_binary, 2} => {Integer, :to_string, 2},
+    {:integer_to_list, 1} => {Integer, :to_charlist, 1},
+    {:integer_to_list, 2} => {Integer, :to_charlist, 2},
+    {:iolist_size, 1} => {IO, :iodata_length, 1},
+    {:iolist_to_binary, 1} => {IO, :iodata_to_binary, 1},
+    {:list_to_atom, 1} => {List, :to_atom, 1},
+    {:list_to_float, 1} => {List, :to_float, 1},
+    {:list_to_integer, 1} => {List, :to_integer, 1},
+    {:list_to_tuple, 1} => {List, :to_tuple, 1},
+    {:tuple_to_list, 1} => {Tuple, :to_list, 1},
+    {:element, 2} => {Kernel, :elem, 2},
+    {:setelement, 3} => {Kernel, :put_elem, 3},
+    {:"=:=", 2} => {Kernel, :===, 2},
+    {:"=/=", 2} => {Kernel, :!==, 2},
+    {:"/=", 2} => {Kernel, :!=, 2},
+    {:"=<", 2} => {Kernel, :<=, 2}
+  }
+  @kernel Kernel.__info__(:functions)
+
+  @doc false
+  @spec written_as() :: %{{atom(), arity()} => mfa()}
+  def written_as, do: @written_as
+
   @doc """
-  A function by its name.
+  A function by the name that it has in the source.
 
       iex> Sequent.Message.function({Enum, :map, 2})
       "Enum.map/2"
+      iex> Sequent.Message.function({:erlang, :element, 2})
+      "elem/2"
+      iex> Sequent.Message.function({:erlang, :binary_to_integer, 1})
+      "String.to_integer/1"
+      iex> Sequent.Message.function({:erlang, :phash2, 1})
+      ":erlang.phash2/1"
       iex> Sequent.Message.function({:lists, :"odd name", 1})
       ~s(:lists."odd name"/1)
   """
   @spec function(mfa()) :: String.t()
-  def function({module, name, arity}), do: Exception.format_mfa(module, name, arity)
+  def function({:erlang, name, arity} = function) do
+    cond do
+      written = @written_as[{name, arity}] -> function(written)
+      {name, arity} in @kernel -> function({Kernel, name, arity})
+      true -> name(function)
+    end
+  end
+
+  def function({Kernel, _, _} = function),
+    do: function |> name() |> String.replace_prefix("Kernel.", "")
+
+  def function(function), do: name(function)
+
+  defp name({module, name, arity}), do: Exception.format_mfa(module, name, arity)
 
   @doc """
   A call that can be pasted into IEx.
@@ -29,7 +88,7 @@ defmodule Sequent.Message do
   """
   @spec call(mfa(), [term()]) :: String.t()
   def call({module, name, arity}, arguments) do
-    name = String.replace_suffix(Exception.format_mfa(module, name, arity), "/#{arity}", "")
+    name = String.replace_suffix(name({module, name, arity}), "/#{arity}", "")
     name <> "(" <> Enum.map_join(arguments, ", ", &value/1) <> ")"
   end
 
