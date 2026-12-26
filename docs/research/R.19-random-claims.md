@@ -14,9 +14,13 @@ sequent:
 
 ## Summary
 
-We let a program write claims and tried to catch the prover with them. It worked once. Among more than 300,000 random claims there was one that
+We let a program write claims and tried to catch the prover with them. It worked twice. Among more than 300,000 random claims there was one that
 was false and that Sequent had proved: we had believed the documented types of Elixir's own library a little too much. That is fixed,
 and there is now a test for all of those types.
+
+The second time was about conditions. When a function with a `@requires` was handed to `Enum.map/2`, nobody looked whether the condition holds
+for the elements. We had written this part of the generator because of another mistake with conditions, found by hand shortly before. The old
+code makes that one 17 times in 80 programs. Both are fixed.
 
 Five more proofs did not agree with what the VM did. There the prover was right about the code as it is written, and the Erlang
 compiler had made something else of it. We also found code with which Sequent never finished, and code with which it took almost
@@ -39,6 +43,10 @@ expressions differ at first sight, and refuting them teaches nothing.
 **Loops.** The other half of the generator writes pairs of functions that call themselves, over a list or down to zero. The second one is a changed copy of the
 first, and the claim is that they agree. These proofs need induction, and often an equation that is found by running the code.
 
+**Conditions.** The third part came last. It writes functions with a random `@requires` that they really need, and callers that check the
+condition in some branches and forget it in others, or that pass the function on. The claims are that the caller never raises and keeps
+its `@spec`. For the run, each condition is checked by the code itself, so that a broken one is seen even where nothing raises.
+
 Each claim is looked at in two ways:
 
 1. The evaluator reads it with twelve pairs of arguments, and the VM runs it with the same ones. Both have to say the same. In half of the
@@ -57,6 +65,10 @@ for users and bad for a test, because it would hide the very mistakes we are loo
 | Expressions, both arguments known to the evaluator | 206,670 | 112,501 | 80,951 | 3, all by the compiler |
 | Expressions, one argument hidden in half of the comparisons | 104,730 | 56,740 | 41,256 | 2, both by the compiler |
 | Loops, after the repair below | 4,692 | 1,919 | 2,457 | 0 |
+| Conditions, before both repairs | 2,840 | 883 | | 17 |
+| Conditions, after the first one | 3,960 | 1,219 | | 6 |
+| Conditions, after both, the same claims again | 3,960 | 1,219 | | 0 |
+| Conditions, after both, new claims | 8,080 | 2,390 | 3,945 | 0 |
 
 Before the repair, loops had given the one false proof. In the expressions the evaluator and the VM were compared on 3,736,800 calls. For
 3,627,600 of them the evaluator knew the whole result, and it was the right one each time.
@@ -92,6 +104,51 @@ the same odd values on every change ([SQ04-R21 and R22](../specs/SQ.04-values-ty
 962,330 calls gave no contradiction.
 
 Nobody writes `[r | h]` with a number behind the bar on purpose. A program does, and that is why it found this and we did not.
+
+### What one branch knows
+
+```elixir
+@requires list != []
+@spec last([integer()]) :: integer()
+def last(list)
+def last([]), do: :none
+def last([number]), do: number
+def last([_ | rest]), do: last(rest)
+
+@spec report([integer()]) :: {integer(), integer()}
+def report(list) do
+  first = if list == [], do: 0, else: last(list)
+  {first, last(list)}
+end
+```
+
+`report([])` breaks the condition, and gives `{0, :none}`. Without a run, Sequent said that `report/1` keeps its `@spec` if `last/1` returns.
+
+While it reads the first call, it knows that the list is not empty. So it told the engine that `last(list)` gives an integer, without repeating
+"if the list is not empty", because at that place this was no news. But what the engine is told holds for the whole question, and the second
+call is the same one. There the condition had silently become true. A run finds the mistake in this example, so the answer about the `@spec` was
+right in normal use. The one about raising was not.
+
+We found this by reading our own code with suspicion, and not with the generator. It had never written a `@requires`. So we taught it to, and with the
+old code it now finds the mistake 17 times in 80 programs. What is known in one branch only is now kept apart, and can no longer be the ground
+for something that is said to the engine ([SQ06-R23](../specs/SQ.06-soundness-gates-and-trust.md)).
+
+### A function that is handed on
+
+With that repaired, the generator still had six. All of them looked like this:
+
+```elixir
+@spec halves([integer()]) :: [integer()]
+def halves(list), do: Enum.map(list, fn n -> half(n) end)
+```
+
+For `[-3]` the condition is broken. Nothing raises, and the answer was "proved, if `Enum.map/2` returns". It does return. But `Enum.map/2` was
+not read, so nobody had looked at the function that it gets.
+
+Now such a function is read once, for anything it can get at that place: here for an element of the list, which can be any integer. We then wrote down
+all the other ways in which a function can leave the code that is read, 18 of them: in a comprehension, in a `Task`, in a message, inside a tuple, as
+the result. Each was a hole, and each has a twin where the condition holds, so that the repair cannot simply refuse them all
+([SQ06-R25](../specs/SQ.06-soundness-gates-and-trust.md)).
 
 ### The compiler leaves out a zero
 
@@ -180,5 +237,5 @@ and the same claim takes 8 seconds.
 
 ## Decision
 
-Adopted. Fixed seeds run with every change and take five seconds. New ones run each night, half an hour in all. A seed always gives the same
+Adopted. Fixed seeds run with every change and take about fifteen seconds. New ones run each night, 45 minutes in all. A seed always gives the same
 code, so whatever the night finds can be looked at again in the morning.
