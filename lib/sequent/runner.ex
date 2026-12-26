@@ -17,8 +17,8 @@ defmodule Sequent.Runner do
   @heap_words 8_000_000
   @guard 10_000
   @poll 5
-  @trial_guard 1_000
-  @most_limits 4
+  @trial_guard 300
+  @most_limits 3
 
   @doc """
   Calls a function.

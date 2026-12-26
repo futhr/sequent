@@ -8,6 +8,7 @@
 
 defmodule Sequent.Bench.History do
   alias Sequent.Against
+  alias Sequent.Against.Changes
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Reader
@@ -182,7 +183,7 @@ defmodule Sequent.Bench.History do
           do: module.module
 
     program = Program.new(new: new, old: old, own: own)
-    changes = Against.changes(program)
+    changes = Changes.list(program)
 
     edited =
       if options[:limit], do: Enum.take(changes.edited, options[:limit]), else: changes.edited
@@ -193,7 +194,7 @@ defmodule Sequent.Bench.History do
       |> Enum.map(&Path.expand/1)
 
     {:ok, peer} =
-      Peer.start(libraries, new: new, old: old, changed: Against.changed_modules(program))
+      Peer.start(libraries, new: new, old: old, changed: Changes.modules(program))
 
     try do
       {microseconds, {:ok, answers}} =
@@ -228,7 +229,8 @@ defmodule Sequent.Bench.History do
           kind: answer.kind,
           ms: answer.time,
           commit_ms: div(microseconds, 1000),
-          runs: answer.runs
+          runs: answer.runs,
+          example: example(answer)
         }
       end
     after
@@ -255,6 +257,16 @@ defmodule Sequent.Bench.History do
           IO.puts(
             "  #{String.pad_leading("#{one.ms}", 6)}  #{one.is}  #{one.library} #{one.commit} #{one.function}"
           )
+  end
+
+  defp example(%{example: nil}), do: nil
+
+  defp example(%{example: example, claim: {_, function}}) do
+    %{
+      call: Sequent.Message.call(function, example.arguments),
+      before: Sequent.Message.outcome(example.before),
+      now: Sequent.Message.outcome(example.outcome)
+    }
   end
 
   defp row(name, answers) do
