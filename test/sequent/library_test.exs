@@ -40,6 +40,8 @@ defmodule Sequent.LibraryTest do
             reaches_state?(program, [{module, name, arity}], MapSet.new()),
             do: {name, arity}
 
+      # The list is about all supported versions, and the older ones do not have every function.
+      exceptions = Enum.filter(exceptions, &(&1 in Program.exports(program, :new, module)))
       assert Enum.sort(found) == Enum.sort(exceptions), "#{inspect(module)}: #{inspect(found)}"
     end
   end

@@ -190,8 +190,13 @@ defmodule Sequent.Library do
     :maps,
     :math
   ]
-  # The second argument of `:lists.reverse/2` can be anything, and then the result is not a proper list.
-  @wrong_specs [{:lists, :reverse, 2}, {:binary, :compile_pattern, 1}]
+  # The second argument of `:lists.reverse/2` can be anything, and then the result is not a proper list. Before Elixir 1.20,
+  # `Integer.extended_gcd(-10, 0)` returns -10, although the `@spec` promises a number that is not negative.
+  @wrong_specs [
+    {:lists, :reverse, 2},
+    {:binary, :compile_pattern, 1},
+    {Integer, :extended_gcd, 2}
+  ]
 
   @doc """
   How a function counts when its code is not looked at.

@@ -248,7 +248,7 @@ defmodule Sequent.Test.Laws do
   def sure_rescue(x, _),
     do:
       (try do
-         1 + x
+         _ = 1 + x
          true
        rescue
          _ -> true
@@ -257,7 +257,7 @@ defmodule Sequent.Test.Laws do
   def trap_rescue(x, _),
     do:
       (try do
-         1 + x
+         _ = 1 + x
          true
        rescue
          _ -> false
