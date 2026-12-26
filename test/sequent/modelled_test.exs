@@ -21,10 +21,11 @@ defmodule Sequent.ModelledTest do
     {:shared, :share, :share, [:proved_if, :proved_if]},
     {:total, :share, nil, [:unknown, :unknown]},
     {:total, :share, :share, [:proved_if, :proved_if]},
-    {:both, :tell, nil, [:unknown, :unknown]},
+    # `both/1` returns if `send/2` does.
+    {:both, :tell, nil, [:proved_if, :unknown]},
     {:both, :tell, :tell, [:proved_if, :proved_if]},
     # This one hands everything to the real function, so there is no more to know than before.
-    {:both, :tell, :tell_as_it_is, [:unknown, :unknown]},
+    {:both, :tell, :tell_as_it_is, [:proved_if, :unknown]},
     # A model for something that is not called changes nothing.
     {:without, :tell, :tell, [:proved, :proved]}
   ]
@@ -36,8 +37,10 @@ defmodule Sequent.ModelledTest do
       {:ok, answers} = Sweep.run(program, [{:new, User, name, 1}], runs: 20)
       assert {name, model, Enum.map(answers, & &1.verdict)} == {name, model, expected}
 
-      for %{verdict: :proved_if} = answer <- answers,
-          do: assert(answer.assumptions == [{:model, {Real, function, 1}, {Model, model, 1}}])
+      for %{verdict: :proved_if} = answer <- answers, model != nil do
+        assert {:model, {Real, function, 1}, {Model, model, 1}} in answer.assumptions
+        assert model == :tell_as_it_is or length(answer.assumptions) == 1
+      end
     end
   end
 

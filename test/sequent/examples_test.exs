@@ -5,6 +5,7 @@ defmodule Sequent.ExamplesTest do
   doctest Sequent.Peer
   doctest Sequent.Size
   doctest Sequent.Reader
+  doctest Sequent.Returning
   doctest Sequent.Runner
   doctest Sequent.Shapes
   doctest Sequent.Termination

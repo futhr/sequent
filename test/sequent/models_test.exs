@@ -1,12 +1,8 @@
 defmodule Sequent.ModelsTest do
   use ExUnit.Case, async: true
 
-  alias Sequent.Generate
   alias Sequent.Models
-  alias Sequent.Program
   alias Sequent.Runner
-  alias Sequent.Types.Form
-  alias Sequent.Types.Member
 
   @moduletag :soundness
 
@@ -114,21 +110,6 @@ defmodule Sequent.ModelsTest do
   defp values(:start), do: [0, [], nil]
   defp values(:function), do: functions(1)
   defp values(:function_of_two), do: functions(2)
-
-  test "what is said about a library function in addition to its `@spec` is true" do
-    program = Program.new()
-    scope = Form.scope(:new, nil)
-
-    for {{module, name, _} = function, {types, result, _}} <- Models.signatures() do
-      types = Enum.map(types, &{&1, scope})
-      {:ok, inputs} = Generate.values(program, types, seed: function, count: 300)
-
-      for arguments <- inputs do
-        assert {:returned, value} = outcome(fn -> apply(module, name, arguments) end)
-        assert Member.of?(program, value, {result, scope})
-      end
-    end
-  end
 
   # What went wrong can have another name, because another function noticed it.
   defp outcome(fun) do

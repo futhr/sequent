@@ -111,6 +111,11 @@ A problem is the text of one question to the engine.
   whole list raises at the end of an improper one, so there any list will do.
 - **SQ04-R23** A library function with a default argument has no `@spec` for the short form. It is read as the call of the long
   form that it is. Messages name the form that stands in the code.
+- **SQ04-R24** A `@spec` does not say that a function returns: `String.to_integer/1` takes any text and raises for most of them.
+  `Sequent.Returning` lists library functions that do return for all arguments that fit, such as `String.trim/1` and `self/0`. Where the
+  `@spec` allows too much, the list has a narrower one: `String.replace/3` returns if the pattern is a text that is not empty. A
+  function that is given another function, or anything with code of its own, is not on the list. What is missing there costs a condition
+  in an answer, and no more.
 
 A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
@@ -143,6 +148,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T13 | No generated symbol appears in any message | R20 |
 | SQ04-T14 | Every library function on odd arguments that fit its `@spec`: improper lists, `-0.0`, broken texts and structs, functions that return any of these. About 160,000 calls that return | R21 R22 |
 | SQ04-T15 | From a project that uses the library: what is true about 18 results is proved, and what is not about 8 others never is | R21 R22 R23 |
+| SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | R24 |
 
 ## Sources
 

@@ -31,6 +31,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Purity
   alias Sequent.Purity.Passed
   alias Sequent.Reads
+  alias Sequent.Returning
   alias Sequent.Runner
   alias Sequent.Shapes
   alias Sequent.Size
@@ -703,6 +704,7 @@ defmodule Sequent.Eval.Call do
     try do
       {value, done} = read(%{state | fuel: budget}, function, arguments)
       done = %{done | fuel: state.fuel - budget + done.fuel}
+      done = returned(done, state.raised, function, arguments)
 
       # Where something in the code was not understood, the `@spec` can say more about the result than the code.
       if done.unknowns == state.unknowns or done.raised == true,
@@ -811,14 +813,16 @@ defmodule Sequent.Eval.Call do
         raises
       )
 
+    state = known_to_return(state, function, arguments, raises)
+
     {value, state} =
-      case Models.signature({module, name, arity}) do
+      case Returning.signature({module, name, arity}) do
         nil -> {value, state}
-        signature -> signature_facts(state, function, signature, arguments, {value, raises})
+        signature -> spec_facts(state, function, [signature], arguments, {value, raises})
       end
 
     cond do
-      Library.trusted_spec?({module, name, arity}) ->
+      trusted_library?({module, name, arity}) ->
         signatures = Program.signatures(state.program, function)
         spec_facts(state, function, signatures, arguments, {value, raises})
 
@@ -843,12 +847,12 @@ defmodule Sequent.Eval.Call do
   end
 
   defp believed(state, {_, module, _, _} = function, arguments, value) do
-    signatures = Program.signatures(state.program, function)
+    own? = Program.own?(state.program, module)
 
-    with true <- state.settings.trust_specs and function not in state.settings.distrusted_specs,
-         true <- Program.own?(state.program, module) and signatures != [],
-         [_ | _] = open <- open_parts(value, state.raised) do
-      state = %{state | trusted: MapSet.put(state.trusted, function)}
+    with [_ | _] = signatures <- believable(state, function, own?),
+         [_ | _] = open <-
+           if(own?, do: open_parts(value, state.raised), else: [{value, state.raised}]) do
+      state = if own?, do: %{state | trusted: MapSet.put(state.trusted, function)}, else: state
       {sure?, state} = said(state, function, signatures, arguments, open)
       {if(sure?, do: shaped(state, function, signatures, value), else: value), state}
     else
@@ -856,8 +860,27 @@ defmodule Sequent.Eval.Call do
     end
   end
 
+  defp believable(state, function, true) do
+    if state.settings.trust_specs and function not in state.settings.distrusted_specs,
+      do: Program.signatures(state.program, function),
+      else: []
+  end
+
+  defp believable(state, {_, module, name, arity} = function, false) do
+    own =
+      if trusted_library?({module, name, arity}),
+        do: Program.signatures(state.program, function),
+        else: []
+
+    List.wrap(Returning.signature({module, name, arity})) ++ own
+  end
+
+  # For both lists, tests compare what the functions return with their `@spec`s.
+  defp trusted_library?(function),
+    do: Library.trusted_spec?(function) or Returning.always?(function)
+
   # The parts of a result that nothing is known about, each with the condition that it is not the result. What is known stays
-  # as it is. If it breaks the `@spec`, that must not be hidden.
+  # as it is. If it breaks the `@spec`, that must not be hidden. A library function keeps its `@spec`, so there all of it counts.
   defp open_parts(%Value{known: {:either, condition, yes, no}}, unless) do
     open_parts(yes, Term.any([unless, Term.negate(condition)])) ++
       open_parts(no, Term.any([unless, condition]))
@@ -886,11 +909,26 @@ defmodule Sequent.Eval.Call do
 
   defp generic_facts(state, _, _, _, {value, _}), do: {value, state}
 
-  # What is said in `Sequent.Models` about a library function holds for its result, and says when it returns.
-  defp signature_facts(state, {_, module, _, _} = function, signature, arguments, {value, raises}) do
-    {value, state} = spec_facts(state, function, [signature], arguments, {value, raises})
-    {fits, state} = arguments_fit(state, elem(signature, 0), arguments, Form.scope(:new, module))
-    {value, State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))}
+  # The code of a library function was read, and something in it may raise as far as we can see. If the function is known to
+  # return, it does not. In a branch that is not taken nothing is raised, so this holds there as well.
+  defp returned(%{raised: raised} = state, raised, _, _), do: state
+
+  defp returned(state, before, function, arguments),
+    do: known_to_return(state, function, arguments, Term.all([Term.negate(before), state.raised]))
+
+  # A library function on the list in `Sequent.Returning` returns for arguments that fit.
+  defp known_to_return(state, {_, module, name, arity} = function, arguments, raises) do
+    own =
+      if Returning.always?({module, name, arity}),
+        do: Program.signatures(state.program, function),
+        else: []
+
+    signatures = List.wrap(Returning.signature({module, name, arity})) ++ own
+
+    Enum.reduce(signatures, state, fn {types, _, bounds}, state ->
+      {fits, state} = arguments_fit(state, types, arguments, Form.scope(:new, module, bounds))
+      State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))
+    end)
   end
 
   # The function that is being asked about is never taken to return: that would be going round in a circle. When a function

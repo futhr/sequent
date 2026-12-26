@@ -62,34 +62,6 @@ defmodule Sequent.Models do
     with name when name != nil <- @models[function], do: {__MODULE__, name, arity}
   end
 
-  @any {:type, 0, :term, []}
-  @integer {:type, 0, :integer, []}
-  @integers {:type, 0, :list, [@integer]}
-  @list {:type, 0, :list, []}
-
-  # What the library does not say in a `@spec`: which values are always accepted, and that integers add up to an integer.
-  @signatures %{
-    {Enum, :sum, 1} => {[@integers], @integer, %{}},
-    {Enum, :product, 1} => {[@integers], @integer, %{}},
-    {:erlang, :++, 2} => {[@list, @list], @list, %{}},
-    {:erlang, :--, 2} => {[@list, @list], @list, %{}},
-    {:erlang, :length, 1} => {[@list], {:type, 0, :non_neg_integer, []}, %{}},
-    {:lists, :delete, 2} => {[@any, @list], @list, %{}},
-    {:lists, :member, 2} => {[@any, @list], {:type, 0, :boolean, []}, %{}},
-    {:lists, :reverse, 2} => {[@list, @list], @list, %{}}
-  }
-
-  @doc """
-  A `@spec` that holds for a library function in addition to its own, or `nil`. For arguments that fit, the function also
-  returns.
-  """
-  @spec signature(mfa()) :: Sequent.Reader.signature() | nil
-  def signature(function), do: @signatures[function]
-
-  @doc "All functions that have such a `@spec`, for tests."
-  @spec signatures() :: %{mfa() => Sequent.Reader.signature()}
-  def signatures, do: @signatures
-
   @doc "All models, for tests."
   @spec all() :: %{mfa() => atom()}
   def all, do: @models
