@@ -200,9 +200,8 @@ defmodule Sequent.Laws do
       counts = for {_, trial} <- trials, do: Trial.counts(trial)
 
       tried =
-        if counts != [] and Enum.all?(counts, &(&1.tried == 0)),
-          do: :empty,
-          else: Enum.find_value(trials, fn {goal, trial} -> broken(program, goal, trial) end)
+        Enum.find_value(trials, fn {goal, trial} -> broken(program, goal, trial) end) ||
+          if(counts != [] and Enum.all?(counts, &(&1.tried == 0)), do: :empty)
 
       {{tried, if(counts != [], do: sum(counts)), Map.new(trials)}, session}
     end

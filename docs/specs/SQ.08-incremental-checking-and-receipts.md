@@ -109,7 +109,7 @@ fields from M2 on.
   seconds, which is far from any time limit.
 - **SQ08-R14** The input with which a claim failed is kept, and tried first in the next run. It is only tried: it has to fit the
   `@spec`, pass `@requires` and fail again. Functions among the arguments are not kept, because they belong to the code that
-  made them.
+  made them. It is not counted among the inputs of the report, because a run without kept answers would say another number.
 
 ### Functions that did not change
 

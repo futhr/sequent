@@ -25,7 +25,7 @@ defmodule Sequent.Trial do
   alias Sequent.Types.Member
 
   @enforce_keys [:types, :result, :call, :outcomes]
-  defstruct [:types, :result, :call, :outcomes, few?: false]
+  defstruct [:types, :result, :call, :outcomes, first: [], few?: false]
 
   @typedoc """
   What happened to a call. `:not_allowed` means that the arguments did not pass `@requires`. With an `@ensures`, `:judged`
@@ -41,6 +41,7 @@ defmodule Sequent.Trial do
           result: Form.typed() | nil,
           call: ([[term()]] -> [outcome()]),
           outcomes: [{[term()], outcome()}],
+          first: [{[term()], outcome()}],
           few?: boolean()
         }
 
@@ -322,15 +323,16 @@ defmodule Sequent.Trial do
             Enum.zip(inputs, trial.call.(inputs)),
           do: tried
 
-    %{trial | outcomes: outcomes}
+    %{trial | first: [], outcomes: outcomes}
   end
 
-  @doc "The same trial with some arguments in front of the others, see `again/3`."
+  @doc """
+  The same trial with some arguments that are looked at before the others, see `again/3`. They are not counted. They come from an
+  earlier run, and the report should not depend on whether there was one.
+  """
   @spec first(Program.t(), t(), [[term()]]) :: t()
   def first(_, trial, []), do: trial
-
-  def first(program, trial, inputs),
-    do: %{trial | outcomes: again(program, trial, inputs).outcomes ++ trial.outcomes}
+  def first(program, trial, inputs), do: %{trial | first: again(program, trial, inputs).outcomes}
 
   @doc """
   The same trial with another public function beside the first. Each outcome is then a pair. `nil` when the other one cannot be run.
@@ -386,7 +388,9 @@ defmodule Sequent.Trial do
   @doc "A call for which `wrong?` holds, made as small as possible, or `nil`."
   @spec example(Program.t(), t(), (outcome() -> boolean())) :: Sequent.Answer.example() | nil
   def example(program, trial, wrong?) do
-    with {arguments, _} <- Enum.find(trial.outcomes, fn {_, outcome} -> wrong?.(outcome) end) do
+    all = trial.first ++ trial.outcomes
+
+    with {arguments, _} <- Enum.find(all, fn {_, outcome} -> wrong?.(outcome) end) do
       first_wrong = fn candidates -> candidates |> trial.call.() |> Enum.find_index(wrong?) end
       search = &Generate.first_of(&1, @together, first_wrong)
       smaller = Generate.shrink_with(program, trial.types, arguments, search)

@@ -171,8 +171,6 @@ defmodule Sequent.KeptEachTest do
   ]
 
   # A call that failed before is tried once more, in addition to the others.
-  defp plain(answers), do: for(answer <- List.flatten(answers), do: %{answer | runs: nil})
-
   test "after an edit, only what it touches is looked at, and the answers are those of a fresh run",
        %{tmp_dir: folder} do
     before = build(@project)
@@ -189,7 +187,7 @@ defmodule Sequent.KeptEachTest do
       {found, asked} = sweep(now, peer, Store.open(path))
       assert {what, asked} == {what, expected}
       {fresh, _} = sweep(now, peer, nil)
-      assert {what, plain(found)} == {what, plain(fresh)}
+      assert {what, found} == {what, fresh}
     end
 
     Peer.stop(peer)
