@@ -19,13 +19,14 @@ defmodule Sequent.Engine.Session do
   alias Sequent.Engine.Pinned
 
   @enforce_keys [:path, :steps, :guard]
-  defstruct [:path, :steps, :guard, :port, asked: 0, exhausted: 0]
+  defstruct [:path, :steps, :guard, :port, :monitor, asked: 0, exhausted: 0]
 
   @type t :: %__MODULE__{
           path: Path.t(),
           steps: pos_integer(),
           guard: pos_integer(),
           port: port() | nil,
+          monitor: reference() | nil,
           asked: non_neg_integer(),
           exhausted: non_neg_integer()
         }
@@ -46,7 +47,8 @@ defmodule Sequent.Engine.Session do
     * `{:failed, reason}` - no answer. This is never evidence of anything.
   """
   @type answer :: :closed | :open | :budget | {:failed, failure()}
-  @type failure :: :timeout | :expired | {:exit, non_neg_integer(), binary()} | {:reply, binary()}
+  @type failure ::
+          :timeout | :expired | {:exit, non_neg_integer() | :gone, binary()} | {:reply, binary()}
 
   @default_steps 200_000
   @default_guard 10_000
@@ -101,14 +103,16 @@ defmodule Sequent.Engine.Session do
 
   def stop(session) do
     Command.kill(session.port)
-    %{session | port: nil}
+    Port.demonitor(session.monitor, [:flush])
+    %{session | port: nil, monitor: nil}
   end
 
   defp expired?(nil), do: false
   defp expired?(deadline), do: Command.remaining(deadline) == 0
 
   defp started(%__MODULE__{port: nil} = session) do
-    %{session | port: Command.open(session.path, arguments(session)), asked: session.asked + 1}
+    port = Command.open(session.path, arguments(session))
+    %{session | port: port, monitor: Command.detach(port), asked: session.asked + 1}
   end
 
   defp started(session), do: %{session | asked: session.asked + 1}
@@ -168,6 +172,8 @@ defmodule Sequent.Engine.Session do
     receive do
       {^port, {:data, data}} -> reply |> Kernel.<>(data) |> split(port, tag, deadline)
       {^port, {:exit_status, status}} -> {:error, {:exit, status, String.trim(reply)}}
+      # It ended while the question was written. Then there is no exit status.
+      {:DOWN, _, :port, ^port, _} -> {:error, {:exit, :gone, String.trim(reply)}}
     after
       Command.remaining(deadline) -> {:error, :timeout}
     end

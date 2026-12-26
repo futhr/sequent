@@ -85,6 +85,20 @@ defmodule Sequent.Engine.SessionTest do
       assert {{:failed, {:exit, 3, "oops"}}, %{port: nil}} = Session.ask(session, @closed)
     end
 
+    test "an engine that is gone while a long question is written is a failure too" do
+      long = [@closed, String.duplicate(";" <> String.duplicate("x", 98) <> "\n", 40_000)]
+
+      for script <- ["exit 0", "read -r line; exit 0", "read -r line; kill -9 $$"] do
+        path = FakeEngine.script(script)
+
+        for _ <- 1..10 do
+          assert {{:failed, {:exit, _, _}}, %{port: nil}} = Session.ask(session(path: path), long)
+        end
+      end
+
+      refute_received _
+    end
+
     test "a hang is a failure, and the process is gone afterwards" do
       path = FakeEngine.hanging("read -r line")
       session = session(path: path, guard: 1)

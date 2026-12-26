@@ -39,6 +39,31 @@ defmodule Sequent.Engine.Command do
   defp variable({name, nil}), do: {String.to_charlist(name), false}
   defp variable({name, value}), do: {String.to_charlist(name), String.to_charlist(value)}
 
+  @doc """
+  Unties the calling process from a port, and gives a monitor for it.
+
+  A program that dies while something is written to it closes its port with an error, and that would end the process as
+  well. From here on it gets a message instead. When the process ends, the port is still closed.
+  """
+  @spec detach(port()) :: reference()
+  def detach(port) do
+    owner = self()
+
+    spawn(fn ->
+      Process.monitor(owner)
+      Port.monitor(port)
+
+      receive do
+        {:DOWN, _, :process, _, _} -> close(port)
+        {:DOWN, _, :port, _, _} -> :ok
+      end
+    end)
+
+    monitor = Port.monitor(port)
+    Process.unlink(port)
+    monitor
+  end
+
   @doc "Ends the program behind a port, also when it is busy."
   @spec kill(port()) :: :ok
   def kill(port) do
