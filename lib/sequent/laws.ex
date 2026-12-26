@@ -123,7 +123,7 @@ defmodule Sequent.Laws do
     ready =
       Enum.reject(waiting, fn item ->
         [%{uses: uses, module: module} | _] = goals.(item)
-        Enum.any?(names, &(match?({:law, {^module, _, _}}, &1) and elem(elem(&1, 1), 1) in uses))
+        Enum.any?(names, &(match?({{:law, {^module, _, _}}, _}, &1) and law_name(&1) in uses))
       end)
 
     if waiting == [] do
@@ -136,11 +136,13 @@ defmodule Sequent.Laws do
     end
   end
 
-  defp name([%{claim: claim} | _]), do: claim
+  # A function can have several `@ensures`, so what is claimed about it is not enough.
+  defp name([%{claim: claim, body: body} | _]), do: {claim, body}
+  defp law_name({{:law, {_, name, _}}, _}), do: name
 
   # The laws that a claim names, as facts.
   defp given(program, [%{uses: uses, module: module} | _], found) do
-    for {{:law, {^module, name, _}}, %{goals: [goal], results: [result]}} <-
+    for {{{:law, {^module, name, _}}, _}, %{goals: [goal], results: [result]}} <-
           Enum.sort_by(found, &elem(&1, 0)),
         name in uses,
         {:ok, fact} <- [Facts.law(program, goal, if(proved?(result), do: elem(result, 2)))],
