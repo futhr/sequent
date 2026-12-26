@@ -34,6 +34,12 @@ What it proves are small steps: a renamed variable, clauses in another order whe
 a helper that was pulled out or put back, a condition turned around. It gives up when a loop was written in another way. It also
 gives up when functions in the middle pass on something new, such as a tuple with three parts where there were two.
 
+## Calls that do not say where they go
+
+`Enum.sort(offers, Price)` calls `Price.compare/2`. If you changed that function too, the answer for the one that sorts is
+`same_if`, with the line *if Price.compare/2 behaves as before*. The same goes for `"#{user}"` when you changed how a user is written, and for
+`handler.run(event)` when you changed a `run/1`. You see this only if the other function is not `same` itself.
+
 ## A different answer is not always a bug
 
 You may have meant it. Then the call that it shows is a good line for the pull request: this is what changes. Often it is an input

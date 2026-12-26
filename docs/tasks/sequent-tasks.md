@@ -81,6 +81,7 @@ name and a position. Linux and macOS agree.
 - [ ] The tested list of library equalities.
 - [x] Both real versions on random input. `different` only after a real run.
 - [ ] Comparison on short lists for rewritten loops.
+- [x] Conditions for changed functions that are called without being named.
 - [x] A private function judged by its callers.
 - [x] `mix sequent --against`, exit codes, messages, JSON.
 

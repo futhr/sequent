@@ -150,10 +150,18 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 - **SQ13-R25** A question is asked in several ways, from the one that assumes most to the one that reads most. After
   two that used up their steps, the function is `open`.
 
+### Calls that do not name their target
+
+- **SQ13-R26** An answer depends on every changed function that can be reached through a call that does not name it: `compare/2` of the
+  module in `Enum.sort(list, Module)`, an implementation of a protocol, a function called by a module in a variable. This goes for calls inside the
+  library too. When only the module is not known, each public function of that name counts, and inside a protocol only its implementations. A module
+  that only one version has does not count, because it is no argument that both could be given. An implementation for a type that both have does.
+
 ## Limits
 
-- Dynamic calls, processes and other packages are the outside world. If a change reaches a function
-  only through them, the edited function itself is still compared.
+- Other processes and the packages of others are the outside world. If a change reaches a function only through a message to a process, that
+  function is `same`, and the edited one is reported.
+- `value.name` without parentheses is read as a field. A module in `value` would make it a call. Elixir warns about that.
 - Walking a value is assumed to have no effects. A stream over a file breaks this.
 - A public function is judged for every input, also when nothing in the project calls it that way.
 - A loop that was written in another way needs an induction. Until [M3](../tasks/sequent-tasks.md) it is `open`.
@@ -180,6 +188,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T14 | Order and exit code for a project with one of each answer | R22 R23 |
 | SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | R24 |
 | SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | R25 |
+| SQ13-T17 | A changed `compare/2`, reached in six ways; a changed, a new and an unchanged implementation of `String.Chars` | R26 |
 
 ## Sources
 

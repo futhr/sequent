@@ -7,6 +7,7 @@ defmodule Sequent.Against.Helpers do
   """
 
   alias Sequent.Against.Comparison
+  alias Sequent.Against.Late
   alias Sequent.Calls
   alias Sequent.Engine
   alias Sequent.Engine.Session
@@ -32,11 +33,18 @@ defmodule Sequent.Against.Helpers do
              {outcome, _, session} =
                Comparison.equal(program, new, old, way, Session.forgive(session))
 
-             {if(outcome == :proved, do: {old, new}), session}
+             {if(outcome == :proved and not late?(program, old, new), do: {old, new}), session}
            end) do
       # A helper has one replacement. Later ones for the same helper add nothing.
       {:ok, found |> Enum.reject(&is_nil/1) |> Enum.reverse() |> Map.new()}
     end
+  end
+
+  defp late?(program, {_, module, name, arity}, {_, new_module, new_name, _}) do
+    Enum.any?(
+      [{module, name, arity}, {new_module, new_name, arity}],
+      &(Late.changed(program, &1) != [])
+    )
   end
 
   defp candidates(program, {module, name, arity}) do

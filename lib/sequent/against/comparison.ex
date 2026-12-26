@@ -6,6 +6,7 @@ defmodule Sequent.Against.Comparison do
   return, and whether they ask the outside world for the same things in the same order.
   """
 
+  alias Sequent.Against.Late
   alias Sequent.Answer
   alias Sequent.Candidate
   alias Sequent.Engine
@@ -104,7 +105,10 @@ defmodule Sequent.Against.Comparison do
     end
 
     leads_to = if look_below?, do: below.(state.assumed), else: state.assumed
-    same = for other <- leads_to, other != function, do: {:same, other}
+    late = Late.changed(state.program, function)
+
+    same =
+      for other <- Enum.uniq(Enum.concat(leads_to, late)), other != function, do: {:same, other}
 
     specs = state.trusted |> Enum.map(&Specs.assumption/1) |> Enum.uniq()
     Enum.sort(same) ++ Enum.sort(specs)
