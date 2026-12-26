@@ -140,6 +140,56 @@ defmodule Sequent.Test.Laws do
   def trap_list_is_proper(x, _), do: not is_list(x) or length(x) >= 0
   def trap_struct_is_not_map(x, _), do: not is_struct(x) or not is_map(x)
 
+  # No value is of two kinds. That there are no others is not known to the solver.
+  def sure_kinds_are_apart(x, _) do
+    apart(
+      is_atom(x),
+      is_integer(x) or is_float(x) or is_bitstring(x) or is_list(x) or is_tuple(x) or is_map(x) or
+        is_function(x) or is_pid(x) or is_port(x) or is_reference(x)
+    ) and
+      apart(
+        is_integer(x),
+        is_float(x) or is_bitstring(x) or is_list(x) or is_tuple(x) or is_map(x) or is_function(x) or
+          is_pid(x) or is_port(x) or is_reference(x)
+      ) and
+      apart(
+        is_float(x),
+        is_bitstring(x) or is_list(x) or is_tuple(x) or is_map(x) or is_function(x) or is_pid(x) or
+          is_port(x) or is_reference(x)
+      ) and
+      apart(
+        is_bitstring(x),
+        is_list(x) or is_tuple(x) or is_map(x) or is_function(x) or is_pid(x) or is_port(x) or
+          is_reference(x)
+      ) and
+      apart(
+        is_list(x),
+        is_tuple(x) or is_map(x) or is_function(x) or is_pid(x) or is_port(x) or is_reference(x)
+      ) and
+      apart(
+        is_tuple(x),
+        is_map(x) or is_function(x) or is_pid(x) or is_port(x) or is_reference(x)
+      ) and
+      apart(is_map(x), is_function(x) or is_pid(x) or is_port(x) or is_reference(x)) and
+      apart(is_function(x), is_pid(x) or is_port(x) or is_reference(x)) and
+      apart(is_pid(x), is_port(x) or is_reference(x)) and
+      apart(is_port(x), is_reference(x))
+  end
+
+  defp apart(a, b), do: not (a and b)
+
+  def sure_kinds_within(x, _) do
+    implied(is_binary(x), is_bitstring(x)) and implied(is_boolean(x), is_atom(x)) and
+      implied(is_nil(x), is_atom(x)) and implied(is_struct(x), is_map(x)) and
+      implied(is_function(x, 1), is_function(x)) and implied(is_exception(x), is_struct(x))
+  end
+
+  def trap_kinds_within(x, _), do: implied(is_bitstring(x), is_binary(x))
+  def trap_other_kinds(x, _), do: not is_pid(x) and not is_function(x)
+  def trap_one_of_two_atoms(x, _), do: implied(is_atom(x), x == :a or x == :b)
+
+  defp implied(a, b), do: not a or b
+
   # -- Lists ---------------------------------------------------------------------------------------
 
   def sure_cons(x, y), do: hd([x | y]) === x and tl([x | y]) === y

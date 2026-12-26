@@ -45,7 +45,8 @@ experiment settled it: induction works directly on the open form
 - **SQ04-R4** Atoms and all identities are open sets. A value is never assumed to be one of those that
   appear in the code.
 - **SQ04-R5** A value of the case "other" is carried and compared, never opened. Its kind decides the
-  type tests, such as `is_float/1`.
+  type tests, such as `is_float/1`. The engine knows that a value has one kind only. It is not told that there are no more
+  kinds than these, so code that relies on having tested for all of them stays open.
 - **SQ04-R6** What is known about a value is kept beside it: a literal, a tuple's elements, the known
   fields of a map. A question that this already answers never reaches the engine.
 

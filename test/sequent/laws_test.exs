@@ -63,8 +63,18 @@ defmodule Sequent.LawsTest do
     :fail,
     :"|)(assert false)|",
     [1.0],
-    %{a: 1.0}
+    %{a: 1.0},
+    &String.length/1
   ]
+
+  # An attribute cannot hold these.
+  defp values do
+    [
+      :erlang.list_to_pid(~c"<0.0.0>"),
+      :erlang.list_to_ref(~c"#Ref<0.1.2.3>"),
+      :erlang.list_to_port(~c"#Port<0.1>") | @values
+    ]
+  end
 
   setup_all do
     laws = for {name, 2} <- Laws.__info__(:functions), do: name
@@ -79,12 +89,12 @@ defmodule Sequent.LawsTest do
   defp named?(law, prefix), do: law |> Atom.to_string() |> String.starts_with?(prefix)
 
   test "every law is on the right side", %{sure: sure, traps: traps} do
-    for law <- sure, x <- @values, y <- @values do
+    for law <- sure, x <- values(), y <- values() do
       assert holds?(law, x, y), "#{law} is wrong for #{inspect(x)} and #{inspect(y)}"
     end
 
     for law <- traps, Laws.zeros_left_out?() or not named?(law, "trap_zero_") do
-      assert Enum.any?(for(x <- @values, y <- @values, do: {x, y}), fn {x, y} ->
+      assert Enum.any?(for(x <- values(), y <- values(), do: {x, y}), fn {x, y} ->
                not holds?(law, x, y)
              end),
              "no value breaks #{law}"
