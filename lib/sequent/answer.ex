@@ -69,8 +69,15 @@ defmodule Sequent.Answer do
           | {:same, mfa()}
           | {:walk, term(), State.position()}
 
-  @typedoc "A real call that shows a failure: its arguments and what happened."
-  @type example :: %{arguments: [term()], outcome: Sequent.Runner.outcome()}
+  @typedoc """
+  A real call that shows a failure: its arguments and what happened. When two versions are compared, `before` is what
+  happened in the earlier one.
+  """
+  @type example :: %{
+          required(:arguments) => [term()],
+          required(:outcome) => Sequent.Runner.outcome(),
+          optional(:before) => Sequent.Runner.outcome()
+        }
 
   @type t :: %__MODULE__{
           claim: claim(),

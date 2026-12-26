@@ -44,10 +44,9 @@ defmodule Sequent.Specs do
 
   # Checks what is missing, then what those answers lean on, and so on.
   defp collect(program, needed, known, check) do
-    case needed
-         |> Enum.reject(&is_map_key(known, &1))
-         |> Enum.filter(&checkable?(program, &1))
-         |> Enum.uniq() do
+    missing? = &(not is_map_key(known, &1) and checkable?(program, &1))
+
+    case needed |> Enum.filter(missing?) |> Enum.uniq() do
       [] ->
         {:ok, known}
 

@@ -32,6 +32,25 @@ defmodule Sequent.Calls do
     )
   end
 
+  @doc "The modules that some functions can reach through calls that are known, their own modules included."
+  @spec modules(Program.t(), [Program.function_id()]) :: [module()]
+  def modules(program, functions),
+    do: program |> reach(functions, %{}) |> Map.keys() |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+  defp reach(_, [], seen), do: seen
+
+  defp reach(program, [{side, _, _, _} = function | rest], seen) do
+    if is_map_key(seen, function) do
+      reach(program, rest, seen)
+    else
+      next =
+        for {module, name, arity} <- of(program, function) || [],
+            do: {Program.side_of(program, side, module), module, name, arity}
+
+      reach(program, next ++ rest, Map.put(seen, function, true))
+    end
+  end
+
   @doc "The calls in a piece of code that stands in `module`."
   @spec in_code(Program.t(), Program.side(), module(), Macro.t()) :: [t()]
   def in_code(program, side, module, code) do

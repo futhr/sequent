@@ -16,15 +16,20 @@ defmodule Sequent.Against do
   alias Sequent.Calls
   alias Sequent.Engine
   alias Sequent.Eval.Call
+  alias Sequent.Generate
   alias Sequent.Identity
+  alias Sequent.Peer
   alias Sequent.Problem
   alias Sequent.Program
+  alias Sequent.Purity
+  alias Sequent.Shapes
   alias Sequent.Specs
   alias Sequent.State
   alias Sequent.Sweep
   alias Sequent.Term
   alias Sequent.Types
   alias Sequent.Types.Form
+  alias Sequent.Types.Member
   alias Sequent.Value
 
   @typedoc """
@@ -54,6 +59,8 @@ defmodule Sequent.Against do
   @near 3
   # Functions inside functions are compared down to this level.
   @deepest_function 2
+  # Smaller inputs are tried this many at a time, because the second VM has to change versions for each batch.
+  @together 40
 
   @ways [
     %{inputs: :any, assume: :edited, trust_specs: false},
@@ -87,6 +94,21 @@ defmodule Sequent.Against do
       removed: :old |> exported.(MapSet.difference(old, new)) |> Enum.sort(),
       specs: both |> Enum.filter(&spec_changed?(program, &1)) |> Enum.sort()
     }
+  end
+
+  @doc "The modules in which some function has another text, or that only one version has."
+  @spec changed_modules(Program.t()) :: [module()]
+  def changed_modules(program) do
+    [new, old] = for side <- [:new, :old], do: Program.modules(program, side)
+
+    Enum.filter(Enum.uniq(new ++ old), fn module ->
+      names = for side <- [:new, :old], do: Program.functions(program, side, module)
+
+      match?([same, same], names) == false or
+        Enum.any?(hd(names), fn {name, arity} ->
+          Identity.edited?(program, {module, name, arity})
+        end)
+    end)
   end
 
   defp functions(program, side) do
@@ -133,22 +155,146 @@ defmodule Sequent.Against do
   |---------|---------|
   | `:proved` | same |
   | `:proved_if` | same, if the listed functions keep their `@spec`s or behave the same |
+  | `:refuted` | different, with an example |
   | `:unknown` | open |
 
-  Options are those of `Sequent.Engine.map/3`.
+  With `:peer`, a running `Sequent.Peer`, both versions are run first. Without it no function is run, and nothing is
+  ever `:refuted`. Other options: `:runs`, how often each function is run, 400 by default; and those of
+  `Sequent.Engine.map/3`.
   """
   @spec run(Program.t(), [mfa()], keyword()) :: {:ok, [Answer.t()]} | {:error, term()}
   def run(program, edited, opts \\ []) do
     Identity.index(program)
+    trials = trials(program, edited, opts)
 
-    with {:ok, aliases} <- replaced_helpers(program, edited, opts),
+    different =
+      for {function, %{example: %{}} = trial} <- trials, do: different(program, function, trial)
+
+    rest = edited -- Enum.map(different, &elem(&1.claim, 1))
+
+    with {:ok, aliases} <- replaced_helpers(program, rest, opts),
          :ok <- if(aliases == %{}, do: :ok, else: Identity.index(program, aliases)),
-         {:ok, first} <- each(edited, opts, &try_ways(program, &1, @ways, &2)),
+         {:ok, first} <- each(rest, opts, &try_ways(program, &1, @ways, &2)),
          {:ok, second} <- again(program, first, opts),
          {:ok, kept} <- settle_specs(program, second, opts) do
-      {:ok, finish(program, second, kept)}
+      answers = finish(program, second, kept)
+      runs = Map.new(trials, fn {function, trial} -> {function, trial.runs} end)
+      counted = Enum.map(answers, &%{&1 | runs: runs[elem(&1.claim, 1)]})
+      {:ok, Enum.sort_by(different ++ counted, & &1.claim)}
     end
   end
+
+  # -- Running both versions ---------------------------------------------------------------------
+
+  defp different(program, function, trial) do
+    %{base(program, function) | verdict: :refuted, example: trial.example, runs: trial.runs}
+  end
+
+  # Only a function that is pure in both versions is run.
+  defp trials(program, edited, opts) do
+    peer = opts[:peer]
+    count = Keyword.get(opts, :runs, 400)
+
+    work =
+      for {module, name, arity} = function <- if(peer, do: edited, else: []),
+          Enum.all?([:new, :old], &Purity.pure?(program, {&1, module, name, arity})),
+          {types, inputs} = inputs_for(program, function, count),
+          inputs != [],
+          do: {function, types, inputs}
+
+    reachable = both_sides(for {function, _, _} <- work, do: function)
+
+    results =
+      if work == [] do
+        []
+      else
+        inputs = for {function, _, inputs} <- work, do: {function, inputs}
+        Peer.both(peer, inputs, Calls.modules(program, reachable))
+      end
+
+    for {{function, types, inputs}, pairs} <- Enum.zip(work, results) do
+      returned = Enum.count(pairs, &match?({{:returned, _}, {:returned, _}}, &1))
+
+      {function,
+       %{
+         runs: %{tried: length(pairs), returned: returned},
+         example: example(program, peer, function, types, Enum.zip(inputs, pairs))
+       }}
+    end
+  end
+
+  defp both_sides(functions),
+    do:
+      for(
+        {module, name, arity} <- functions,
+        side <- [:new, :old],
+        do: {side, module, name, arity}
+      )
+
+  defp example(program, peer, function, types, tried) do
+    with {arguments, _} <- Enum.find(tried, fn {_, pair} -> Peer.differ?(pair) end) do
+      reachable = Calls.modules(program, both_sides([function]))
+
+      first_failing = fn candidates ->
+        [pairs] = Peer.both(peer, [{function, candidates}], reachable)
+        Enum.find_index(pairs, &Peer.differ?/1)
+      end
+
+      search = &Generate.first_of(&1, @together, first_failing)
+      smallest = Generate.shrink_with(program, types, arguments, search)
+      [[{now, before}]] = Peer.both(peer, [{function, [smallest]}], reachable)
+      %{arguments: smallest, outcome: now, before: before}
+    end
+  end
+
+  # With a `@spec` in both versions, inputs that both allow. Otherwise what the code of both seems to expect.
+  defp inputs_for(program, {module, name, arity} = function, count) do
+    sides = for side <- [:new, :old], do: {side, module, name, arity}
+
+    literals =
+      sides
+      |> Enum.map(&Generate.literals(program, &1))
+      |> Enum.reduce(&Map.merge(&1, &2, fn _, a, b -> Enum.uniq(a ++ b) end))
+
+    options = [seed: function, count: count, literals: literals]
+
+    if both_have_specs?(program, function),
+      do: allowed_by_specs(program, sides, options),
+      else: expected_by_code(program, sides, options)
+  end
+
+  defp allowed_by_specs(program, sides, options) do
+    [types, old_types] = Enum.map(sides, &argument_types(program, &1))
+
+    allowed? = fn arguments ->
+      arguments
+      |> Enum.zip(old_types)
+      |> Enum.all?(fn {value, type} -> Member.of?(program, value, type) == true end)
+    end
+
+    case Generate.values(program, types, options) do
+      {:ok, inputs} -> {types, Enum.filter(inputs, allowed?)}
+      {:error, _} -> {types, []}
+    end
+  end
+
+  defp expected_by_code(program, [{_, _, _, arity} | _] = sides, options) do
+    case Generate.values(program, [Shapes.of(program, sides)], options) do
+      {:ok, inputs} ->
+        inputs = Enum.map(inputs, fn [arguments] -> Tuple.to_list(arguments) end)
+        {List.duplicate({:form, :any}, arity), inputs}
+
+      {:error, _} ->
+        {[], []}
+    end
+  end
+
+  defp argument_types(program, {side, module, _, _} = function) do
+    [{types, _, bounds}] = Program.signatures(program, function)
+    Enum.map(types, &{&1, Form.scope(side, module, bounds)})
+  end
+
+  # -- Trying to prove it ------------------------------------------------------------------------
 
   defp each(functions, opts, fun) do
     Engine.map(functions, opts, fn function, session ->
@@ -276,16 +422,19 @@ defmodule Sequent.Against do
     {answer(program, function, way, outcome, state), session}
   end
 
-  defp answer(program, {module, name, arity} = function, way, outcome, state) do
+  defp base(program, {module, name, arity} = function) do
     [{meta, _, _, _} | _] = Program.clauses(program, {:new, module, name, arity})
 
-    answer = %Answer{
+    %Answer{
       claim: {:same, function},
       verdict: :unknown,
-      detail: %{inputs: way.inputs},
       file: Program.file(program, :new, module),
       line: meta[:line]
     }
+  end
+
+  defp answer(program, function, way, outcome, state) do
+    answer = %{base(program, function) | detail: %{inputs: way.inputs}}
 
     case outcome do
       :proved ->
@@ -354,16 +503,14 @@ defmodule Sequent.Against do
   end
 
   defp inputs(state, new, old, %{inputs: :spec}) do
-    [{types, _, bounds}] = Program.signatures(state.program, new)
-    [{old_types, _, old_bounds}] = Program.signatures(state.program, old)
-    scope = Form.scope(:new, elem(new, 1), bounds)
-    old_scope = Form.scope(:old, elem(old, 1), old_bounds)
+    types = argument_types(state.program, new)
+    old_types = argument_types(state.program, old)
 
     types
     |> Enum.zip(old_types)
     |> Enum.map_reduce(state, fn {type, old_type}, state ->
-      {value, state} = Types.input(state, {type, scope})
-      {fits, state} = Types.assume(state, {old_type, old_scope}, value)
+      {value, state} = Types.input(state, type)
+      {fits, state} = Types.assume(state, old_type, value)
       {value, State.fact(state, fits)}
     end)
   end

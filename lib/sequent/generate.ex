@@ -420,9 +420,19 @@ defmodule Sequent.Generate do
   """
   @spec shrink(Program.t(), [Form.typed()], [term()], ([term()] -> boolean())) :: [term()]
   def shrink(program, types, arguments, fails?),
-    do: shrink(program, types, arguments, fails?, 500)
+    do: shrink_with(program, types, arguments, &Enum.find_index(&1, fails?))
 
-  defp shrink(program, types, arguments, fails?, attempts) do
+  @doc """
+  Like `shrink/4`, for when it is cheaper to try many at once.
+
+  `first_failing` gets a list of candidates and gives the position of the first that fails, or `nil`.
+  """
+  @spec shrink_with(Program.t(), [Form.typed()], [term()], ([[term()]] -> non_neg_integer() | nil)) ::
+          [term()]
+  def shrink_with(program, types, arguments, first_failing),
+    do: shrink_with(program, types, arguments, first_failing, 500)
+
+  defp shrink_with(program, types, arguments, first_failing, attempts) do
     candidates =
       for {argument, position} <- Enum.with_index(arguments),
           smaller <- smaller(argument),
@@ -431,10 +441,38 @@ defmodule Sequent.Generate do
 
     candidates = Enum.take(candidates, attempts)
 
-    case Enum.find_index(candidates, fails?) do
-      nil -> arguments
-      index -> shrink(program, types, Enum.at(candidates, index), fails?, attempts - index - 1)
+    case first_failing.(candidates) do
+      nil ->
+        arguments
+
+      index ->
+        shrink_with(
+          program,
+          types,
+          Enum.at(candidates, index),
+          first_failing,
+          attempts - index - 1
+        )
     end
+  end
+
+  @doc """
+  The position of the first failing candidate, when `first_failing` is asked about at most `size` of them at a time.
+
+      iex> Sequent.Generate.first_of([1, 2, 3, 4, 5], 2, fn some -> Enum.find_index(some, & &1 > 3) end)
+      3
+  """
+  @spec first_of([item], pos_integer(), ([item] -> non_neg_integer() | nil)) ::
+          non_neg_integer() | nil
+        when item: term()
+  def first_of(candidates, size, first_failing) do
+    candidates
+    |> Enum.chunk_every(size)
+    |> Enum.with_index()
+    |> Enum.find_value(fn {some, index} ->
+      position = first_failing.(some)
+      position && index * size + position
+    end)
   end
 
   # Smaller values, the smallest first.

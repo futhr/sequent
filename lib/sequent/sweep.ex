@@ -50,7 +50,7 @@ defmodule Sequent.Sweep do
   An answer may lean on the `@spec` of another function in the project. That `@spec` is then checked too, even when the
   function is private. If it holds, the assumption is dropped from the answer.
 
-  Options: `:runs`, how often each function is run; `:on_answer`, a function that is called with each answer as soon as
+  Options: `:runs`, how often each function is run; `:peer`, a `Sequent.Peer` in which it runs; `:on_answer`, a function that is called with each answer as soon as
   it is final; and those of `Sequent.Engine.map/3`.
   """
   @spec run(Program.t(), [Program.function_id()], keyword()) ::
@@ -121,7 +121,7 @@ defmodule Sequent.Sweep do
       program
       |> Program.signatures(function)
       |> Enum.map_reduce(session, fn signature, session ->
-        failures = real_failures(program, function, signature, Keyword.get(opts, :runs, @runs))
+        failures = real_failures(program, function, signature, opts)
         read(program, function, signature, failures, session)
       end)
 
@@ -240,8 +240,8 @@ defmodule Sequent.Sweep do
   # -- Running it --------------------------------------------------------------------------------
 
   # The first real failure for each claim, made smaller.
-  defp real_failures(program, function, signature, count) do
-    case Trial.run(program, function, signature, count) do
+  defp real_failures(program, function, signature, opts) do
+    case Trial.run(program, function, signature, Keyword.get(opts, :runs, @runs), opts[:peer]) do
       nil ->
         %{runs: nil}
 

@@ -7,6 +7,7 @@ defmodule Sequent.Trial do
   """
 
   alias Sequent.Generate
+  alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Purity
   alias Sequent.Reader
@@ -19,39 +20,57 @@ defmodule Sequent.Trial do
   @type t :: %__MODULE__{
           types: [Form.typed()],
           result: Form.typed(),
-          call: ([term()] -> Runner.outcome()),
+          call: ([[term()]] -> [Runner.outcome()]),
           outcomes: [{[term()], Runner.outcome()}]
         }
 
+  # Smaller inputs are tried this many at a time.
+  @together 20
+
   @doc """
-  Runs a function `count` times. Gives `nil` when it cannot be run: it has effects, or its `@spec` has a part for which
-  no values can be made.
+  Runs a function `count` times. Gives `nil` when it cannot be run: it is private, it has effects, or its `@spec` has a
+  part for which no values can be made.
+
+  With a `Sequent.Peer` it runs in that VM, and otherwise in this one.
   """
-  @spec run(Program.t(), Program.function_id(), Reader.signature(), non_neg_integer()) ::
-          t() | nil
-  def run(program, {side, module, name, arity} = function, {types, result, bounds}, count) do
+  @spec run(
+          Program.t(),
+          Program.function_id(),
+          Reader.signature(),
+          non_neg_integer(),
+          Peer.t() | nil
+        ) :: t() | nil
+  def run(program, {side, module, name, arity} = function, {types, result, bounds}, count, peer) do
     scope = Form.scope(side, module, bounds)
     types = Enum.map(types, &{&1, scope})
     literals = Generate.literals(program, function)
     options = [seed: {module, name, arity}, count: count, literals: literals]
 
-    with true <- Purity.pure?(program, function),
+    with true <- MapSet.member?(Program.exports(program, side, module), {name, arity}),
+         true <- Purity.pure?(program, function),
          {:ok, inputs} <- Generate.values(program, types, options) do
-      call = fn arguments -> Runner.run(fn -> apply(module, name, arguments) end) end
-      outcomes = Enum.map(inputs, &{&1, call.(&1)})
+      call = calls({module, name, arity}, peer)
+      outcomes = Enum.zip(inputs, call.(inputs))
       %__MODULE__{types: types, result: {result, scope}, call: call, outcomes: outcomes}
     else
       _ -> nil
     end
   end
 
+  defp calls({module, name, _}, nil),
+    do: fn inputs -> Enum.map(inputs, &Runner.run(fn -> apply(module, name, &1) end)) end
+
+  defp calls(function, peer), do: fn inputs -> peer |> Peer.run([{function, inputs}]) |> hd() end
+
   @doc "A call for which `wrong?` holds, made as small as possible, or `nil`."
   @spec example(Program.t(), t(), (Runner.outcome() -> boolean())) ::
           Sequent.Answer.example() | nil
   def example(program, trial, wrong?) do
     with {arguments, _} <- Enum.find(trial.outcomes, fn {_, outcome} -> wrong?.(outcome) end) do
-      smaller = Generate.shrink(program, trial.types, arguments, &wrong?.(trial.call.(&1)))
-      %{arguments: smaller, outcome: trial.call.(smaller)}
+      first_wrong = fn candidates -> candidates |> trial.call.() |> Enum.find_index(wrong?) end
+      search = &Generate.first_of(&1, @together, first_wrong)
+      smaller = Generate.shrink_with(program, trial.types, arguments, search)
+      %{arguments: smaller, outcome: hd(trial.call.([smaller]))}
     end
   end
 

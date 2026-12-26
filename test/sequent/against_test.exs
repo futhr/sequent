@@ -2,6 +2,7 @@ defmodule Sequent.AgainstTest do
   use ExUnit.Case, async: true
 
   alias Sequent.Against
+  alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Test.Edits
   alias Sequent.Test.Versions
@@ -14,13 +15,22 @@ defmodule Sequent.AgainstTest do
 
     Map.new(lists, fn {name, edits} ->
       [old, new] = for side <- [1, 2], do: Enum.map_join(edits, "\n", &source(&1, side, name))
-      program = Versions.program(old, new, unread: [Outside])
-      {:ok, answers} = Against.run(program, Against.changes(program).edited, jobs: 4)
+      versions = %{new: Versions.compile(new), old: Versions.compile(old)}
+      program = Program.new([unread: [Outside]] ++ Map.to_list(versions))
+
+      {:ok, peer} =
+        Peer.start([], [changed: Against.changed_modules(program)] ++ Map.to_list(versions))
+
+      {:ok, answers} =
+        Against.run(program, Against.changes(program).edited, jobs: 4, peer: peer)
+
+      Peer.stop(peer)
       {name, Map.new(answers, &{&1.claim, &1})}
     end)
   end
 
-  defp module({edit, _, _}, list), do: Module.concat(Edit, "#{list}_#{edit}")
+  # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
+  defp module({edit, _, _}, list), do: :"Elixir.Edit.#{list}_#{edit}"
 
   defp source(edit, side, list),
     do: "defmodule #{inspect(module(edit, list))} do\n#{elem(edit, side)}\nend"
@@ -60,6 +70,19 @@ defmodule Sequent.AgainstTest do
         assert Enum.any?(leans_on, &(&1 != :proved)), "#{elem(edit, 0)} is said to be the same"
       end
     end
+  end
+
+  test "most harmful edits come with an example", %{harmful: answers} do
+    open = for {name, [:unknown]} <- answers(Edits.harmful(), answers, :harmful), do: name
+    # These ask the outside world, so they are not run.
+    assert Enum.sort(open) == [
+             :asks_before_failing,
+             :asks_twice,
+             :error_swallowed,
+             :field_or_call,
+             :one_call_less,
+             :order_outside
+           ]
   end
 
   test "edits that are out of reach say so", %{beyond: answers} do

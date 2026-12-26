@@ -184,8 +184,13 @@ defmodule Sequent.Test.Edits do
     [
       {:new_algorithm,
        """
+       @spec run([term()]) :: [term()]
        def run(list), do: Enum.reverse(Enum.reverse(list))
-       """, "def run(list) when is_list(list), do: list"},
+       """,
+       """
+       @spec run([term()]) :: [term()]
+       def run(list), do: list
+       """},
       {:accumulator,
        """
        def run([]), do: 0
