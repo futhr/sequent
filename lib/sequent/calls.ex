@@ -165,6 +165,11 @@ defmodule Sequent.Calls do
     {node, if(meta[:no_parens], do: calls, else: [:dynamic | calls])}
   end
 
+  # `then(value, fn x -> ... end)` calls the function on the spot. Its body is a part of the code and is seen anyway.
+  defp visit({{:., _, [{form, _, _}]}, _, arguments} = node, calls, _)
+       when form in [:fn, :&] and is_list(arguments),
+       do: {node, calls}
+
   defp visit({{:., _, [_]}, _, arguments} = node, calls, _) when is_list(arguments) do
     {node, [:function | calls]}
   end
