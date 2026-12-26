@@ -38,4 +38,6 @@ and the kind of claim to check again.
 - `@raises SomeError` names the exceptions that a function raises on purpose. "Never raises" is then about all others.
 - `@example call(1, 2)` gives an input that is tried first. It helps where neither random input nor the solver finds one that passes `@requires`.
 - `Sequent.ExUnit` makes a test of each claim about a module, for projects that check everything with `mix test`.
+- `mix sequent --explain NAME` shows everything about one function, law or module: what the answer means, what is missing, a case on
+  which the proof is stuck, and what to do next.
 - `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.

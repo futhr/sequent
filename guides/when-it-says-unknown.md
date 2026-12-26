@@ -3,6 +3,16 @@
 `unknown` says something about Sequent, not about your code. It tried and could not decide. Here is what you can do, starting with what helps
 most often.
 
+## Ask about one function
+
+```console
+$ mix sequent --explain Knapsack.pick/2
+```
+
+shows everything about it: all that is missing, not only the first three lines of it, a case on which the proof is stuck, and what to do next. The
+case is input for which Sequent could not show the claim. It has run your code with it, and nothing went wrong, so look at it with the question "how
+do I know that this is right?". The answer is often the missing step.
+
 ## Read what it says first
 
 The first line tells you how many inputs passed. If some hundreds did, the claim is probably true, and what is missing is a proof.

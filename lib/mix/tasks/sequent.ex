@@ -54,7 +54,15 @@ defmodule Mix.Tasks.Sequent do
     * `--all` - show every answer, not only failures;
     * `--strict` - set the exit code by the answers.
 
-  ## Options for all three
+  ## What about this one?
+
+      $ mix sequent --explain Knapsack.pick/2
+
+  Shows everything about one function, one law or a whole module: what the answer means, all that is missing and not only the
+  first lines of it, a case on which the proof is stuck, and what to do next. `Knapsack.pick` and `Knapsack` work too. The exit code is
+  0.
+
+  ## Options for all of them
 
     * files, such as `lib/card.ex` - only what these define;
     * `--runs N` - how often each function is run with random arguments, 400 by default;

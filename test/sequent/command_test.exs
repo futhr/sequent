@@ -4,6 +4,7 @@ defmodule Sequent.CommandTest do
   alias Sequent.Test.Repository
 
   doctest Sequent.Command
+  doctest Sequent.Explanation
   doctest Sequent.Report
   doctest Sequent.Message
 
@@ -138,6 +139,12 @@ defmodule Sequent.CommandTest do
       fresh: ["--fresh"],
       check_calm: ["lib/calm.ex"],
       check_json: ["--format", "json", "--all"],
+      explain: ["--explain", "Card.share/2"],
+      explain_law: ["--explain", "Card.clock"],
+      explain_calm: ["--explain", "Calm"],
+      explain_json: ["--explain", "Card", "--format", "json"],
+      explain_nothing: ["--explain", "Card.nothing"],
+      explain_nowhere: ["--explain", "Cards.share"],
       typo: ["--agianst", "main"]
     }
 
@@ -336,6 +343,43 @@ defmodule Sequent.CommandTest do
 
     assert %{"verdict" => "proved", "text" => "Enum.sum(a ++ b) == Enum.sum(a) + Enum.sum(b)"} =
              Enum.find(lines, &(&1["function"] == "Card.joining_adds_up/2"))
+  end
+
+  test "explains one function, one law or one module", context do
+    assert {report, 0} = report(context.explain, "refuted")
+
+    assert report == """
+           refuted    Card.share/2 keeps its @ensures                    lib/card.ex:12
+               result * part == amount
+             is false for
+               Card.share(1, 2)
+                 returned 0
+             Either the code is wrong, or what is claimed about it.
+             Next: change the code or the claim. The next run tries this very call first.
+
+           proved     Card.share/2 keeps its @spec                       lib/card.ex:14
+             This is proved. It holds for every allowed input.
+
+           proved     Card.share/2 never raises                          lib/card.ex:14
+             This is proved. It holds for every allowed input.
+           """
+
+    assert {"unknown    law clock in Card" <> law, 0} = report(context.explain_law, "unknown")
+    assert law =~ "Sequent could not decide this."
+    assert law =~ "Next: pass the value in as an argument"
+
+    # Nothing is written in this one, so it is what a sweep says.
+    assert {calm, 0} = report(context.explain_calm, "proved")
+    assert calm =~ "Calm.twice/1 never raises" and calm =~ "Calm.twice/1 keeps its @spec"
+
+    {output, 0} = context.explain_json
+    assert length(for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)) == 9
+
+    assert {"aborted    There is nothing to say about Card.nothing." <> _, 3} =
+             report(context.explain_nothing, "aborted")
+
+    assert {"aborted    There is no module for Cards.share." <> _, 3} =
+             report(context.explain_nowhere, "aborted")
   end
 
   test "lives with what the project accepts, and says when that is not needed any more",

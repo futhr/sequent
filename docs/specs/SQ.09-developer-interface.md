@@ -28,7 +28,7 @@ mix sequent --sweep            what holds with nothing written?
 mix sequent                    check contracts and laws
 mix sequent lib/knapsack.ex    only what this file defines
 mix sequent --watch            check again after each compile
-mix sequent --explain NAME     show the open case of an unknown
+mix sequent --explain NAME     show everything about one function, law or module
 mix sequent --fresh            ignore the cache
 mix sequent --format json      one JSON object per line
 ```
@@ -164,6 +164,14 @@ test of M4 passes.
 Checking contracts while tests run may come after 0.1, as a separate choice for the test
 environment.
 
+## Explaining one answer
+
+- **SQ09-R23** `--explain NAME` takes `Shop`, `Shop.total` or `Shop.total/1`. For each claim it shows what the answer means, all that is
+  missing or assumed, and one thing to do next. It answers from the last run where nothing changed, and its exit code is 0.
+- **SQ09-R24** An open claim shows a case on which the proof is stuck: input for which the engine could not show it, and with
+  which the real code did not fail. Without `--explain` it is shown only when all of the code is understood. Otherwise the parts
+  that are missing say more.
+
 ## Testing strategy
 
 | Test | Verifies | Covers |
@@ -180,6 +188,7 @@ environment.
 | SQ09-T10 | The guide's first page contains the warning about running code | R19 |
 | SQ09-T11 | A stale entry, an entry with a wrong name, and a file that tries to run code | R20 R21 |
 | SQ09-T12 | A module with one false claim gives one failing test | R22 |
+| SQ09-T13 | A function, a law, a module, and a name that does not exist; an open claim shows a case that fits its `@spec` | R23 R24 |
 
 ## Sources
 

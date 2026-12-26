@@ -442,9 +442,17 @@ defmodule Sequent.Sweep do
     Enum.reduce_while(conditions, {{claim, answer}, session}, fn condition, {answered, session} ->
       {inputs, session} = Candidate.find(session, state, arguments, condition)
 
-      if example = inputs != [] && asked.try.(claim, inputs),
-        do: {:halt, {{claim, refuted(asked.function, claim, example, %{runs: nil})}, session}},
-        else: {:cont, {answered, session}}
+      case asked.try.(claim, inputs) do
+        {:failed, example} ->
+          refuted = refuted(asked.function, claim, example, %{runs: nil})
+          {:halt, {{claim, refuted}, session}}
+
+        {:passed, arguments} ->
+          {:cont, {put_in(answered, [Access.elem(1), Access.key(:stuck_at)], arguments), session}}
+
+        nil ->
+          {:cont, {answered, session}}
+      end
     end)
   end
 
@@ -483,19 +491,16 @@ defmodule Sequent.Sweep do
         trial = Trial.first(program, trial, earlier)
         {trial, session} = enough(program, function, signature, trial, session)
 
-        failure = fn
-          :never_raises, trial ->
-            Trial.example(program, trial, &raises?(&1, except))
-
-          :keeps_spec, trial ->
-            Trial.example(program, trial, &breaks_spec?(program, trial.result, &1))
+        wrong? = fn
+          :never_raises -> &raises?(&1, except)
+          :keeps_spec -> &breaks_spec?(program, trial.result, &1)
         end
 
         {%{
-           never_raises: failure.(:never_raises, trial),
-           keeps_spec: failure.(:keeps_spec, trial),
+           never_raises: Trial.example(program, trial, wrong?.(:never_raises)),
+           keeps_spec: Trial.example(program, trial, wrong?.(:keeps_spec)),
            runs: Trial.counts(trial),
-           try: &failure.(&1, Trial.again(program, trial, &2)),
+           try: &Trial.confirm(program, trial, &2, wrong?.(&1)),
            wrong: wrong
          }, session}
     end

@@ -6,6 +6,7 @@ defmodule Sequent.CandidateTest do
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Program
+  alias Sequent.Report
   alias Sequent.State
   alias Sequent.Store
   alias Sequent.Sweep
@@ -64,6 +65,27 @@ defmodule Sequent.CandidateTest do
         assert %{verdict: verdict} = Enum.find(answers, &match?({^kind, {_, ^name, _}}, &1.claim))
         assert verdict in [:unknown, :proved]
       end
+    end
+
+    test "an open claim shows the case that was tried", %{answers: answers} do
+      answer = Enum.find(answers, &match?({:never_raises, {_, :hidden_call, _}}, &1.claim))
+      assert %{verdict: :unknown, stuck_at: [text], unknowns: [_ | _]} = answer
+      program = Program.new(own: [Rare])
+      say = fn how -> how.(program, answer) |> IO.iodata_to_binary() end
+
+      assert say.(&Report.explain/2) =~ """
+               The proof is stuck on a case such as
+                 Sequent.Test.Rare.hidden_call(#{inspect(text)})
+               The real code did not fail with it.
+             """
+
+      # In the short form it is left out here, because what the call returns matters more.
+      refute say.(&Report.claim/2) =~ "stuck"
+      understood = %{answer | unknowns: []}
+      assert program |> Report.claim(understood) |> IO.iodata_to_binary() =~ "stuck on a case"
+
+      assert %{"stuck_at" => _} =
+               program |> Report.json(answer) |> IO.iodata_to_binary() |> JSON.decode!()
     end
 
     test "arguments for a condition that no random ones pass are counted", %{answers: answers} do

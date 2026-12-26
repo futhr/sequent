@@ -94,13 +94,13 @@ defmodule Sequent.Laws do
             )
         end
 
-      {results, session} = try_again(program, {goals, results}, trials, session)
+      {results, stuck_at, session} = try_again(program, {goals, results}, trials, session)
       {results, session} = with_result(program, goals, {results, runs}, session)
 
       for {:refuted, example} <- results,
           do: Earlier.keep(session.store, hd(goals).claim, example)
 
-      {%{goals: goals, results: results, runs: runs}, session}
+      {%{goals: goals, results: results, runs: runs, stuck_at: stuck_at}, session}
     end)
   end
 
@@ -223,24 +223,24 @@ defmodule Sequent.Laws do
 
   # The engine often knows values with which an open claim could fail. Whether it does is seen by running the code.
   defp try_again(program, {goals, results}, trials, session) do
-    {again, session} =
+    {tried, session} =
       goals
       |> Enum.zip(results)
       |> Enum.map_reduce(session, fn
         {goal, {:open, _}}, session when is_map_key(trials, goal) ->
           {inputs, session} = Induction.candidates(program, goal, session, :failing, 1)
-
-          {inputs != [] && broken(program, goal, Trial.again(program, trials[goal], inputs)),
-           session}
+          {Trial.confirm(program, trials[goal], inputs, &Trial.broken?(&1, goal)), session}
 
         _, session ->
           {nil, session}
       end)
 
-    case Enum.find(again, & &1) do
-      nil -> {results, session}
-      refuted -> {[refuted], session}
-    end
+    results =
+      Enum.find_value(tried, results, fn tried ->
+        match?({:failed, _}, tried) && [{:refuted, elem(tried, 1)}]
+      end)
+
+    {results, Enum.find_value(tried, &(match?({:passed, _}, &1) && elem(&1, 1))), session}
   end
 
   defp sum(counts), do: Enum.reduce(counts, &Map.merge(&1, &2, fn _, a, b -> a + b end))
@@ -387,7 +387,7 @@ defmodule Sequent.Laws do
 
   # -- The answer --------------------------------------------------------------------------------
 
-  defp answer(program, %{goals: [goal | _], results: results, runs: runs}, settled) do
+  defp answer(program, %{goals: [goal | _], results: results} = found, settled) do
     answer = %Answer{
       claim: goal.claim,
       verdict: :unknown,
@@ -395,7 +395,7 @@ defmodule Sequent.Laws do
       file: goal.file,
       line: goal.line,
       about: %{text: goal.text, names: goal.names},
-      runs: runs
+      runs: found.runs
     }
 
     cond do
@@ -415,7 +415,10 @@ defmodule Sequent.Laws do
         %{answer | kind: :never_returns}
 
       true ->
-        results |> hd() |> other(answer) |> with_not_used(program, goal)
+        results
+        |> hd()
+        |> other(%{answer | stuck_at: found.stuck_at})
+        |> with_not_used(program, goal)
     end
   end
 

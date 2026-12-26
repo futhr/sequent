@@ -322,6 +322,27 @@ defmodule Sequent.Trial do
 
   def enough(_, trial, acc, _), do: {trial, acc}
 
+  @doc """
+  Tries arguments of which the engine thinks that a claim could fail with them. Gives the failure, or else the first arguments with
+  which nothing went wrong, or `nil` when none of them could be used.
+  """
+  @spec confirm(Program.t(), t(), [[term()]], (outcome() -> boolean())) ::
+          {:failed, Sequent.Answer.example()} | {:passed, [term()]} | nil
+  def confirm(program, trial, inputs, wrong?) do
+    trial = again(program, trial, inputs)
+
+    cond do
+      example = example(program, trial, wrong?) ->
+        {:failed, example}
+
+      passed = Enum.find(trial.outcomes, fn {_, outcome} -> returned?(outcome) end) ->
+        {:passed, elem(passed, 0)}
+
+      true ->
+        nil
+    end
+  end
+
   # -- What came out -----------------------------------------------------------------------------
 
   @doc "A call for which `wrong?` holds, made as small as possible, or `nil`."

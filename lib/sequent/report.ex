@@ -9,6 +9,7 @@ defmodule Sequent.Report do
   alias Sequent.Against.Callers
   alias Sequent.Against.Changes
   alias Sequent.Answer
+  alias Sequent.Explanation
   alias Sequent.Message
   alias Sequent.Program
   alias Sequent.Settings
@@ -18,6 +19,8 @@ defmodule Sequent.Report do
 
   # Entries are cut after this many parts or places.
   @most 3
+  # These kinds of `unknown` say that a proof was looked for in vain.
+  @stuck [:open, :budget, :not_checkable, :callee_requires, :may_not_end]
   @width 61
   # A law with more lines than this is not shown in full.
   @longest_law 6
@@ -166,6 +169,55 @@ defmodule Sequent.Report do
   end
 
   @doc """
+  All that is known about one claim: what the answer means, everything that it leans on or that is missing, and what to do next.
+  """
+  @spec explain(Program.t(), Answer.t(), String.t() | nil) :: iodata()
+  def explain(program, answer, accepted \\ nil) do
+    text =
+      case answer.about do
+        %{text: text} when is_binary(text) ->
+          for line <- String.split(text, "\n"), do: "  " <> line
+
+        _ ->
+          []
+      end
+
+    reason = if accepted, do: ["Accepted: #{accepted}"], else: []
+
+    meaning = [Explanation.meaning(answer)]
+    details = details(program, answer)
+
+    # A call that failed belongs to the text of the claim, which it completes.
+    about =
+      if answer.verdict == :refuted, do: details ++ meaning, else: meaning ++ details
+
+    lines = Enum.concat([text, about, reason, Explanation.next(answer)])
+
+    entry(answer.verdict, title(answer.claim, answer.except), place(answer), lines)
+  end
+
+  # Nothing is cut here.
+  @all 1_000
+
+  defp details(_, %{verdict: :proved}), do: []
+  defp details(_, %{verdict: :proved_if} = answer), do: conditions(answer, @all)
+  defp details(program, %{verdict: :proved_if_returns} = answer), do: sites(program, answer, @all)
+
+  defp details(program, %{verdict: :unknown, kind: kind} = answer) when kind in @stuck do
+    stuck =
+      case stuck_at(program, answer) do
+        [] -> []
+        lines -> Enum.concat(lines, ["The real code did not fail with it."])
+      end
+
+    runs(answer) ++
+      not_used(answer) ++
+      missing(program, answer, @all) ++ stuck ++ sites(program, answer, @all)
+  end
+
+  defp details(program, answer), do: claim_lines(program, answer.verdict, answer)
+
+  @doc """
   A claim in words.
 
       iex> Sequent.Report.title({:ensures, {Shop, :total, 1}})
@@ -266,7 +318,9 @@ defmodule Sequent.Report do
     do: ["It holds whenever the call returns." | sites(program, answer)]
 
   defp claim_lines(program, :unknown, answer) do
-    runs(answer) ++ not_used(answer) ++ missing(program, answer) ++ sites(program, answer)
+    runs(answer) ++
+      not_used(answer) ++
+      missing(program, answer) ++ stuck(program, answer) ++ sites(program, answer)
   end
 
   defp runs(%{runs: %{tried: tried, returned: 0} = runs}) when tried > 0 do
@@ -295,6 +349,26 @@ defmodule Sequent.Report do
     do: ["#{calls} calls were stopped. They took too many steps or too much memory."]
 
   defp stopped(_), do: []
+
+  # The engine sees a way to fail here, because it knows less than the VM. When there are parts that it does not know, then those are
+  # what matters, and any case would do.
+  defp stuck(_, %{unknowns: [_ | _]}), do: []
+  defp stuck(program, answer), do: stuck_at(program, answer)
+
+  defp stuck_at(_, %{stuck_at: nil}), do: []
+
+  defp stuck_at(program, answer) do
+    values = for line <- values(program, answer), do: "  " <> line
+    ["The proof is stuck on a case such as" | values]
+  end
+
+  # The arguments of a function as a call, and those of a law by name.
+  defp values(_, %{claim: {:law, _}} = answer) do
+    for {name, value} <- Enum.zip(answer.about.names, answer.stuck_at),
+        do: "#{name} = #{Message.value(value)}"
+  end
+
+  defp values(program, answer), do: [call(program, answer, answer.stuck_at)]
 
   defp not_used(%{detail: {:not_used, names}}) do
     for name <- names do
@@ -341,7 +415,10 @@ defmodule Sequent.Report do
     lines =
       for {callee, callers} <- Enum.group_by(calls, &elem(&1, 1), &elem(&1, 0)) do
         names =
-          callers |> Enum.map(&Message.function/1) |> cut() |> Enum.map_join(", ", &String.trim/1)
+          callers
+          |> Enum.map(&Message.function/1)
+          |> cut(@most)
+          |> Enum.map_join(", ", &String.trim/1)
 
         ["  ", Message.function(callee), " from ", names, "\n"]
       end
@@ -419,9 +496,9 @@ defmodule Sequent.Report do
     Message.call(function, arguments) <> if(private?, do: "   # private", else: "")
   end
 
-  defp conditions(answer) do
+  defp conditions(answer, most \\ @most) do
     [first | rest] = answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq()
-    ["if " <> first | Enum.map(cut(rest), &("and " <> &1))]
+    ["if " <> first | Enum.map(cut(rest, most), &("and " <> &1))]
   end
 
   defp aborted(%{kind: :guard}),
@@ -429,14 +506,14 @@ defmodule Sequent.Report do
 
   defp aborted(%{detail: detail}), do: "The prover failed: #{inspect(detail)}"
 
-  defp missing(program, answer) do
+  defp missing(program, answer, most \\ @most) do
     parts =
       answer.unknowns
       |> Enum.group_by(& &1.what, & &1.at)
       |> Enum.sort_by(fn {_, places} -> {-length(places), hd(places).line} end)
       |> Enum.map(fn {what, [at | _]} -> "  #{Message.part(what)}#{located(program, at)}" end)
 
-    reason(answer.kind, parts) ++ cut(parts)
+    reason(answer.kind, parts) ++ cut(parts, most)
   end
 
   defp reason(:budget, []), do: ["The proof was not found within its limits."]
@@ -450,11 +527,11 @@ defmodule Sequent.Report do
   defp reason(_, []), do: ["No proof was found, although every part of the code is understood."]
   defp reason(_, _), do: ["The proof may need to know more about:"]
 
-  defp sites(program, answer) do
+  defp sites(program, answer, most \\ @most) do
     sites =
       for site <- answer.sites, do: "  #{Message.site(site.reason)}#{located(program, site.at)}"
 
-    if sites == [], do: [], else: ["It may not return, because" | cut(Enum.uniq(sites))]
+    if sites == [], do: [], else: ["It may not return, because" | cut(Enum.uniq(sites), most)]
   end
 
   defp located(_, %{line: nil}), do: ""
@@ -466,8 +543,8 @@ defmodule Sequent.Report do
     end
   end
 
-  defp cut(lines) do
-    case Enum.split(lines, @most) do
+  defp cut(lines, most) do
+    case Enum.split(lines, most) do
       {lines, []} -> lines
       {lines, rest} -> Enum.concat(lines, ["  and #{length(rest)} more"])
     end
@@ -495,6 +572,7 @@ defmodule Sequent.Report do
       line: answer.line,
       inputs: if(match?(%{inputs: _}, answer.detail), do: answer.detail.inputs),
       example: example(function, answer.example),
+      stuck_at: if(answer.stuck_at, do: Message.call(function, answer.stuck_at)),
       runs: answer.runs,
       assumptions: answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq(),
       sites:

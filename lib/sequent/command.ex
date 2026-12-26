@@ -24,6 +24,7 @@ defmodule Sequent.Command do
     current_packages: :boolean,
     allow: :keep,
     sweep: :boolean,
+    explain: :string,
     strict: :boolean,
     all: :boolean,
     fresh: :boolean,
@@ -54,6 +55,7 @@ defmodule Sequent.Command do
       cond do
         options[:against] -> against(project, asked)
         options[:sweep] -> sweep(project, asked)
+        options[:explain] -> explain_claims(project, asked)
         true -> check(project, asked)
       end
     end
@@ -95,8 +97,8 @@ defmodule Sequent.Command do
     allowable = if options[:against], do: ["open", "same_if"], else: @allowable
 
     cond do
-      options[:against] != nil and options[:sweep] == true ->
-        "Give either --against REVISION or --sweep, and not both. See `mix help sequent`."
+      Enum.count([:against, :sweep, :explain], &options[&1]) > 1 ->
+        "Give one of --against REVISION, --sweep and --explain NAME. See `mix help sequent`."
 
       Keyword.get_values(options, :allow) -- allowable != [] ->
         "--allow takes #{Enum.map_join(allowable, " or ", &"`#{&1}`")} here, each of them once."
@@ -281,6 +283,68 @@ defmodule Sequent.Command do
 
       with 0 <- code(answers, asked), do: if(stale == [], do: 0, else: 2)
     end
+  end
+
+  # -- One name ----------------------------------------------------------------------------------
+
+  # The answers of the last run are used, so mostly this only looks them up.
+  defp explain_claims(project, %{options: options} = asked) do
+    name = options[:explain]
+
+    Current.open(project, options, fn current ->
+      with {:ok, module, about?} <- named(current, name),
+           {:ok, answers} <- answers(current, module) do
+        answers |> Enum.filter(&about?.(elem(&1.claim, 1))) |> explain_each(current, asked)
+      end
+    end)
+  end
+
+  defp explain_each([], _, asked) do
+    {:error,
+     "There is nothing to say about #{asked.options[:explain]}. Only laws, public functions with a `@spec` and functions with an `@ensures` are checked."}
+  end
+
+  defp explain_each(answers, current, asked) do
+    write = if json?(asked.options), do: &Report.json/3, else: &Report.explain/3
+
+    for answer <- answers,
+        do: asked.write.(write.(current.program, answer, accepted(asked, answer)))
+
+    0
+  end
+
+  defp answers(current, module) do
+    if current.index.modules[module].written,
+      do: Current.check(current, [module]),
+      else: Current.sweep(current, [module])
+  end
+
+  # `Shop`, `Shop.total` or `Shop.total/1`. The name comes from outside, so it is compared as a text.
+  defp named(current, text) do
+    found =
+      for module <- Map.keys(current.index.modules),
+          rest = after_module(text, inspect(module)),
+          do: {module, rest}
+
+    # `Shop.Cart` is a module, and could be a function of `Shop` only if it began with a small letter.
+    case Enum.min_by(found, &String.length(elem(&1, 1)), fn -> nil end) do
+      nil ->
+        {:error,
+         "There is no module for #{text}. Write a name such as `Shop`, `Shop.total` or `Shop.total/1`."}
+
+      {module, ""} ->
+        {:ok, module, fn _ -> true end}
+
+      {module, rest} ->
+        {:ok, module, fn {_, name, arity} -> rest in ["#{name}", "#{name}/#{arity}"] end}
+    end
+  end
+
+  defp after_module(text, text), do: ""
+
+  defp after_module(text, module) do
+    if String.starts_with?(text, module <> "."),
+      do: String.replace_prefix(text, module <> ".", "")
   end
 
   defp exists?(current, module), do: is_map_key(current.index.modules, module)

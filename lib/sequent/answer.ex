@@ -13,6 +13,8 @@ defmodule Sequent.Answer do
 
   For something that was written, `about` has its text as source and the names of its variables. `time` is what a comparison took, in milliseconds. It is 0 for everything else.
 
+  `stuck_at` has arguments for which the engine could not show an open claim, although the real code did not fail with them.
+
   An answer names every part of the program that the claim can reach and that was not understood.
   """
 
@@ -28,6 +30,7 @@ defmodule Sequent.Answer do
     :line,
     :about,
     :example,
+    :stuck_at,
     sites: [],
     unknowns: [],
     assumptions: [],
@@ -49,7 +52,6 @@ defmodule Sequent.Answer do
           | :wrong_example
           | :refuted_assumption
           | :not_checkable
-          | :not_confirmed
           | :unsupported
           | :setup
           | :guard
@@ -114,6 +116,7 @@ defmodule Sequent.Answer do
           line: non_neg_integer() | nil,
           about: %{text: String.t() | nil, names: [String.t()]} | nil,
           example: example() | nil,
+          stuck_at: [term()] | nil,
           sites: [State.site()],
           unknowns: [State.unknown()],
           assumptions: [assumption()],

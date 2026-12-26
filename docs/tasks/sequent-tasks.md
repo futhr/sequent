@@ -123,7 +123,8 @@ nine tenths of what the typed prototype reached.
 
 - [x] Answers of earlier runs, for modules and for single questions, and reading only the modules that changed.
 - [x] `Sequent.ExUnit`, and `.sequent.exs` for claims that are accepted without a proof.
-- [ ] `--watch`, `--explain`.
+- [x] `--explain`, with a case on which the proof is stuck.
+- [ ] `--watch`.
 - [ ] The caller handles every answer.
 - [x] `@raises` for functions that raise on purpose, and `@example` for rare inputs.
 
