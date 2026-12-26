@@ -1,0 +1,32 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MIX_ENV: test
+
+jobs:
+  generated:
+    name: New random claims
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      # Fails if a false claim was proved, or if the evaluator and the VM disagree. The code and the seed are in the output.
+      - run: mix run bench/generated.exs --minutes 15
+      - run: mix run bench/generated.exs --loops --minutes 15
