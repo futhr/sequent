@@ -1,0 +1,92 @@
+# When the answer is unknown
+
+`unknown` says something about Sequent, not about your code. It tried and could not decide. Here is what you can do, starting with what helps
+most often.
+
+## Read what it says first
+
+The first line tells you how many inputs passed. If some hundreds did, the claim is probably true, and what is missing is a proof.
+
+The next lines name what stood in the way:
+
+| It says | What it means | What helps |
+|---------|---------------|------------|
+| *The proof may need to know more about:* a list | A call that may return anything or raise, or a loop | Handle the result of the call with a last clause, or move it out of the function. For a loop, [say what it returns](#say-what-a-helper-returns) |
+| *No proof was found, although every part of the code is understood* | A step is missing | [Write the step down](#write-the-missing-step-down) |
+| *The proof was not found within its limits* | The question is too large | [Make the function smaller](#make-the-function-smaller) |
+| *It may not return, because* a list of places | Something there can raise, or run forever | Look at the first place. It may be a real mistake |
+| *No input can pass the condition*, or *No input was found* | `@requires` asks for too much | Look at the condition |
+| *The function never returns* | It raised or ran on for every input | A promise about its result says nothing. Look at the function |
+| *It was not run and not proved, because it uses* a call | A contract may only read values | Pass the value in as an argument |
+
+One line is easy to misread. *3 calls were stopped* means that they took more than a million steps or too much memory. That is not a failure. Often
+the random numbers were just very large. A smaller type in the `@spec`, such as `0..1000`, gives more useful runs.
+
+## Say what a helper returns
+
+Sequent reads your private functions too. But a loop is more than it can see at a glance, and a `@spec` tells it what comes out.
+Give a `@spec` to every helper that calls itself:
+
+```elixir
+defmodule Tally do
+  use Sequent
+
+  @ensures result >= 0
+  @spec count_all([[term()]]) :: integer()
+  def count_all(lists), do: count_all(lists, 0)
+
+  @spec count_all([[term()]], non_neg_integer()) :: non_neg_integer()
+  defp count_all([], count), do: count
+  defp count_all([list | rest], count), do: count_all(rest, count + length(list))
+end
+```
+
+A `@spec` is never believed blindly. If the answer leans on it, it is checked, and if that fails the answer says so.
+
+## Write the missing step down
+
+Some proofs need a fact that nobody mentioned. Sequent looks for such facts itself: it runs your functions with small inputs, and what
+always comes out equal is proved and then used. When that is not enough, you may know the step. Write it as a
+law, and name it with `uses:`
+
+```elixir
+defmodule Ledger do
+  use Sequent
+
+  @type entry :: {:in | :out, non_neg_integer()}
+
+  @spec balance([entry()]) :: integer()
+  def balance([]), do: 0
+  def balance([{:in, amount} | rest]), do: balance(rest) + amount
+  def balance([{:out, amount} | rest]), do: balance(rest) - amount
+
+  law balances_add_up(a :: [entry()], b :: [entry()]) do
+    balance(a ++ b) == balance(a) + balance(b)
+  end
+
+  law order_of_days_does_not_matter(a :: [entry()], b :: [entry()]), uses: [:balances_add_up] do
+    balance(a ++ b) == balance(b ++ a)
+  end
+end
+```
+
+The law that you name is checked first. If it has no proof, the answer of the other one is `proved_if` and says so.
+
+## Make the function smaller
+
+A function with many branches one after the other has many ways through it, and all of them end up in one question. Split it where
+one part does not need to know how the other one works, and give the parts a `@spec`, or an `@ensures`. What a function ensures is used where it
+is called.
+
+## Say less
+
+Perhaps you do not need all of it. "The total is never more than the limit" is often easier than "the total is the
+largest one that is possible", and it may be the part that matters.
+
+## Leave it
+
+An `unknown` is still worth having. The claim is written down, it is tried with hundreds of inputs on each run, and one day it may be
+proved. `mix sequent --allow unknown` keeps CI green. A claim that is refuted still fails.
+
+If you know that it holds and want no proof, write `@trusted` with the reason above the function. It is then taken for granted, and each answer
+that leans on it says so.

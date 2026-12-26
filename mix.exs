@@ -2,6 +2,8 @@ defmodule Sequent.MixProject do
   use Mix.Project
 
   @version "0.1.0-dev"
+  # In the order in which they are read.
+  @guides ~w(getting-started writing-contracts when-it-says-unknown comparing-versions)
 
   @spec project() :: keyword()
   def project do
@@ -67,7 +69,7 @@ defmodule Sequent.MixProject do
       formatters: ["html"],
       extras:
         ["README.md": [title: "Overview"]] ++
-          Path.wildcard("guides/*.md") ++
+          Enum.map(@guides, &"guides/#{&1}.md") ++
           documents("docs/specs", "Specs") ++
           documents("docs/research", "Research notes") ++
           ["docs/tasks/sequent-tasks.md": [title: "Tasks"]] ++

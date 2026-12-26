@@ -82,6 +82,13 @@ For processes and GenServers, use [Lynx](https://github.com/josevalim/lynx), whe
 in Lean. To explore a design before there is code, use [Maude](https://maude.cs.illinois.edu). To check
 contracts while the program runs, use [Bond](https://hex.pm/packages/bond).
 
+## Guides
+
+1. [Getting started](guides/getting-started.md): install it, write a contract, read the answer.
+2. [Writing contracts](guides/writing-contracts.md): every kind of contract, with examples that are proved.
+3. [When it says unknown](guides/when-it-says-unknown.md): what stood in the way, and what helps.
+4. [Comparing two versions](guides/comparing-versions.md): what an edit changed.
+
 ## Where to read more
 
 | Question | Document |
