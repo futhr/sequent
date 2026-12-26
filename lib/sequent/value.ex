@@ -16,6 +16,7 @@ defmodule Sequent.Value do
     * `{:list_of, type}` - a list whose elements have this declared type, see `Sequent.Types`;
     * `{:map_of, type}` - a map of this declared type;
     * `{:changed, map, fields}` - another map with these fields written into it. The keys are literals;
+    * `:stacktrace` - it is what `__STACKTRACE__` gives;
     * `nil` - nothing.
   """
 
@@ -38,6 +39,7 @@ defmodule Sequent.Value do
           | {:list_of, Sequent.Types.Form.typed()}
           | {:map_of, Sequent.Types.Form.typed()}
           | {:changed, t(), %{term() => t()}}
+          | :stacktrace
   @type t :: %__MODULE__{term: Term.t(), known: known()}
 
   @typedoc """

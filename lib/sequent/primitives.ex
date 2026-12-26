@@ -318,7 +318,22 @@ defmodule Sequent.Primitives do
   defp erlang(state, name, 1, [value]) when name in [:throw, :exit],
     do: never(state, {name, value})
 
-  defp erlang(state, :raise, 3, _), do: never(state, {:unknown, :raise})
+  # With a kind or a stack trace that it does not know, this function returns `:badarg`.
+  defp erlang(state, :raise, 3, [kind, reason, stacktrace] = arguments) do
+    case {kind.known, stacktrace.known in [:stacktrace, {:literal, []}]} do
+      {{:literal, :error}, true} ->
+        never(state, {:raise, reason})
+
+      {{:literal, kind}, true} when kind in [:throw, :exit] ->
+        never(state, {kind, reason})
+
+      _ ->
+        terms = Enum.map(arguments, & &1.term)
+        {raises, state} = State.apply_unknown(state, {:raises, :raise}, :Bool, terms)
+        {value, state} = State.literal(state, :badarg)
+        {value, State.raise_if(state, raises, {:unknown, :raise})}
+    end
+  end
 
   defp erlang(_, _, _, _), do: nil
 

@@ -282,6 +282,11 @@ defmodule Sequent.Eval do
 
   # -- Names and literals ------------------------------------------------------------------------
 
+  defp read(state, {:__STACKTRACE__, _, context}) when is_atom(context) do
+    {list, state} = State.fresh(state, :V)
+    {Value.new(list, :stacktrace), state}
+  end
+
   defp read(state, {name, meta, context} = variable) when is_atom(name) and is_atom(context) do
     case State.variable(state, variable) do
       {:ok, value} -> {value, state}

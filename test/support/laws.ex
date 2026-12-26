@@ -71,6 +71,18 @@ defmodule Sequent.Test.Laws do
   def trap_whole_as_everywhere(x, _),
     do: not is_number(x) or outcome(fn -> div(x, 1) end) === outcome(fn -> divide(x, 1) end)
 
+  # `:erlang.raise/3` returns `:badarg` when it does not like what it gets.
+  def sure_raised_again(x, y), do: outcome(fn -> again(x, y) end) != {:ok, :badarg}
+
+  defp again(x, y) do
+    div(x, y)
+  rescue
+    error -> :erlang.raise(:error, error, __STACKTRACE__)
+  end
+
+  def trap_raised_again(x, y), do: outcome(fn -> :erlang.raise(x, y, []) end) == :raised
+  def trap_stacktrace(x, _), do: outcome(fn -> :erlang.raise(:error, :no, x) end) == :raised
+
   # -- Equality ----------------------------------------------------------------------------------
 
   def sure_strict_is_loose(x, y), do: x !== y or x == y
