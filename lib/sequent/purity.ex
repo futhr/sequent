@@ -1,0 +1,71 @@
+defmodule Sequent.Purity do
+  @moduledoc """
+  Decides whether a function is pure: same arguments, same result, and nothing else touched.
+
+  A function is pure when everything that it can reach is on the lists of `Sequent.Library`. A call that is only
+  known when the program runs, a `receive`, or a function without readable code makes it impure.
+
+  One assumption is built in: walking a value, turning it into text, or comparing it has no effects of its own.
+  A stream over a file breaks that assumption.
+  """
+
+  alias Sequent.Calls
+  alias Sequent.Library
+  alias Sequent.Program
+
+  @doc "Is this function pure?"
+  @spec pure?(Program.t(), Program.function_id()) :: boolean()
+  def pure?(program, {side, module, name, arity}) do
+    function = {Program.side_of(program, side, module), module, name, arity}
+
+    Program.remember(program, {:pure, function}, fn ->
+      search(program, [function], %{})
+    end)
+  end
+
+  @doc "Is everything that this piece of code calls pure?"
+  @spec pure_code?(Program.t(), Program.side(), module(), Macro.t()) :: boolean()
+  def pure_code?(program, side, module, code) do
+    program
+    |> Calls.in_code(side, module, code)
+    |> Enum.all?(&pure_call?(program, side, &1))
+  end
+
+  @doc "Is this call pure, seen from code of the given side?"
+  @spec pure_call?(Program.t(), Program.side(), Calls.t()) :: boolean()
+  def pure_call?(program, side, {module, name, arity}),
+    do: pure?(program, {side, module, name, arity})
+
+  def pure_call?(_, _, _), do: false
+
+  # Only the answer for the function that was asked about is remembered. Inside a cycle, an answer for
+  # another function could come too early.
+  defp search(_, [], _), do: true
+
+  defp search(program, [{side, module, name, arity} = function | rest], seen) do
+    if is_map_key(seen, function) do
+      search(program, rest, seen)
+    else
+      case Library.purity({module, name, arity}) do
+        :pure -> search(program, rest, seen)
+        :effect -> false
+        :unlisted -> search_code(program, side, function, rest, Map.put(seen, function, true))
+      end
+    end
+  end
+
+  defp search_code(program, side, function, rest, seen) do
+    calls = Calls.of(program, function)
+
+    if calls != nil and Enum.all?(calls, &is_tuple/1) do
+      next =
+        for {module, name, arity} <- calls do
+          {Program.side_of(program, side, module), module, name, arity}
+        end
+
+      search(program, next ++ rest, seen)
+    else
+      false
+    end
+  end
+end

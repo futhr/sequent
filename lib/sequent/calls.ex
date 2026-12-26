@@ -1,0 +1,133 @@
+defmodule Sequent.Calls do
+  @moduledoc """
+  Lists what a piece of code can call.
+
+  Works on the expanded form that `Sequent.Reader` returns, so aliases, imports and macros are resolved.
+
+  A library function that receives a function also calls it. When that function is written on the spot, its body
+  is part of the code and is seen anyway. When it comes from elsewhere, the call counts as dynamic.
+  """
+
+  alias Sequent.Library
+  alias Sequent.Program
+
+  @typedoc """
+  A call: a named function, or `:dynamic` when the module, the name or the function value is only known when
+  the program runs, or `:receive`.
+  """
+  @type t :: {module(), atom(), arity()} | :dynamic | :receive
+
+  @doc "The calls that a function can make, or `nil` when there is no code for it."
+  @spec of(Program.t(), Program.function_id()) :: [t()] | nil
+  def of(program, {side, module, name, arity} = function) do
+    Program.remember(
+      program,
+      {:calls, Program.side_of(program, side, module), module, name, arity},
+      fn ->
+        with clauses when clauses != nil <- Program.clauses(program, function) do
+          parts = for {_, arguments, guards, body} <- clauses, do: [arguments, guards, body]
+          in_code(program, side, module, parts)
+        end
+      end
+    )
+  end
+
+  @doc "The calls in a piece of code that stands in `module`."
+  @spec in_code(Program.t(), Program.side(), module(), Macro.t()) :: [t()]
+  def in_code(program, side, module, code) do
+    context = %{program: program, side: side, module: module}
+    {_, calls} = Macro.prewalk(code, [], &visit(&1, &2, context))
+    Enum.uniq(calls)
+  end
+
+  @doc """
+  The positions at which a library function takes a function, according to its `@spec`.
+  """
+  @spec function_positions(Program.t(), mfa()) :: [non_neg_integer()]
+  def function_positions(program, {module, name, arity}) do
+    if Library.standard?(module) do
+      Program.remember(program, {:function_positions, module, name, arity}, fn ->
+        for {arguments, _, _} <- Program.signatures(program, {:new, module, name, arity}),
+            {type, position} <- Enum.with_index(arguments),
+            mentions_function?(type),
+            uniq: true,
+            do: position
+      end)
+    else
+      []
+    end
+  end
+
+  defp mentions_function?({:type, _, :fun, _}), do: true
+
+  defp mentions_function?(type) when is_tuple(type),
+    do: type |> Tuple.to_list() |> mentions_function?()
+
+  defp mentions_function?(types) when is_list(types), do: Enum.any?(types, &mentions_function?/1)
+  defp mentions_function?(_), do: false
+
+  defp visit({:receive, _, _} = node, calls, _), do: {node, [:receive | calls]}
+
+  defp visit({:&, _, [{:/, _, [{{:., _, [module, name]}, _, _}, arity]}]}, calls, _)
+       when is_atom(module) and is_integer(arity) do
+    {nil, [{module, name, arity} | calls]}
+  end
+
+  defp visit({:&, _, [{:/, _, [{name, _, variable}, arity]}]}, calls, context)
+       when is_atom(name) and is_atom(variable) do
+    {nil, [{context.module, name, arity} | calls]}
+  end
+
+  defp visit({{:., _, [module, name]}, _, arguments} = node, calls, context)
+       when is_atom(module) and is_atom(name) and is_list(arguments) do
+    function = {module, name, length(arguments)}
+    {node, [function | passed_functions(context, function, arguments)] ++ calls}
+  end
+
+  # `value.name` without parentheses reads a field. With a module in `value` it is a call.
+  defp visit({{:., _, [_, name]}, meta, []} = node, calls, _) when is_atom(name) do
+    {node, if(meta[:no_parens], do: calls, else: [:dynamic | calls])}
+  end
+
+  defp visit({{:., _, _}, _, arguments} = node, calls, _) when is_list(arguments) do
+    {node, [:dynamic | calls]}
+  end
+
+  defp visit({:super, meta, arguments} = node, calls, context) when is_list(arguments) do
+    case meta[:super] do
+      {_, name} -> {node, [{context.module, name, length(arguments)} | calls]}
+      _ -> {node, [:dynamic | calls]}
+    end
+  end
+
+  # Building a struct reads the defaults of its module.
+  defp visit({:%, _, [struct, _]} = node, calls, _) when is_atom(struct) do
+    {node, [{struct, :__struct__, 0} | calls]}
+  end
+
+  defp visit({name, _, arguments} = node, calls, context)
+       when is_atom(name) and is_list(arguments) do
+    %{program: program, side: side, module: module} = context
+
+    if Program.clauses(program, {side, module, name, length(arguments)}) do
+      {node, [{module, name, length(arguments)} | calls]}
+    else
+      {node, calls}
+    end
+  end
+
+  defp visit(node, calls, _), do: {node, calls}
+
+  defp passed_functions(context, function, arguments) do
+    context.program
+    |> function_positions(function)
+    |> Enum.flat_map(&passed_function(Enum.at(arguments, &1)))
+  end
+
+  defp passed_function({form, _, _}) when form in [:fn, :&], do: []
+  defp passed_function(order) when order in [:asc, :desc, nil, true, false], do: []
+  # A module that says how to compare, as in `Enum.sort(dates, Date)`.
+  defp passed_function(module) when is_atom(module), do: [{module, :compare, 2}]
+  defp passed_function({order, module}) when is_atom(order), do: passed_function(module)
+  defp passed_function(_), do: [:dynamic]
+end
