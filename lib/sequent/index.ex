@@ -35,7 +35,7 @@ defmodule Sequent.Index do
   @typedoc """
   About one module: a digest of its `.beam` file, its source file, all atoms in its code, the type for which it implements a
   protocol, the functions that the standard library calls although no code names them, whether it says `use Sequent`,
-  whether it has a `@requires`, and its rows.
+  whether it has a `@requires`, why its code cannot be read if that is so, and its rows.
   """
   @type about :: %{
           digest: binary(),
@@ -45,6 +45,7 @@ defmodule Sequent.Index do
           unnamed: [Reader.name()],
           written: boolean(),
           requires: boolean(),
+          problem: Reader.problem() | nil,
           rows: Rows.t()
         }
 
@@ -129,6 +130,7 @@ defmodule Sequent.Index do
         unnamed: unnamed_in(read, beam),
         written: Contract.written?(read),
         requires: Contract.requires?(read),
+        problem: read.problem,
         rows: Rows.of(read)
       }
 

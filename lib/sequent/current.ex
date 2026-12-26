@@ -14,6 +14,7 @@ defmodule Sequent.Current do
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Project
+  alias Sequent.Reader
   alias Sequent.Revision
   alias Sequent.Settings
   alias Sequent.Spare
@@ -84,8 +85,32 @@ defmodule Sequent.Current do
         do: module
   end
 
+  @typedoc "A module of the project that was written in Elixir and cannot be read, its source file, and why."
+  @type unread :: {module(), Path.t() | nil, Reader.problem()}
+
+  @doc """
+  The modules of some source files, or of all, about which nothing can be said, because their code is not in the compiled file. If there is
+  a contract in one, nobody would notice otherwise.
+  """
+  @spec unread(t(), [Path.t()]) :: [unread()]
+  def unread(current, files) do
+    for {module, %{problem: problem}} <- Enum.sort(current.index.modules),
+        problem not in [nil, :native, :not_elixir],
+        file = source(current.index.beams[module], current.project.root),
+        files == [] or file in files,
+        do: {module, file, problem}
+  end
+
+  defp source(beam, root) do
+    with {:ok, {_, [compile_info: info]}} <- :beam_lib.chunks(beam, [:compile_info]),
+         [_ | _] = source <- info[:source],
+         do: source |> List.to_string() |> Path.relative_to(root),
+         else: (_ -> nil)
+  end
+
   @doc "Answers what is written in some modules, in the order of the source."
-  @spec check(t(), [module()], watcher() | nil) :: {:ok, [Answer.t()]} | {:error, String.t()}
+  @spec check(t(), [module()], watcher() | nil) ::
+          {:ok, [Answer.t()]} | {:error, Project.stop() | String.t()}
   def check(current, modules, watcher \\ nil) do
     answers(current, {:check, modules}, watcher, fn missing, settings ->
       Check.run(current.program, missing, [{:around, around(current.index, missing)} | settings])
@@ -93,7 +118,8 @@ defmodule Sequent.Current do
   end
 
   @doc "Answers what can be asked with nothing written, in the order of the source."
-  @spec sweep(t(), [module()], watcher() | nil) :: {:ok, [Answer.t()]} | {:error, String.t()}
+  @spec sweep(t(), [module()], watcher() | nil) ::
+          {:ok, [Answer.t()]} | {:error, Project.stop() | String.t()}
   def sweep(current, modules, watcher \\ nil) do
     answers(current, {:sweep, modules}, watcher, fn missing, settings ->
       Sweep.run(current.program, Sweep.functions(current.program, missing), settings)
@@ -103,7 +129,8 @@ defmodule Sequent.Current do
   @doc """
   The functions with a model, and what came of running both. This is done once, and before there is any answer.
   """
-  @spec models(t()) :: {:ok, [{Modelled.entry(), Modelled.found()}]} | {:error, String.t()}
+  @spec models(t()) ::
+          {:ok, [{Modelled.entry(), Modelled.found()}]} | {:error, Project.stop() | String.t()}
   def models(current) do
     entries = Keyword.get(current.options, :models, [])
 

@@ -47,6 +47,10 @@ defmodule Sequent.Reader do
   @typedoc "A named type: its definition, its parameters, and whether it is `:opaque` to other modules."
   @type type :: {tuple(), [atom()], :type | :opaque | :typep}
 
+  @typedoc """
+  Why a module cannot be read. `:no_debug_info` is one that was written in Elixir, and compiled so that its code is not in the file.
+  `:not_elixir` is one in another language, and `:native` one of which a part is replaced by a library in C.
+  """
   @type problem ::
           :no_beam
           | :no_debug_info
@@ -80,14 +84,14 @@ defmodule Sequent.Reader do
          else: (_ -> nil)
   end
 
-  @doc "Reads a module from the contents of a `.beam` file."
-  @spec beam(binary()) :: {:ok, t()} | {:error, problem()}
+  @doc """
+  Reads a module from the contents of a `.beam` file. When its code cannot be read, `problem` says why, and there are no clauses.
+  """
+  @spec beam(binary()) :: {:ok, t()} | {:error, :no_beam}
   def beam(binary) do
-    with {:ok, module, backend, data} <- debug_info(binary) do
-      case definitions(module, backend, data) do
-        {:ok, definitions} -> {:ok, build(module, binary, definitions, nil)}
-        {:error, problem} -> {:ok, build(module, binary, %{definitions: []}, problem)}
-      end
+    case :beam_lib.chunks(binary, [:exports]) do
+      {:ok, {module, [exports: exports]}} -> {:ok, read(binary, module, exports)}
+      {:error, :beam_lib, _} -> {:error, :no_beam}
     end
   end
 
@@ -119,28 +123,48 @@ defmodule Sequent.Reader do
   def without_positions(types) when is_list(types), do: Enum.map(types, &without_positions/1)
   def without_positions(other), do: other
 
+  defp read(binary, module, exports) do
+    with {:ok, backend, data} <- debug_info(binary),
+         {:ok, definitions} <- definitions(module, backend, data, exports) do
+      build(module, binary, definitions, nil)
+    else
+      {:error, problem} -> build(module, binary, %{definitions: []}, problem)
+    end
+  end
+
   defp debug_info(binary) do
     case :beam_lib.chunks(binary, [:debug_info]) do
-      {:ok, {module, [debug_info: {:debug_info_v1, backend, data}]}} ->
-        {:ok, module, backend, data}
+      {:ok, {_, [debug_info: {:debug_info_v1, backend, data}]}} ->
+        {:ok, backend, data}
 
-      {:ok, {_, [debug_info: :no_debug_info]}} ->
+      {:ok, {_, [debug_info: other]}} when is_tuple(other) ->
+        {:error, {:unknown_debug_info, tag(other)}}
+
+      # A release can leave out this part of the file.
+      _ ->
         {:error, :no_debug_info}
-
-      {:ok, {_, [debug_info: other]}} ->
-        {:error, {:unknown_debug_info, other}}
-
-      {:error, :beam_lib, _} ->
-        {:error, :no_beam}
     end
   end
 
-  defp definitions(module, backend, data) do
-    case backend.debug_info(:elixir_v1, module, data, []) do
+  defp definitions(module, backend, data, exports) do
+    asked =
+      if Code.ensure_loaded?(backend) and function_exported?(backend, :debug_info, 4),
+        do: backend.debug_info(:elixir_v1, module, data, []),
+        else: :error
+
+    case asked do
       {:ok, map} -> if transformed?(map), do: {:error, :transformed}, else: {:ok, map}
-      {:error, _} -> {:error, :not_elixir}
+      _ -> {:error, unread(data, {:__info__, 1} in exports)}
     end
   end
+
+  # Every module that Elixir compiles has `__info__/1`.
+  defp unread(_, false), do: :not_elixir
+  defp unread(:none, true), do: :no_debug_info
+  defp unread(data, true), do: {:unknown_debug_info, data |> tag() |> tag()}
+
+  defp tag(data) when is_tuple(data) and data != {}, do: elem(data, 0)
+  defp tag(data), do: if(is_atom(data), do: data)
 
   defp transformed?(map) do
     Enum.any?(
@@ -154,6 +178,8 @@ defmodule Sequent.Reader do
       :beam_lib.chunks(binary, [:exports, :atoms])
 
     native = native(map, atoms)
+    # Elixir would ask the part that wrote it for the types, and that may not be there.
+    unknown? = match?({:unknown_debug_info, _}, problem)
 
     # A definition without clauses is a head that only names the arguments.
     clauses =
@@ -169,8 +195,8 @@ defmodule Sequent.Reader do
       file: map[:relative_file] || map[:file],
       clauses: clauses,
       exports: MapSet.new(exports),
-      specs: specs(binary),
-      types: types(binary),
+      specs: if(unknown?, do: %{}, else: specs(binary)),
+      types: if(unknown?, do: %{}, else: types(binary)),
       digest: digest(binary),
       problem: problem || if(native != [], do: :native)
     }
