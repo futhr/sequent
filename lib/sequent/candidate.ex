@@ -316,6 +316,12 @@ defmodule Sequent.Candidate do
     value |> proper() |> Enum.map_reduce(0, &counted(nearest(program, &1, element), &2))
   end
 
+  defp changed({:cell, head, tail}, program, [first | rest], _) do
+    {first, one} = nearest(program, first, head)
+    {rest, other} = nearest(program, rest, tail)
+    {[first | rest], one + other}
+  end
+
   defp changed({:tuple, types}, program, value, _) when tuple_size(value) == length(types) do
     {values, changes} =
       value

@@ -185,16 +185,12 @@ defmodule Sequent.TypesTest do
     end
   end
 
-  test "a part that is not understood does not spoil the rest", %{
-    program: program,
-    session: session
-  } do
+  test "a part that is not understood does not spoil the rest", %{program: program} do
     # Only the first case of `:ok | hidden` can be checked, and that is enough here.
     type = {:form, {:union, [{:form, {:literal, :ok}}, type(program, :t11)]}}
     {ok, state} = State.literal(State.new(program), :ok)
     {one, state} = State.literal(state, 1)
-    assert {condition, [_], state} = Types.require(state, type, ok)
-    assert closed?(session, state, condition)
+    assert {true, [], _} = Types.require(state, type, ok)
     assert {false, [_], _} = Types.require(state, type, one)
   end
 

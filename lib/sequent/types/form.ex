@@ -17,6 +17,7 @@ defmodule Sequent.Types.Form do
   | `:atom`, `:float`, `:pid`, `:reference`, `:port` | |
   | `{:bits, base, unit}` | bitstrings of `base + n * unit` bits, as in `<<_::base, _::_*unit>>` |
   | `{:list, element, nonempty?}` | proper lists |
+  | `{:cell, head, tail}` | `[head \| tail]`, where the tail can be anything that has its type |
   | `:tuple`, `{:tuple, elements}` | |
   | `:map`, `{:map, named, others}` | `named` has literal keys, `others` has types for keys |
   | `:struct` | a map with an atom under `:__struct__` |
@@ -53,6 +54,7 @@ defmodule Sequent.Types.Form do
           | :port
           | {:bits, non_neg_integer(), non_neg_integer()}
           | {:list, typed(), boolean()}
+          | {:cell, typed(), typed()}
           | :tuple
           | {:tuple, [typed()]}
           | :map
@@ -68,6 +70,14 @@ defmodule Sequent.Types.Form do
   @longest_chain 50
 
   @binary {:bits, 0, 8}
+
+  # Bytes, binaries and further such lists. One may end in a binary. They mean the same everywhere, so they have no scope of their own.
+  @iolist {{:type, 0, :iolist, []}, %{side: :new, module: nil, variables: %{}}}
+  @io_element {:form, {:union, [{:form, {:integer, 0, 255}}, {:form, @binary}, @iolist]}}
+  @io_rest {:form, {:union, [@iolist, {:form, @binary}]}}
+  @io_list [{:form, {:list, @io_element, false}}, {:form, {:cell, @io_element, @io_rest}}]
+  @iolist_form {:union, @io_list}
+  @iodata_form {:union, [{:form, @binary} | @io_list]}
   @enumerable {:remote_type, 0, [{:atom, 0, Enumerable}, {:atom, 0, :t}, []]}
   @plain %{
     any: :any,
@@ -196,20 +206,28 @@ defmodule Sequent.Types.Form do
   defp key(program, typed, depth) when depth > @deepest_key, do: plain(program, typed)
 
   defp key(program, typed, depth) do
-    inner = &key(program, &1, depth + 1)
-
-    case of(program, typed) do
-      {:partly, @enumerable, _, _} -> @enumerable
-      {:list, element, nonempty?} -> {:list, inner.(element), nonempty?}
-      {kind, types} when kind in [:tuple, :union] -> {kind, Enum.map(types, inner)}
-      {:function, [_ | _], _} = function -> function_key(function, inner)
-      form when is_atom(form) or elem(form, 0) in [:literal, :integer, :bits] -> {:form, form}
-      _ -> plain(program, typed)
+    case form_key(of(program, typed), &key(program, &1, depth + 1)) do
+      nil -> plain(program, typed)
+      key -> key
     end
   end
 
-  defp function_key({:function, types, result}, inner),
+  defp form_key({:partly, @enumerable, _, _}, _), do: @enumerable
+  defp form_key(@iolist_form, _), do: :iolist
+  defp form_key(@iodata_form, _), do: :iodata
+  defp form_key({:list, element, nonempty?}, inner), do: {:list, inner.(element), nonempty?}
+  defp form_key({:cell, head, tail}, inner), do: {:cell, inner.(head), inner.(tail)}
+
+  defp form_key({kind, types}, inner) when kind in [:tuple, :union],
+    do: {kind, Enum.map(types, inner)}
+
+  defp form_key({:function, [_ | _] = types, result}, inner),
     do: {:function, Enum.map(types, inner), result && inner.(result)}
+
+  defp form_key(form, _) when is_atom(form) or elem(form, 0) in [:literal, :integer, :bits],
+    do: {:form, form}
+
+  defp form_key(_, _), do: nil
 
   # A type without its lines. A form has none, and must stay as it is: `{:integer, 0, nil}` is a form with a limit, and not
   # the number `nil` in line 0.
@@ -343,6 +361,9 @@ defmodule Sequent.Types.Form do
       {:list, element, _} ->
         [element]
 
+      {:cell, head, tail} ->
+        [head, tail]
+
       {kind, types} when kind in [:tuple, :union] and is_list(types) ->
         types
 
@@ -389,13 +410,18 @@ defmodule Sequent.Types.Form do
       {{:partly, @enumerable, _, _}, {:partly, @enumerable, _, _}} -> true
       {{:partly, _, wider, _}, _} -> inside?.(wider, large)
       {_, {:partly, _, _, narrower}} -> inside?.(small, narrower)
-      {{:union, types}, _} -> Enum.all?(types, &inside?.(&1, large))
-      {small_form, {:union, types}} -> Enum.any?(types, &inside?.({:form, small_form}, &1))
       {small_form, large_form} -> form_within?(small_form, large_form, inside?)
     end
   end
 
   defp form_within?(same, same, _), do: true
+
+  defp form_within?({:union, types}, large, inside?),
+    do: Enum.all?(types, &inside?.(&1, {:form, large}))
+
+  defp form_within?(small, {:union, types}, inside?),
+    do: Enum.any?(types, &inside?.({:form, small}, &1))
+
   defp form_within?({:literal, literal}, :atom, _), do: is_atom(literal)
 
   defp form_within?({:literal, literal}, {:integer, low, high}, _),
@@ -413,6 +439,9 @@ defmodule Sequent.Types.Form do
 
   defp form_within?({:list, small, nonempty?}, {:list, large, needed?}, inside?),
     do: (nonempty? or not needed?) and inside?.(small, large)
+
+  defp form_within?({:cell, head, tail}, {:cell, first, rest}, inside?),
+    do: inside?.(head, first) and inside?.(tail, rest)
 
   defp form_within?({:tuple, _}, :tuple, _), do: true
 
@@ -497,19 +526,33 @@ defmodule Sequent.Types.Form do
 
   defp built_in(_, :fun, [_, result], scope), do: {:function, nil, {result, scope}}
 
-  # Lists of bytes, binaries and further such lists, which may end in a binary.
-  defp built_in(type, :iodata, [], _) do
-    {:partly, type, {:form, union([@binary, list(:any)])},
-     {:form, union([@binary, list(@binary)])}}
+  defp built_in(_, :iodata, [], _), do: @iodata_form
+  defp built_in(_, :iolist, [], _), do: @iolist_form
+
+  # What a list is that may end in something other than `[]`.
+  defp built_in(_, :maybe_improper_list, [], _),
+    do: {:union, [{:form, {:literal, []}}, any_cell()]}
+
+  defp built_in(_, :nonempty_maybe_improper_list, [], _), do: elem(any_cell(), 1)
+
+  defp built_in(type, :maybe_improper_list, [element, rest], scope) do
+    element = {element, scope}
+    more = {:form, {:union, [{type, scope}, {rest, scope}]}}
+    {:union, [{:form, {:list, element, false}}, {:form, {:cell, element, more}}]}
   end
 
-  defp built_in(type, :iolist, [], _),
-    do: {:partly, type, {:form, list(:any)}, {:form, list(@binary)}}
+  defp built_in({_, line, _, _}, :nonempty_maybe_improper_list, [element, rest] = types, scope) do
+    more = {{:type, line, :maybe_improper_list, types}, scope}
+    {:cell, {element, scope}, {:form, {:union, [more, {rest, scope}]}}}
+  end
+
+  defp built_in(type, :nonempty_improper_list, [element, rest], scope),
+    do: {:cell, {element, scope}, {:form, {:union, [{type, scope}, {rest, scope}]}}}
 
   defp built_in(type, _, _, _), do: unknown(type)
 
   defp union(forms), do: {:union, forms(forms)}
-  defp list(form), do: {:list, {:form, form}, false}
+  defp any_cell, do: {:form, {:cell, {:form, :any}, {:form, :any}}}
   defp forms(forms), do: Enum.map(forms, &{:form, &1})
 
   defp map(fields, scope) do
@@ -523,6 +566,51 @@ defmodule Sequent.Types.Form do
       end
 
     {:map, named, for({_, _, _, [key, type]} <- others, do: {{key, scope}, {type, scope}})}
+  end
+
+  # -- Showing a type ----------------------------------------------------------------------------
+
+  @doc """
+  The type as somebody would write it. That is what stands in the source, or else the nearest type with a name.
+
+      iex> alias Sequent.Types.Form
+      iex> program = Sequent.Program.new()
+      iex> scope = Form.scope(:new, A)
+      iex> {:union, [_, list, _]} = Form.of(program, {{:type, 0, :iodata, []}, scope})
+      iex> Form.written(list)
+      {:type, 0, :iolist, []}
+      iex> Form.written({:form, {:tuple, [{:form, {:literal, :ok}}, {{:type, 7, :integer, []}, scope}]}})
+      {:type, 0, :tuple, [{:atom, 0, :ok}, {:type, 7, :integer, []}]}
+  """
+  @spec written(typed()) :: type()
+  def written({:form, form}), do: written_form(form)
+  def written({type, _}), do: type
+
+  defp written_form(@iodata_form), do: {:type, 0, :iodata, []}
+  defp written_form(@iolist_form), do: {:type, 0, :iolist, []}
+  defp written_form({:list, @io_element, false}), do: {:type, 0, :iolist, []}
+  defp written_form({:literal, atom}) when is_atom(atom), do: {:atom, 0, atom}
+  defp written_form({:literal, []}), do: {:type, 0, nil, []}
+  defp written_form({:literal, number}), do: {:integer, 0, number}
+
+  defp written_form({:integer, low, high}) when is_integer(low) and is_integer(high),
+    do: {:type, 0, :range, [{:integer, 0, low}, {:integer, 0, high}]}
+
+  defp written_form({:list, element, false}), do: {:type, 0, :list, [written(element)]}
+  defp written_form({:list, element, true}), do: {:type, 0, :nonempty_list, [written(element)]}
+
+  defp written_form({:cell, head, tail}),
+    do: {:type, 0, :nonempty_maybe_improper_list, [written(head), written(tail)]}
+
+  defp written_form({kind, types}) when kind in [:tuple, :union],
+    do: {:type, 0, kind, Enum.map(types, &written/1)}
+
+  defp written_form({:map, _, _}), do: {:type, 0, :map, []}
+  defp written_form({:partly, type, _, _}), do: type
+
+  defp written_form(form) do
+    name = Enum.find_value(@plain, fn {name, plain} -> plain == form and name end)
+    {:type, 0, name || :term, []}
   end
 
   # -- Types with a name -------------------------------------------------------------------------

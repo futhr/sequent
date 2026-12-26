@@ -59,7 +59,7 @@ defmodule Sequent.StdlibSpecsTest do
             scope = Form.scope(side, module, bounds),
             arguments <- odd(program, Enum.map(types, &{&1, scope}), {module, name, arity}),
             not except?({module, name, arity}, arguments),
-            # SQ04-R27: a set is one that `MapSet` made.
+            # SQ04-R29: a set is one that `MapSet` made.
             Generate.possible?(arguments),
             {:returned, value} <- [
               Runner.run(fn -> quietly(module, name, arguments) end, reductions: 100_000)

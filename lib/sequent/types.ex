@@ -389,10 +389,12 @@ defmodule Sequent.Types do
   end
 
   defp shape(state, {_, {:union, types}}, value, mode) do
-    {conditions, state} =
-      Enum.map_reduce(types, state, &read(&2, &1, value, deeper(mode, value)))
-
-    {Term.any(conditions), state}
+    Enum.reduce_while(types, {false, state}, fn type, {found, state} ->
+      case read(state, type, value, deeper(mode, value)) do
+        {true, state} -> {:halt, {true, state}}
+        {condition, state} -> {:cont, {Term.any([found, condition]), state}}
+      end
+    end)
   end
 
   defp shape(state, {_, {:partly, _, wider, _}}, value, {:assume, _} = mode),
@@ -422,6 +424,16 @@ defmodule Sequent.Types do
       if mode == :assume, do: named_list(state, element, value), else: {true, state}
 
     {Term.all([name, Term.any([empty, condition])]), state}
+  end
+
+  defp shape(state, {_, {:cell, head, tail}}, value, mode) do
+    if Value.kind(value) in [nil, :C] do
+      {first, rest} = cell(value)
+      {parts, state} = elements(state, [{head, first}, {tail, rest}], deeper(mode, value))
+      {Term.all([Value.is(:C, value), parts]), state}
+    else
+      {false, state}
+    end
   end
 
   defp shape(state, {_, {:tuple, types}}, value, mode), do: tuple(state, types, value, mode)
@@ -781,14 +793,15 @@ defmodule Sequent.Types do
 
   # -- Lists -------------------------------------------------------------------------------------
 
+  defp cell(%Value{known: {:cons, head, tail}}), do: {head, tail}
+
+  defp cell(value),
+    do: {Value.new(Term.field(:hd, value.term)), Value.new(Term.field(:tl, value.term))}
+
   # As an assumption, the type is said of the first two elements. The rest is remembered in the value and by the name of
   # the type, and said when a pattern takes the list apart.
   defp list(state, element, value, {:assume, depth} = mode) do
-    {head, tail} =
-      case value.known do
-        {:cons, head, tail} -> {head, tail}
-        _ -> {Value.new(Term.field(:hd, value.term)), Value.new(Term.field(:tl, value.term))}
-      end
+    {head, tail} = cell(value)
 
     {first, state} = read(state, element, head, deeper(mode, value))
 
@@ -852,7 +865,7 @@ defmodule Sequent.Types do
 
   # This is what `member/4` says about a list. If the answer stays open, the type of the list is what was missing.
   defp list_parts(state, element, value, mode) do
-    state = note_unchecked(state, {:type, 0, :list, [part(element)]})
+    state = note_unchecked(state, part({:form, {:list, element, false}}))
     head = Value.new(Term.field(:hd, value.term))
     tail = Value.new(Term.field(:tl, value.term))
     {first, state} = read(state, element, head, deeper(mode, value))
@@ -871,6 +884,5 @@ defmodule Sequent.Types do
   end
 
   # What a message shows for a type.
-  defp part({:form, _}), do: {:type, 0, :term, []}
-  defp part({type, _}), do: type
+  defp part(type), do: Form.written(type)
 end

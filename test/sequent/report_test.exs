@@ -134,10 +134,10 @@ defmodule Sequent.ReportTest do
 
     assert explain.(raw) =~ """
              This part of the result type cannot be checked for this code:
-               iodata()
+               iolist()
            """
 
-    assert %{"kind" => "not_checkable", "not_checked" => ["iodata()" | _]} = json.(raw)
+    assert %{"kind" => "not_checkable", "not_checked" => ["iolist()" | _]} = json.(raw)
   end
 
   test "names the calls of functions with a condition that nobody checks" do

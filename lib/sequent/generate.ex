@@ -286,6 +286,11 @@ defmodule Sequent.Generate do
   defp form({:list, element, nonempty?}, context, {depth, width}),
     do: list(element, nonempty?, context, {min(depth, @deepest), width})
 
+  defp form({:cell, head, tail}, context, size) do
+    [first, rest] = together([head, tail], context, deeper(size))
+    [first | rest]
+  end
+
   defp form(:tuple, context, {depth, _}),
     do: List.to_tuple(some({:form, :any}, context, {depth + 1, 3}))
 
@@ -340,7 +345,7 @@ defmodule Sequent.Generate do
   defp simple?(type, context) do
     case Form.of(context.program, type) do
       {kind, _} when kind in [:tuple, :union] -> false
-      {kind, _, _} when kind in [:list, :map, :function] -> false
+      {kind, _, _} when kind in [:list, :cell, :map, :function] -> false
       _ -> true
     end
   end

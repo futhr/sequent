@@ -117,7 +117,7 @@ defmodule Sequent.Returning do
       sublist: 2,
       usort: 1
     ],
-    :maps => [from_keys: 2, from_list: 1, keys: 1, to_list: 1, values: 1],
+    :maps => [from_keys: 2, from_list: 1, keys: 1, values: 1],
     :persistent_term => [get: 2]
   }
 
@@ -193,6 +193,8 @@ defmodule Sequent.Returning do
     {:lists, :delete, 2} => {[@any, @list], @list, %{}},
     {:lists, :member, 2} => {[@any, @list], @boolean, %{}},
     {:lists, :reverse, 2} => {[@list, @list], @list, %{}},
+    # By its `@spec` this one also takes an iterator, and there are values of that type for which it raises.
+    {:maps, :to_list, 1} => {[{:type, 0, :map, []}], @list, %{}},
     {:math, :atan, 1} => {[@float], @float, %{}},
     {:math, :atan2, 2} => {[@float, @float], @float, %{}},
     {:math, :ceil, 1} => {[@float], @float, %{}},

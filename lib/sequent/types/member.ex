@@ -22,6 +22,10 @@ defmodule Sequent.Types.Member do
       {true, false}
   """
   @spec of?(Program.t(), term(), Form.typed()) :: answer()
+  # The VM knows these, and it does not take each list apart in two ways.
+  def of?(_, value, {{:type, _, :iodata, []}, _}), do: iodata?(value)
+  def of?(_, value, {{:type, _, :iolist, []}, _}), do: is_list(value) and iodata?(value)
+
   def of?(program, value, type) do
     case Form.of(program, type) do
       {:union, types} ->
@@ -33,6 +37,9 @@ defmodule Sequent.Types.Member do
       {:list, element, nonempty?} ->
         list(program, value, element, nonempty?)
 
+      {:cell, head, tail} ->
+        cell(program, value, {head, tail})
+
       {:tuple, types} ->
         tuple(program, value, types)
 
@@ -43,6 +50,17 @@ defmodule Sequent.Types.Member do
         simple(form, value)
     end
   end
+
+  defp iodata?(value) do
+    is_integer(:erlang.iolist_size(value))
+  rescue
+    ArgumentError -> false
+  end
+
+  defp cell(program, [first | rest], {head, tail}),
+    do: all([{first, head}, {rest, tail}], fn {value, type} -> of?(program, value, type) end)
+
+  defp cell(_, _, _), do: false
 
   defp between(false, _), do: false
   defp between(_, true), do: true

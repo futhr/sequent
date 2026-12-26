@@ -95,6 +95,7 @@ defmodule Sequent.Types.Generic do
       {kind, _, _, _} when kind in [:partly, :made] -> false
       {:tuple, types} -> Enum.all?(types, &useful?(program, &1))
       {:list, element, _} -> useful?(program, element)
+      {:cell, head, tail} -> useful?(program, head) and useful?(program, tail)
       _ -> true
     end
   end
