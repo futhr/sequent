@@ -5,6 +5,7 @@ defmodule Sequent.GeneratedTest do
   alias Sequent.Test.GeneratedContracts
   alias Sequent.Test.GeneratedLoops
   alias Sequent.Test.GeneratedPipelines
+  alias Sequent.Test.GeneratedRewrites
 
   @moduletag :soundness
 
@@ -60,6 +61,16 @@ defmodule Sequent.GeneratedTest do
 
     assert length(results) == 240
     assert Enum.count(results, &(&1.example != nil)) > length(results) / 10
+    assert Enum.count(results, &(&1.verdict == :proved)) > length(results) / 4
+  end
+
+  test "no random edit is called harmless when a run shows a difference" do
+    results = GeneratedRewrites.run(1..5, 20)
+    shown = &(inspect(&1, limit: 8) <> "\n" <> GeneratedRewrites.source(&1, 20))
+    assert for(%{wrong: true} = result <- results, do: shown.(result)) == []
+
+    assert length(results) >= 70
+    assert Enum.count(results, &(&1.example != nil)) > length(results) / 5
     assert Enum.count(results, &(&1.verdict == :proved)) > length(results) / 4
   end
 end

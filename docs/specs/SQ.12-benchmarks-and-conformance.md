@@ -35,6 +35,7 @@ repeat them.
 | Planted bugs | Those functions with one small change | Refuted, or reported as not covered |
 | Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
 | Generator | Random claims about expressions, about loops, and about functions with a `@requires`: `bench/generated.exs`, new seeds each night ([R.19](../research/R.19-random-claims.md)) | 0 false ones proved, 0 read differently from the VM |
+| Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds each night ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
 | Reading | Every public function of `elixir`, `ex_unit`, `mix`, `decimal`, `jason` and `plug` | 99% read. No answer contradicted by a run |
 | History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 54 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured once: 574 of 845, but 4 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |

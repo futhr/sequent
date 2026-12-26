@@ -15,7 +15,7 @@ jobs:
   generated:
     name: New random claims
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,3 +32,4 @@ jobs:
       - run: mix run bench/generated.exs --loops --minutes 15
       - run: mix run bench/generated.exs --contracts --minutes 15
       - run: mix run bench/generated.exs --pipelines --minutes 15
+      - run: mix run bench/generated.exs --rewrites --minutes 15
