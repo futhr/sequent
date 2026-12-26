@@ -49,6 +49,8 @@ defmodule Sequent.Bench.Watch do
 
     [first | commits] = folder |> git(log) |> String.split() |> Enum.reverse()
     write(folder, first)
+    # Answers from the last time would make this look faster than it is.
+    File.rm(Path.join(folder, "_build/sequent/answers"))
 
     command = System.find_executable("mix")
     arguments = ["sequent", "--watch", "--sweep"]
