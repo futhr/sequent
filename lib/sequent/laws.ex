@@ -8,6 +8,7 @@ defmodule Sequent.Laws do
 
   alias Sequent.Answer
   alias Sequent.Contract
+  alias Sequent.Earlier
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Facts
@@ -95,6 +96,9 @@ defmodule Sequent.Laws do
 
       {results, session} = try_again(program, {goals, results}, trials, session)
       {results, session} = with_result(program, goals, {results, runs}, session)
+
+      for {:refuted, example} <- results,
+          do: Earlier.keep(session.store, hd(goals).claim, example)
 
       {%{goals: goals, results: results, runs: runs}, session}
     end)
@@ -189,7 +193,7 @@ defmodule Sequent.Laws do
       trials =
         for goal <- goals,
             trial = Trial.goal(program, goal, Keyword.get(opts, :runs, @runs), opts[:peer]),
-            do: {goal, trial}
+            do: {goal, Trial.first(program, trial, Earlier.inputs(session.store, [goal.claim]))}
 
       {trials, session} = enough(program, trials, session)
       counts = for {_, trial} <- trials, do: Trial.counts(trial)

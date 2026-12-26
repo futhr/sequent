@@ -103,7 +103,9 @@ fields from M2 on.
 
 - **SQ08-R13** A limit that comes from the clock is no answer. "No proof" from the checker is kept only when it took under two
   seconds, which is far from any time limit.
-- **SQ08-R14** A failing input is kept, and tried first after an edit. *Not built yet.*
+- **SQ08-R14** The input with which a claim failed is kept, and tried first in the next run. It is only tried: it has to fit the
+  `@spec`, pass `@requires` and fail again. Functions among the arguments are not kept, because they belong to the code that
+  made them.
 
 ## Speed
 

@@ -16,6 +16,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Candidate
   alias Sequent.Claim
   alias Sequent.Contract
+  alias Sequent.Earlier
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Errors
@@ -33,6 +34,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Types.Member
 
   @runs 400
+  @claims [:never_raises, :keeps_spec]
   # So many places where a function may fail are tried with arguments from the engine.
   @most_tries 3
 
@@ -221,6 +223,9 @@ defmodule Sequent.Sweep do
         answer = answers |> Enum.map(& &1[claim]) |> together() |> located(program, function)
         if claim == :never_raises, do: %{answer | except: except}, else: answer
       end
+
+    for %{verdict: :refuted} = answer <- answers,
+        do: Earlier.keep(session.store, answer.claim, answer.example)
 
     {answers, session}
   end
@@ -474,6 +479,8 @@ defmodule Sequent.Sweep do
         {%{runs: nil, wrong: wrong}, session}
 
       trial ->
+        earlier = Earlier.inputs(session.store, Enum.map(@claims, &claim(&1, function)))
+        trial = Trial.first(program, trial, earlier)
         {trial, session} = enough(program, function, signature, trial, session)
 
         failure = fn

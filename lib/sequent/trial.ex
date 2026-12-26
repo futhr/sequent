@@ -301,6 +301,13 @@ defmodule Sequent.Trial do
     %{trial | outcomes: outcomes}
   end
 
+  @doc "The same trial with some arguments in front of the others, see `again/3`."
+  @spec first(Program.t(), t(), [[term()]]) :: t()
+  def first(_, trial, []), do: trial
+
+  def first(program, trial, inputs),
+    do: %{trial | outcomes: again(program, trial, inputs).outcomes ++ trial.outcomes}
+
   @doc """
   The same trial with more arguments, when few random ones passed `@requires`. `find` gets the number that is missing, and gives
   arguments that may pass. Whatever else it gives is handed on.

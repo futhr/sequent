@@ -32,6 +32,7 @@ and the kind of claim to check again.
   another proof.
 - Answers are kept between runs. A module about which nothing can have changed is not checked again, and in a module that
   did change, no question is asked twice. `mix sequent --fresh` does without them.
+- The input with which a claim failed is tried first in the next run, so a repair is tried with the very call that was shown.
 - `.sequent.exs` lists claims that a project accepts without a proof, each with a reason. An entry that is not needed any more is
   reported.
 - `@raises SomeError` names the exceptions that a function raises on purpose. "Never raises" is then about all others.
