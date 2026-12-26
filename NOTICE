@@ -1,0 +1,18 @@
+Sequent
+Copyright 2026 Tobias Bohwalli
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This package contains third-party material:
+
+  priv/cpc  The Cooperating Proof Calculus, the proof rules of cvc5, copied
+            unchanged from cvc5 1.5.0 (git 2a078f0), directory proofs/eo/cpc.
+            The files for expert theories are left out.
+            Copyright (C) 2009-2026 by the authors of cvc5 and their
+            institutional affiliations. Modified BSD licence, see
+            priv/cpc/COPYING.
+
+`mix sequent.setup` downloads two programs. They are not part of this package:
+
+  cvc5 1.5.0   Modified BSD licence   https://github.com/cvc5/cvc5
+  Ethos 0.3.0  Modified BSD licence   https://github.com/cvc5/ethos
