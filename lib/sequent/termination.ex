@@ -277,7 +277,20 @@ defmodule Sequent.Termination do
 
   def settled(%Answer{claim: {:never_raises, _}} = answer, models) do
     verdict = if models == [], do: :proved, else: :proved_if
-    %{answer | verdict: verdict, kind: nil, detail: nil, sites: [], assumptions: models}
+
+    # That a function in an argument returns is part of the claim, see above. Nobody has proved it.
+    needed = for {:returns, {_, _, _} = what, _} <- answer.assumptions, do: {:returns, what, nil}
+    shown = needed ++ Enum.reject(answer.assumptions, &match?({:returns, _, _}, &1))
+
+    %{
+      answer
+      | verdict: verdict,
+        kind: nil,
+        detail: nil,
+        sites: [],
+        assumptions: models,
+        leans_on: Enum.uniq(answer.leans_on ++ (shown -- models))
+    }
   end
 
   def settled(%Answer{claim: {:keeps_spec, _}, verdict: verdict} = answer, models)

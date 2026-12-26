@@ -344,8 +344,7 @@ defmodule Sequent.Laws do
   end
 
   defp doubts({:proved, _, state}, settled) do
-    for {kind, functions} <- leans(state),
-        function <- functions,
+    for {kind, function} <- state |> leans() |> flat(),
         function not in settled[kind],
         do: {kind, function}
   end
@@ -441,9 +440,17 @@ defmodule Sequent.Laws do
       Enum.all?(results, &proved?/1) ->
         assumptions = results |> Enum.flat_map(&left(&1, settled)) |> Enum.uniq() |> Enum.sort()
         verdict = if assumptions == [], do: :proved, else: :proved_if
+        all = for {:proved, _, state} <- results, lean <- leans(state) |> flat(), do: lean
+        leans_on = all |> Enum.map(&assumption/1) |> Enum.uniq() |> Enum.sort()
 
         Specs.without_refuted(
-          %{answer | verdict: verdict, kind: nil, assumptions: assumptions},
+          %{
+            answer
+            | verdict: verdict,
+              kind: nil,
+              assumptions: assumptions,
+              leans_on: leans_on -- assumptions
+          },
           &(&1 in settled.refuted)
         )
 
@@ -496,17 +503,17 @@ defmodule Sequent.Laws do
 
   defp other(_, answer), do: answer
 
-  defp left({:proved, _, state} = result, settled) do
-    doubts =
-      for doubt <- doubts(result, settled) do
-        case doubt do
-          {:specs, id} -> Specs.assumption(id)
-          {:ends, {_, module, name, arity}} -> {:returns, {module, name, arity}, nil}
-          {:ensures, {_, module, name, arity}} -> {:ensures, {module, name, arity}}
-          {:laws, law} -> {:law, law}
-        end
-      end
+  defp left({:proved, _, state} = result, settled),
+    do: Enum.map(doubts(result, settled), &assumption/1) ++ State.walked(state)
 
-    doubts ++ State.walked(state)
-  end
+  defp flat(leans),
+    do: for({kind, functions} <- leans, function <- functions, do: {kind, function})
+
+  defp assumption({:specs, id}), do: Specs.assumption(id)
+
+  defp assumption({:ends, {_, module, name, arity}}),
+    do: {:returns, {module, name, arity}, nil}
+
+  defp assumption({:ensures, {_, module, name, arity}}), do: {:ensures, {module, name, arity}}
+  defp assumption({:laws, law}), do: {:law, law}
 end

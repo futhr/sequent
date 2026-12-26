@@ -83,7 +83,12 @@ defmodule Sequent.Claim do
   @spec returns(session(), State.t(), Answer.claim(), (State.site() -> boolean())) ::
           {Answer.t(), session()}
   def returns(session, state, claim, allowed? \\ fn _ -> false end) do
-    answer = %Answer{claim: claim, verdict: :proved, assumptions: assumptions(state)}
+    answer = %Answer{
+      claim: claim,
+      verdict: :proved,
+      assumptions: assumptions(state),
+      leans_on: ensured(state)
+    }
 
     case Enum.split_with(state.sites, allowed?) do
       {[], _} -> always(session, state, answer)
@@ -119,7 +124,8 @@ defmodule Sequent.Claim do
         kind: nil,
         detail: nil,
         sites: [],
-        assumptions: assumptions(state)
+        assumptions: assumptions(state),
+        leans_on: ensured(state)
     }
 
     case holds(session, state, Term.any([state.raised, condition])) do
@@ -299,6 +305,12 @@ defmodule Sequent.Claim do
   defp assumptions(state) do
     specs = Enum.map(state.trusted, &Specs.assumption/1)
     Enum.sort(specs) ++ State.walked(state)
+  end
+
+  # An `@ensures` is only believed when there is a proof of it.
+  defp ensured(state) do
+    for {_, module, name, arity} <- Enum.sort(state.equations.ensured),
+        do: {:ensures, {module, name, arity}}
   end
 
   defp unknowns(state),

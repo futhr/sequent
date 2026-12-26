@@ -1,9 +1,9 @@
 defmodule Sequent.TypesTest do
   use ExUnit.Case, async: true
   doctest Sequent.Types.Form
+  doctest Sequent.Types.Generic
   doctest Sequent.Types.Member
 
-  alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Generate
   alias Sequent.Problem

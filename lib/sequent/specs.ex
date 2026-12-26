@@ -155,7 +155,8 @@ defmodule Sequent.Specs do
     verdict =
       if answer.verdict == :proved_if and assumptions == [], do: :proved, else: answer.verdict
 
-    %{answer | assumptions: assumptions, verdict: verdict}
+    leans_on = Enum.uniq(answer.leans_on ++ settled)
+    %{answer | assumptions: assumptions, verdict: verdict, leans_on: leans_on}
   end
 
   @doc """
@@ -174,6 +175,7 @@ defmodule Sequent.Specs do
             kind: :refuted_assumption,
             detail: refuted,
             assumptions: [],
+            leans_on: [],
             sites: []
         }
     end

@@ -17,6 +17,9 @@ defmodule Sequent.Answer do
 
   `up_to` says that an open claim holds as long as no list has more elements than this, see `Sequent.Short`.
 
+  `assumptions` are what the answer takes for granted. `leans_on` has the same kind of things, but these were shown as well: it is what
+  the proof used of other functions.
+
   `trouble` is only there while an answer is looked for: what kept the engine from saying more, see `Sequent.Engine.Session.note/2`.
 
   An answer names every part of the program that the claim can reach and that was not understood.
@@ -39,6 +42,7 @@ defmodule Sequent.Answer do
     sites: [],
     unknowns: [],
     assumptions: [],
+    leans_on: [],
     except: [],
     runs: nil,
     time: 0,
@@ -129,6 +133,7 @@ defmodule Sequent.Answer do
           sites: [State.site()],
           unknowns: [State.unknown()],
           assumptions: [assumption()],
+          leans_on: [assumption()],
           except: [module()],
           runs: runs() | nil,
           time: non_neg_integer(),

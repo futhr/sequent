@@ -107,9 +107,16 @@ defmodule Sequent.Types.Generic do
     end)
   end
 
-  defp type_text({:form, _}), do: "the type of the elements"
+  @doc """
+  A type as it is written in a `@spec`, or in words when nobody wrote it.
 
-  defp type_text({type, _}) do
+      iex> Sequent.Types.Generic.type_text({{:type, 0, :list, [{:type, 0, :term, []}]}, nil})
+      "[term()]"
+  """
+  @spec type_text({term(), term()}) :: String.t()
+  def type_text({:form, _}), do: "the type of the elements"
+
+  def type_text({type, _}) do
     {:"::", _, [_, quoted]} = Code.Typespec.type_to_quoted({:t, type, []})
     Macro.to_string(quoted)
   end

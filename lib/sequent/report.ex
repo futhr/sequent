@@ -14,6 +14,7 @@ defmodule Sequent.Report do
   alias Sequent.Modelled
   alias Sequent.Program
   alias Sequent.Settings
+  alias Sequent.Types.Generic
   alias Sequent.Unhandled
 
   @typedoc "How an answer is called when two versions are compared."
@@ -22,7 +23,7 @@ defmodule Sequent.Report do
   # Entries are cut after this many parts or places.
   @most 3
   # These kinds of `unknown` say that a proof was looked for in vain.
-  @stuck [:open, :budget, :not_checkable, :callee_requires, :may_not_end]
+  @stuck [:open, :budget, :not_checkable, :callee_requires]
   @width 61
   # A law with more lines than this is not shown in full.
   @longest_law 6
@@ -202,9 +203,19 @@ defmodule Sequent.Report do
   # Nothing is cut here.
   @all 1_000
 
-  defp details(_, %{verdict: :proved}), do: []
+  defp details(_, %{verdict: :proved} = answer) do
+    case leans_on(answer) do
+      [] -> []
+      others -> ["The proof uses this, which is proved too:" | Enum.map(others, &("  " <> &1))]
+    end
+  end
+
   defp details(_, %{verdict: :proved_if} = answer), do: conditions(answer, @all)
-  defp details(program, %{verdict: :proved_if_returns} = answer), do: sites(program, answer, @all)
+
+  defp details(program, %{verdict: :proved_if_returns} = answer) do
+    given = if answer.assumptions == [], do: [], else: conditions(answer, @all)
+    given ++ sites(program, answer, @all)
+  end
 
   defp details(program, %{verdict: :unknown, kind: kind} = answer) when kind in @stuck do
     stuck =
@@ -319,7 +330,7 @@ defmodule Sequent.Report do
   defp claim_lines(_, :aborted, answer), do: [aborted(answer)]
 
   defp claim_lines(program, :proved_if_returns, answer),
-    do: ["It holds whenever the call returns." | sites(program, answer)]
+    do: ["It holds whenever the call returns" <> if_what(answer, @most) | sites(program, answer)]
 
   defp claim_lines(program, :unknown, answer) do
     runs(answer) ++
@@ -628,6 +639,17 @@ defmodule Sequent.Report do
     ["if " <> first | Enum.map(cut(rest, most), &("and " <> &1))]
   end
 
+  # What else has a proof, without which this one would not be there. That a function leans on smaller calls of itself is how a proof
+  # by induction works, and no news.
+  defp leans_on(%{claim: {_, own}} = answer) do
+    for lean <- answer.leans_on, elem(lean, 1) != own, uniq: true, do: Message.assumption(lean)
+  end
+
+  defp if_what(%{assumptions: []}, _), do: "."
+
+  defp if_what(answer, most),
+    do: ", " <> (answer |> conditions(most) |> Enum.map_join(" ", &String.trim/1)) <> "."
+
   defp aborted(%{kind: :guard}),
     do: "The prover did not answer in time. This can happen on a busy machine."
 
@@ -640,16 +662,21 @@ defmodule Sequent.Report do
       |> Enum.sort_by(fn {_, places} -> {-length(places), hd(places).line} end)
       |> Enum.map(fn {what, [at | _]} -> "  #{Message.part(what)}#{located(program, at)}" end)
 
-    reason(answer.kind, parts) ++ cut(parts, most)
+    reason(answer, parts) ++ cut(parts, most)
   end
 
-  defp reason(:budget, []), do: ["The proof was not found within its limits."]
+  defp reason(%{kind: :budget}, []), do: ["The proof was not found within its limits."]
 
-  defp reason(:budget, _),
+  defp reason(%{kind: :budget}, _),
     do: ["The proof was not found within its limits. It may need to know more about:"]
 
-  defp reason(:not_checkable, _),
-    do: ["The result type has a part that cannot be checked for this code."]
+  defp reason(%{kind: :not_checkable, detail: types}, parts) do
+    names = for type <- types, uniq: true, do: "  " <> Generic.type_text({type, nil})
+    more = if parts == [], do: [], else: ["It may also need to know more about:"]
+
+    ["This part of the result type cannot be checked for this code:" | cut(names, @most)] ++
+      more
+  end
 
   defp reason(_, []), do: ["No proof was found, although every part of the code is understood."]
   defp reason(_, _), do: ["The proof may need to know more about:"]
@@ -702,7 +729,13 @@ defmodule Sequent.Report do
       stuck_at: if(answer.stuck_at, do: Message.call(function, answer.stuck_at)),
       runs: answer.runs,
       up_to: answer.up_to,
+      not_checked:
+        if(answer.kind == :not_checkable,
+          do: Enum.map(answer.detail, &Generic.type_text({&1, nil}))
+        ),
+      message: if(answer.verdict == :aborted, do: aborted(answer)),
       assumptions: answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq(),
+      leans_on: leans_on(answer),
       sites:
         for(site <- answer.sites, do: located_part(program, Message.site(site.reason), site.at)),
       unknowns:

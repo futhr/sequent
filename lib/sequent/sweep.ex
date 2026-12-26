@@ -267,7 +267,8 @@ defmodule Sequent.Sweep do
 
   defp together(answers) do
     weakest = Enum.max_by(answers, &Answer.rank(&1.verdict))
-    %{weakest | assumptions: answers |> Enum.flat_map(& &1.assumptions) |> Enum.uniq()}
+    all = fn field -> answers |> Enum.flat_map(&Map.fetch!(&1, field)) |> Enum.uniq() end
+    %{weakest | assumptions: all.(:assumptions), leans_on: all.(:leans_on)}
   end
 
   defp located(answer, program, {side, module, _, _} = function) do
@@ -323,7 +324,8 @@ defmodule Sequent.Sweep do
     # An answer that says nothing rests on nothing.
     answers =
       Map.new(answers, fn {claim, answer} ->
-        {claim, if(answer.verdict == :unknown, do: %{answer | assumptions: []}, else: answer)}
+        nothing = %{answer | assumptions: [], leans_on: []}
+        {claim, if(answer.verdict == :unknown, do: nothing, else: answer)}
       end)
 
     {answers |> with_runs(failures) |> Map.merge(refuted), session}
@@ -521,7 +523,8 @@ defmodule Sequent.Sweep do
         {%{kept | verdict: :proved, sites: []}, session}
 
       {{:proved, session}, false} ->
-        {%{kept | verdict: :unknown, kind: :never_returns, sites: [], assumptions: []}, session}
+        nothing = %{kept | sites: [], assumptions: [], leans_on: []}
+        {%{nothing | verdict: :unknown, kind: :never_returns}, session}
 
       {{_, session}, _} ->
         {kept, session}

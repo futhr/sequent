@@ -7,6 +7,7 @@ defmodule Sequent.ReportTest do
   alias Sequent.Report
   alias Sequent.Test.Everyday
   alias Sequent.Test.Required
+  alias Sequent.Test.Versions
 
   defp text(changes) do
     answer = %Answer{claim: {:ensures, {Card, :issue, 1}}, verdict: :unknown, kind: :open}
@@ -71,6 +72,72 @@ defmodule Sequent.ReportTest do
              "file" => "test/support/everyday.ex",
              "example" => %{"call" => "Sequent.Test.Everyday.dearest([])"}
            } = fields
+  end
+
+  @leaning """
+  defmodule Leaning do
+    use Sequent
+
+    @ensures result >= 0
+    @spec up([integer()]) :: integer()
+    def up([]), do: 0
+    def up([x | xs]), do: x * x + up(xs)
+
+    law above(xs :: [integer()]), do: up(xs) + 1 > 0
+
+    @spec raw(integer()) :: iodata()
+    def raw(n), do: [<<n::16>>, "x" | Process.get(:x)]
+
+    @spec found(term()) :: integer()
+    def found(x), do: Leaning.Other.one(x) + String.to_integer(Process.get(:k))
+  end
+
+  defmodule Leaning.Other do
+    @spec one(term()) :: integer()
+    def one(x), do: Process.get(x)
+  end
+  """
+
+  test "names what an answer rests on, and what could not be checked" do
+    program = Versions.single(@leaning, own: [Leaning, Leaning.Other])
+    {:ok, answers} = Check.run(program, [Leaning], jobs: 4)
+
+    [above, found, raw, up] =
+      for claim <- [
+            {:law, {Leaning, :above, 1}},
+            {:keeps_spec, {Leaning, :found, 1}},
+            {:keeps_spec, {Leaning, :raw, 1}},
+            {:ensures, {Leaning, :up, 1}}
+          ],
+          do: Enum.find(answers, &(&1.claim == claim))
+
+    explain = &(program |> Report.explain(&1) |> IO.iodata_to_binary())
+    json = &(program |> Report.json(&1) |> IO.iodata_to_binary() |> JSON.decode!())
+
+    assert explain.(above) =~ """
+             The proof uses this, which is proved too:
+               Leaning.up/1 keeps its @ensures
+           """
+
+    assert "Leaning.up/1 keeps its @ensures" in json.(above)["leans_on"]
+    # Nor does the short form say this, because nobody has to do anything about it.
+    refute program |> Report.claim(above) |> IO.iodata_to_binary() =~ "uses this"
+    # A step of an induction leans on the step before.
+    assert %{"verdict" => "proved", "leans_on" => []} = json.(up)
+
+    assert found.verdict == :proved_if_returns
+
+    assert program |> Report.claim(found) |> IO.iodata_to_binary() =~
+             "It holds whenever the call returns, if Leaning.Other.one/1 keeps its @spec.\n"
+
+    assert explain.(found) =~ "  if Leaning.Other.one/1 keeps its @spec\n"
+
+    assert explain.(raw) =~ """
+             This part of the result type cannot be checked for this code:
+               iodata()
+           """
+
+    assert %{"kind" => "not_checkable", "not_checked" => ["iodata()" | _]} = json.(raw)
   end
 
   test "names the calls of functions with a condition that nobody checks" do
