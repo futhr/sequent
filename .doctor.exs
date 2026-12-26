@@ -1,5 +1,6 @@
 %Doctor.Config{
-  ignore_modules: [],
+  # Each function there has the `@spec` of the library function that it stands for.
+  ignore_modules: [Sequent.Models],
   ignore_paths: [~r(^test/)],
   exception_moduledoc_required: true,
   failed: false,

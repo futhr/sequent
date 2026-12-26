@@ -128,7 +128,8 @@ defmodule Sequent.Peer do
   defp comparable?(term) when is_map(term), do: term |> Map.to_list() |> comparable?()
   defp comparable?(_), do: true
 
-  defp folder(module), do: module |> :code.which() |> Path.dirname()
+  # The code path knows this also when the loaded module has no file, as with `mix test --cover`.
+  defp folder(module), do: ~c"#{module}.beam" |> :code.where_is_file() |> Path.dirname()
 
   defp by_module(binaries) do
     Map.new(binaries, fn binary ->

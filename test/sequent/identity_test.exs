@@ -103,16 +103,22 @@ defmodule Sequent.IdentityTest do
     assert key(program, :old, :q, 1) != key(program, :new, :q, 1)
   end
 
-  test "a large ring of functions is sorted quickly" do
+  test "a large ring of functions is sorted in few steps" do
     ring = fn last ->
       for n <- 0..299,
           into: "",
           do: "def f#{n}(x), do: {f#{rem(n + 1, 300)}(x), #{if n == 299, do: last, else: n}}\n"
     end
 
-    {time, program} = :timer.tc(fn -> indexed(ring.(299), ring.(":changed")) end)
+    [old, new] = for last <- [299, ":changed"], do: "defmodule Id do\n#{ring.(last)}\nend"
+    program = Versions.program(old, new)
+    {_, before} = Process.info(self(), :reductions)
+    :ok = Identity.index(program, %{})
+    {_, now} = Process.info(self(), :reductions)
+
     assert key(program, :old, :f0, 1) != key(program, :new, :f0, 1)
-    assert time < 20_000_000
+    # Steps, because a clock would measure the other tests too. It takes about ten million.
+    assert now - before < 100_000_000
   end
 
   test "changed defaults of a struct count for the code that builds one" do

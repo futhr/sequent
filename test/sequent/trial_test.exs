@@ -11,7 +11,7 @@ defmodule Sequent.TrialTest do
   @moduletag :engine
 
   setup_all do
-    {:ok, peer} = Peer.start([BrokenLaws |> :code.which() |> Path.dirname()])
+    {:ok, peer} = Peer.start(["_build/test/lib/sequent/ebin"])
     on_exit(fn -> Peer.stop(peer) end)
     program = Program.new(own: [BrokenLaws])
     opts = [jobs: 4, peer: peer]
