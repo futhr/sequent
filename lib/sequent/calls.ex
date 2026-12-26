@@ -5,17 +5,20 @@ defmodule Sequent.Calls do
   Works on the expanded form that `Sequent.Reader` returns, so aliases, imports and macros are resolved.
 
   A library function that receives a function also calls it. When that function is written on the spot, its body
-  is part of the code and is seen anyway. When it comes from elsewhere, the call counts as dynamic.
+  is part of the code and is seen anyway. When it comes from elsewhere, the call is listed as `:function`.
   """
 
   alias Sequent.Library
   alias Sequent.Program
 
   @typedoc """
-  A call: a named function, or `:dynamic` when the module, the name or the function value is only known when
-  the program runs, or `:receive`.
+  A call: a named function, or
+
+    * `:function` - a function value, such as an argument that is called;
+    * `:dynamic` - a call for which the module or the name is only known when the program runs;
+    * `:receive`.
   """
-  @type t :: {module(), atom(), arity()} | :dynamic | :receive
+  @type t :: {module(), atom(), arity()} | :function | :dynamic | :receive
 
   @doc "The calls that a function can make, or `nil` when there is no code for it."
   @spec of(Program.t(), Program.function_id()) :: [t()] | nil
@@ -114,6 +117,10 @@ defmodule Sequent.Calls do
     {node, if(meta[:no_parens], do: calls, else: [:dynamic | calls])}
   end
 
+  defp visit({{:., _, [_]}, _, arguments} = node, calls, _) when is_list(arguments) do
+    {node, [:function | calls]}
+  end
+
   defp visit({{:., _, _}, _, arguments} = node, calls, _) when is_list(arguments) do
     {node, [:dynamic | calls]}
   end
@@ -154,5 +161,5 @@ defmodule Sequent.Calls do
   # A module that says how to compare, as in `Enum.sort(dates, Date)`.
   defp passed_function(module) when is_atom(module), do: [{module, :compare, 2}]
   defp passed_function({order, module}) when is_atom(order), do: passed_function(module)
-  defp passed_function(_), do: [:dynamic]
+  defp passed_function(_), do: [:function]
 end

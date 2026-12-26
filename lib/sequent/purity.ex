@@ -23,6 +23,53 @@ defmodule Sequent.Purity do
     end)
   end
 
+  @doc """
+  Can this function be run on made-up arguments without harm?
+
+  Pure functions can. So can those that keep something in the process dictionary, because each call has a process of
+  its own. A function that arrives as an argument may be called too: it is one that `Sequent.Generate` made.
+  """
+  @spec harmless?(Program.t(), Program.function_id()) :: boolean()
+  def harmless?(program, {side, module, name, arity}) do
+    function = {Program.side_of(program, side, module), module, name, arity}
+
+    Program.remember(program, {:harmless, function}, fn -> contained(program, [function], %{}) end)
+  end
+
+  defp contained(_, [], _), do: true
+
+  defp contained(program, [:function | rest], seen), do: contained(program, rest, seen)
+  defp contained(_, [other | _], _) when is_atom(other), do: false
+
+  defp contained(program, [{side, module, name, arity} = function | rest], seen) do
+    known? =
+      is_map_key(seen, function) or Library.own_process?({module, name, arity}) or
+        (Library.purity({module, name, arity}) == :pure and
+           not Library.makes_function?({module, name, arity}))
+
+    cond do
+      known? -> contained(program, rest, seen)
+      Library.purity({module, name, arity}) != :unlisted -> false
+      true -> contained_code(program, side, function, rest, Map.put(seen, function, true))
+    end
+  end
+
+  defp contained_code(program, side, function, rest, seen) do
+    case Calls.of(program, function) do
+      nil ->
+        false
+
+      calls ->
+        next =
+          Enum.map(calls, fn
+            {module, name, arity} -> {Program.side_of(program, side, module), module, name, arity}
+            other -> other
+          end)
+
+        contained(program, next ++ rest, seen)
+    end
+  end
+
   @doc "Is everything that this piece of code calls pure?"
   @spec pure_code?(Program.t(), Program.side(), module(), Macro.t()) :: boolean()
   def pure_code?(program, side, module, code) do

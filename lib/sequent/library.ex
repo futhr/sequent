@@ -24,6 +24,31 @@ defmodule Sequent.Library do
     term_to_binary term_to_iovec tl trunc tuple_size tuple_to_list xor andalso orelse
   ]a
 
+  # The process dictionary. A process that is started for one call takes it along when it ends.
+  @own_process [
+    {Process, :get, 0},
+    {Process, :get, 1},
+    {Process, :get, 2},
+    {Process, :get_keys, 0},
+    {Process, :get_keys, 1},
+    {Process, :put, 2},
+    {Process, :delete, 1},
+    {:erlang, :get, 0},
+    {:erlang, :get, 1},
+    {:erlang, :get_keys, 0},
+    {:erlang, :get_keys, 1},
+    {:erlang, :put, 2},
+    {:erlang, :erase, 0},
+    {:erlang, :erase, 1}
+  ]
+
+  @makes_function [
+    {:erlang, :make_fun, 3},
+    {Function, :capture, 3},
+    {:erlang, :binary_to_term, 1},
+    {:erlang, :binary_to_term, 2}
+  ]
+
   # These end the calculation. They have no effect on anything else.
   @raising [error: 1, error: 2, error: 3, raise: 3, throw: 1, exit: 1, nif_error: 1, nif_error: 2]
 
@@ -58,6 +83,10 @@ defmodule Sequent.Library do
     {:crypto, :exor, 2},
     {:io_lib, :format, 2},
     {:io_lib, :printable_list, 1},
+    {:io_lib_format, :fwrite_g, 1},
+    {:erlang, :decode_packet, 3},
+    {:calendar, :datetime_to_gregorian_seconds, 1},
+    {:calendar, :gregorian_seconds_to_datetime, 1},
     {:calendar, :date_to_gregorian_days, 1},
     {:calendar, :date_to_gregorian_days, 3},
     {:calendar, :day_of_the_week, 1},
@@ -179,8 +208,10 @@ defmodule Sequent.Library do
       :unlisted
   """
   @spec purity(mfa()) :: :pure | :effect | :unlisted
-  def purity({:erlang, name, arity}) do
-    if name in @erlang or {name, arity} in @raising, do: :pure, else: :unlisted
+  def purity({:erlang, name, arity} = function) do
+    if function in @single or name in @erlang or {name, arity} in @raising,
+      do: :pure,
+      else: :unlisted
   end
 
   def purity({module, _, _}) when module in @erlang_modules, do: :pure
@@ -192,6 +223,21 @@ defmodule Sequent.Library do
       _ -> :unlisted
     end
   end
+
+  @doc """
+  Does this function touch nothing but the process that calls it?
+
+      iex> Sequent.Library.own_process?({Process, :put, 2})
+      true
+      iex> Sequent.Library.own_process?({Process, :register, 2})
+      false
+  """
+  @spec own_process?(mfa()) :: boolean()
+  def own_process?(function), do: function in @own_process
+
+  @doc "Does this function make a function value out of names? Calling that can do anything."
+  @spec makes_function?(mfa()) :: boolean()
+  def makes_function?(function), do: function in @makes_function
 
   @doc "The modules of Elixir's standard library that are listed as pure, with their exceptions."
   @spec elixir_modules() :: %{module() => [{atom(), arity()}]}
