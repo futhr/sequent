@@ -86,10 +86,30 @@ defmodule Sequent.Generate do
     context = %{program: program, literals: Keyword.get(opts, :literals, @no_literals)}
 
     seeded(Keyword.get(opts, :seed, 0), fn ->
-      {:ok, for(n <- 1..count//1, do: Enum.map(types, &value(&1, context, size(n))))}
+      {:ok, for(n <- 1..count//1, do: together(types, context, size(n)))}
     end)
   catch
     {:sequent, :no_generator} -> {:error, :no_generator}
+  end
+
+  # The arguments of a call, or the elements of a tuple. Two equal ones are rare among random values, and code often has a
+  # case for them. So now and then one is taken over from another. An integer is sometimes taken over as a float: the two are
+  # equal, but not the same.
+  defp together(types, context, size) do
+    values = Enum.map(types, &value(&1, context, size))
+
+    if match?([_, _ | _], values) and uniform(6) == 1 do
+      from = Enum.at(values, uniform(length(values)) - 1)
+      to = uniform(length(values)) - 1
+      as_float? = is_integer(from) and abs(from) < 1_000_000 and uniform(2) == 1
+      taken = if as_float?, do: from / 1, else: from
+
+      if Member.of?(context.program, taken, Enum.at(types, to)) == true,
+        do: List.replace_at(values, to, taken),
+        else: values
+    else
+      values
+    end
   end
 
   # The first inputs are small. Later ones grow, and start again.
@@ -175,7 +195,7 @@ defmodule Sequent.Generate do
     do: List.to_tuple(some({:form, :any}, context, {depth + 1, 3}))
 
   defp form({:tuple, types}, context, size),
-    do: List.to_tuple(Enum.map(types, &value(&1, context, deeper(size))))
+    do: types |> together(context, deeper(size)) |> List.to_tuple()
 
   defp form(:map, context, {depth, _}) do
     pair = {:form, {:tuple, [{:form, :any}, {:form, :any}]}}
@@ -186,7 +206,7 @@ defmodule Sequent.Generate do
   defp form(:struct, _, _), do: pick([1..3, MapSet.new([1]), %URI{path: "a"}])
 
   defp form({:function, arity, result}, context, size),
-    do: constant(arity || uniform(3) - 1, value(result || {:form, :any}, context, deeper(size)))
+    do: made(arity || uniform(3) - 1, plan(result || {:form, :any}, arity, context, deeper(size)))
 
   defp form({:union, types}, context, size), do: union(types, context, size)
   defp form({:partly, _, _, narrower}, context, size), do: value(narrower, context, size)
@@ -312,12 +332,49 @@ defmodule Sequent.Generate do
 
   @doc "A function that ignores its arguments. `source/1` can write it down."
   @spec constant(arity(), term()) :: (... -> term())
-  def constant(0, value), do: fn -> value end
-  def constant(1, value), do: fn _ -> value end
-  def constant(2, value), do: fn _, _ -> value end
-  def constant(3, value), do: fn _, _, _ -> value end
-  def constant(4, value), do: fn _, _, _, _ -> value end
-  def constant(_, _), do: throw({:sequent, :no_generator})
+  def constant(arity, value), do: made(arity, {[], {:value, value}})
+
+  # What a made function does: answers for some arguments, and one for all others. That is either a value, or a tuple with
+  # the arguments in it. All of it is in one variable, so that it can be read from the function again.
+  defp made(0, plan), do: fn -> answer(plan, []) end
+  defp made(1, plan), do: fn a -> answer(plan, [a]) end
+  defp made(2, plan), do: fn a, b -> answer(plan, [a, b]) end
+  defp made(3, plan), do: fn a, b, c -> answer(plan, [a, b, c]) end
+  defp made(4, plan), do: fn a, b, c, d -> answer(plan, [a, b, c, d]) end
+  defp made(_, _), do: throw({:sequent, :no_generator})
+
+  defp answer({answers, otherwise}, arguments) do
+    case {Enum.find(answers, &(elem(&1, 0) === arguments)), otherwise} do
+      {{_, value}, _} -> value
+      {nil, {:value, value}} -> value
+      {nil, :arguments} -> List.to_tuple(arguments)
+    end
+  end
+
+  defp plan(result, arity, context, size) do
+    otherwise =
+      if arity != 0 and result == {:form, :any} and uniform(3) == 1,
+        do: :arguments,
+        else: {:value, value(result, context, size)}
+
+    answers =
+      for _ <- 1..(uniform(3) - 1)//1, arity not in [0, nil] do
+        {for(_ <- 1..arity, do: anything(context, @deepest, 1)), value(result, context, size)}
+      end
+
+    {Enum.uniq_by(answers, &elem(&1, 0)), otherwise}
+  end
+
+  defp plan_of(function) do
+    with true <- is_function(function),
+         {:module, __MODULE__} <- :erlang.fun_info(function, :module),
+         {:env, [{answers, otherwise}]} <- :erlang.fun_info(function, :env) do
+      {:arity, arity} = :erlang.fun_info(function, :arity)
+      {arity, {answers, otherwise}}
+    else
+      _ -> nil
+    end
+  end
 
   @doc """
   Writes a value as Elixir source, or says that it cannot be written.
@@ -326,6 +383,13 @@ defmodule Sequent.Generate do
       {:ok, "[1, fn _ -> :a end]"}
       iex> Sequent.Generate.source({make_ref()})
       :error
+
+  The functions that this module makes are written as they behave:
+
+      fn
+        0 -> :a
+        a -> {a}
+      end
   """
   @spec source(term()) :: {:ok, String.t()} | :error
   def source(value) do
@@ -335,12 +399,16 @@ defmodule Sequent.Generate do
   end
 
   defp quoted(value) when is_function(value) do
-    with {:module, __MODULE__} <- :erlang.fun_info(value, :module),
-         {:env, [constant]} <- :erlang.fun_info(value, :env) do
-      {:arity, arity} = :erlang.fun_info(value, :arity)
-      {:fn, [], [{:->, [], [List.duplicate({:_, [], nil}, arity), quoted(constant)]}]}
-    else
-      _ -> named_function(value)
+    case plan_of(value) do
+      {arity, {answers, otherwise}} ->
+        clauses =
+          for {arguments, value} <- answers,
+              do: {:->, [], [Enum.map(arguments, &quoted/1), quoted(value)]}
+
+        {:fn, [], Enum.concat(clauses, [last_clause(arity, otherwise)])}
+
+      nil ->
+        named_function(value)
     end
   end
 
@@ -392,6 +460,14 @@ defmodule Sequent.Generate do
 
   defp quoted(value), do: value
 
+  defp last_clause(arity, {:value, value}),
+    do: {:->, [], [List.duplicate({:_, [], nil}, arity), quoted(value)]}
+
+  defp last_clause(arity, :arguments) do
+    names = for name <- Enum.take([:a, :b, :c, :d], arity), do: {name, [], nil}
+    {:->, [], [names, {:{}, [], names}]}
+  end
+
   defp improper([head | tail]) when is_list(tail), do: [quoted(head) | improper(tail)]
   defp improper([head | tail]), do: [{:|, [], [quoted(head), quoted(tail)]}]
 
@@ -436,7 +512,7 @@ defmodule Sequent.Generate do
     candidates =
       for {argument, position} <- Enum.with_index(arguments),
           smaller <- smaller(argument),
-          Member.of?(program, smaller, Enum.at(types, position)) == true,
+          is_function(smaller) or Member.of?(program, smaller, Enum.at(types, position)) == true,
           do: List.replace_at(arguments, position, smaller)
 
     candidates = Enum.take(candidates, attempts)
@@ -535,12 +611,33 @@ defmodule Sequent.Generate do
     without ++ inside
   end
 
+  # A simpler function gives only what this one gives too, so it has the same type.
+  defp smaller(value) when is_function(value) do
+    case plan_of(value) do
+      {arity, {answers, otherwise}} when answers != [] ->
+        constant = for {_, value} <- answers, do: {[], {:value, value}}
+        fewer = for answer <- answers, do: {List.delete(answers, answer), otherwise}
+        Enum.map([{[], otherwise} | constant] ++ fewer, &made(arity, &1))
+
+      _ ->
+        []
+    end
+  end
+
   defp smaller(_), do: []
 
   # -- Randomness and literals -------------------------------------------------------------------
 
   defp uniform(n), do: :rand.uniform(n)
   defp pick(list), do: Enum.at(list, uniform(length(list)) - 1)
+
+  @doc "The literals in the code of several functions."
+  @spec all_literals(Program.t(), [Program.function_id()]) :: literals()
+  def all_literals(program, functions) do
+    functions
+    |> Enum.map(&literals(program, &1))
+    |> Enum.reduce(@no_literals, &Map.merge(&1, &2, fn _, a, b -> Enum.uniq(b ++ a) end))
+  end
 
   @doc "The literals in the code of a function."
   @spec literals(Program.t(), Program.function_id()) :: literals()
