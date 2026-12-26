@@ -99,8 +99,9 @@ flowchart LR
 
 ### Finding examples
 
-- **SQ07-R22** Z3 may be used to find examples, because it gives them for maps where cvc5 does not. It is
-  optional. Nothing that it says is reported unless a run of the real code confirms it.
+- **SQ07-R22** When a question stays open, the same session is asked for values with which it is open. It is asked at most five times
+  for one question, because the parts of a value have to be asked for one after the other. The values are only arguments to try. Nothing
+  that the engine says is reported unless a run of the real code confirms it. A second engine for this was considered and is not needed.
 
 ### Certificates that nobody needs
 
@@ -142,6 +143,7 @@ flowchart LR
 | Commands that occurred in those 140 proofs | The five of SQ07-R19 |
 | A proof that brings its own rules with `include` | Ethos accepts it, the scan rejects it |
 | Same answers on macOS and Linux | 945 of 945 cases |
+| Answers of five public libraries and of Elixir itself that were lost because there was no proof for a closed question | 0 of 3,220 |
 
 A search question takes about 3 ms and writing a proof about 20 ms (medians). Checking it against
 the problem takes 36 ms, and 245 ms at most. The figures are from
@@ -184,7 +186,7 @@ misbehaves on command.
 | SQ07-T10 | No engine is left after stop, `System.halt/1`, a crash of the owner, and `kill -9` of the VM | R15 |
 | SQ07-T11 | An engine that says "closed" for a false case never causes `proved` | R16 R17 R21 |
 | SQ07-T12 | Changed goal, removed assertion, extra assumption, proof of another problem, a proof with `include` or a declaration, one with a `trust` step, one marked `incomplete` | R18 R19 R20 |
-| SQ07-T13 | Verdicts are the same with and without Z3 installed, except that more may be refuted | R22 |
+| SQ07-T13 | Values that do not fail when the code is run, values of all kinds, values from an engine that hangs, dies or says something else: none of them causes `refuted` | R22 |
 | SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | R9 R11 R13 |
 | SQ07-T15 | A claim with a place that can fail asks for no certificate; one that is proved has one for each place that was left out; an engine that lies about a place proves nothing | R16 R23 |
 | SQ07-T16 | The same answers and counts with and without helpers, also when most questions run out of steps; nobody helps while everybody is busy | R13 R24 |
