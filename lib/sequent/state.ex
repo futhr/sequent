@@ -759,24 +759,34 @@ defmodule Sequent.State do
 
   @doc "From here on, something has raised if the condition holds."
   @spec raise_if(t(), Term.t(), term()) :: t()
-  def raise_if(state, false, _), do: state
+  def raise_if(state, cause, reason), do: raise_if(state, cause, reason, nil)
 
-  def raise_if(state, cause, reason) do
+  defp raise_if(state, false, _, _), do: state
+
+  # `inside` is a site that was found while something was read apart. It keeps its place.
+  defp raise_if(state, cause, reason, inside) do
     {condition, state} = name(state, cause, :Bool)
     earlier = Term.any([state.before, state.raised])
 
     site = %{
       when: Term.all([Term.negate(earlier), condition | state.path]),
       reason: reason,
-      at: position(state),
+      at: if(inside, do: inside.at, else: position(state)),
       cause: cause,
-      written_in: state.module
+      written_in: if(inside, do: inside.written_in, else: state.module)
     }
 
     {raised, state} = name(state, Term.any([state.raised, condition]), :Bool)
     sites = if site.when == false, do: state.sites, else: [site | state.sites]
     %{state | raised: raised, sites: sites}
   end
+
+  @doc """
+  A site that `sites_apart/2` found counts here as well, under one more condition.
+  """
+  @spec raise_inside(t(), site(), Term.t()) :: t()
+  def raise_inside(state, site, condition),
+    do: raise_if(state, Term.all([condition, site.when]), site.reason, site)
 
   @doc "Is this about something that was not understood? It may raise, and it may just as well run forever."
   @spec unknown_reason?(term()) :: boolean()
@@ -871,7 +881,8 @@ defmodule Sequent.State do
   Gives the value and the condition that it does not return. This is only right for something pure. When the result is used
   only under some condition, that can be told, and is then known while it is read.
   """
-  @spec apart(t(), (t() -> {Value.t(), t()}), Term.t()) :: {Value.t(), Term.t(), t()}
+  @spec apart(t(), (t() -> {result, t()}), Term.t()) :: {result, Term.t(), t()}
+        when result: term()
   def apart(state, fun, condition \\ true) do
     path = if condition == true, do: [], else: [condition]
     {value, inner} = fun.(%{state | raised: false, before: false, path: path})
@@ -883,6 +894,18 @@ defmodule Sequent.State do
          sites: state.sites,
          history: state.history
      }}
+  end
+
+  @doc "Reads something like `apart/2`, also when it has effects, and gives the places at which it can go wrong."
+  @spec sites_apart(t(), (t() -> {Value.t(), t()})) :: {[site()], t()}
+  def sites_apart(state, fun) do
+    {sites, _, read} =
+      apart(%{state | sites: []}, fn inner ->
+        {_, inner} = fun.(inner)
+        {inner.sites, inner}
+      end)
+
+    {sites, %{read | sites: state.sites}}
   end
 
   @doc "Reads something whose variables are gone afterwards."

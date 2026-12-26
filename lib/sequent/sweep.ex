@@ -20,6 +20,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Engine.Session
   alias Sequent.Errors
   alias Sequent.Eval.Call
+  alias Sequent.Eval.Handed
   alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Specs
@@ -438,6 +439,7 @@ defmodule Sequent.Sweep do
   defp ask_read(state, asked, arguments, {result, scope}, session) do
     function = asked.function
     {value, state} = Call.read(state, function, Enum.map(arguments, &elem(&1, 0)))
+    state = Handed.out(state, function, value, {result, scope})
 
     {returns, session} =
       if asked.result?,

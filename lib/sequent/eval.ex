@@ -12,6 +12,7 @@ defmodule Sequent.Eval do
   alias Sequent.Calls
   alias Sequent.Eval.Bits
   alias Sequent.Eval.Call
+  alias Sequent.Eval.Handed
   alias Sequent.Eval.Pattern
   alias Sequent.Eval.Try
   alias Sequent.Identity
@@ -488,7 +489,7 @@ defmodule Sequent.Eval do
   # One step whose result depends on the text and on the values that it takes from outside.
   defp not_understood(state, what, code) do
     {text, taken, state} = text(state, code, nil)
-    state = State.note_unknown(state, what)
+    state = state |> Handed.inside(code, taken) |> State.note_unknown(what)
     key = {:code, what, text}
 
     if Purity.pure_code?(state.program, state.side, state.module, code) and code != nil do

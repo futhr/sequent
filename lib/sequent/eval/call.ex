@@ -20,6 +20,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Calls
   alias Sequent.Contract
   alias Sequent.Eval
+  alias Sequent.Eval.Handed
   alias Sequent.Identity
   alias Sequent.Library
   alias Sequent.Models
@@ -264,6 +265,7 @@ defmodule Sequent.Eval.Call do
   def value(state, %Value{known: {:function, {:given, types, result}}} = function, arguments) do
     if length(types) == length(arguments) do
       key = {:given, length(types)}
+      state = Handed.over(state, nil, arguments)
       {value, raises, state} = State.answer(state, key, [function | arguments])
       {fits, state} = fits(state, types, arguments)
       {allowed, state} = Types.assume(state, result, value)
@@ -376,7 +378,12 @@ defmodule Sequent.Eval.Call do
       {value, raises, state} = pure_unknown(state, function, arguments)
       {value, State.raise_if(state, raises, {:unknown_call, as_written(state, function)})}
     else
-      {key, state} = state |> note_unread(function, arguments) |> key(function)
+      {key, state} =
+        state
+        |> Handed.over(function, arguments)
+        |> note_unread(function, arguments)
+        |> key(function)
+
       {value, raises, state} = State.effect(state, {:call, key}, arguments)
       {value, state} = State.name_value(state, value)
       {value, state} = result_facts(state, function, arguments, value, raises)
@@ -398,7 +405,12 @@ defmodule Sequent.Eval.Call do
   defp as_written(_, {_, module, name, arity}), do: {module, name, arity}
 
   defp pure_unknown(state, {_, module, name, arity} = function, arguments) do
-    {key, state} = state |> note_unread(function, arguments) |> key(function)
+    {key, state} =
+      state
+      |> Handed.over(function, arguments)
+      |> note_unread(function, arguments)
+      |> key(function)
+
     {value, raises, state} = State.answer(state, key, arguments)
     state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
 
@@ -711,7 +723,9 @@ defmodule Sequent.Eval.Call do
   # -- Unknown calls -----------------------------------------------------------------------------
 
   defp ask(state, key, values, what) do
-    {value, raises, state} = state |> State.note_unknown(what) |> State.effect(key, values)
+    {value, raises, state} =
+      state |> Handed.over(nil, values) |> State.note_unknown(what) |> State.effect(key, values)
+
     {value, state} = State.name_value(state, value)
     {value, State.raise_if(state, raises, {:unknown, what})}
   end

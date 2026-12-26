@@ -29,6 +29,7 @@ defmodule Sequent.Termination do
   alias Sequent.Contract
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
+  alias Sequent.Eval.Handed
   alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Specs
@@ -147,7 +148,7 @@ defmodule Sequent.Termination do
   defp check_one(
          program,
          {side, module, _, _} = function,
-         {types, _, bounds},
+         {types, result, bounds},
          {ensured, follow?},
          session
        ) do
@@ -170,7 +171,8 @@ defmodule Sequent.Termination do
 
     state = if follow?, do: Call.follow(state, function, arguments), else: state
     {allowed, state} = Call.allowed(state, function, arguments)
-    {_, state} = state |> State.fact(allowed) |> Call.read(function, arguments)
+    {value, state} = state |> State.fact(allowed) |> Call.read(function, arguments)
+    state = Handed.out(state, function, value, {result, scope})
 
     case for %{function: ^function} = call <- state.calls, do: call do
       [] ->

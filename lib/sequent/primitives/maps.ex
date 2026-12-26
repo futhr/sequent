@@ -3,6 +3,7 @@ defmodule Sequent.Primitives.Maps do
 
   alias Sequent.Eval
   alias Sequent.Eval.Call
+  alias Sequent.Eval.Handed
   alias Sequent.Primitives
   alias Sequent.State
   alias Sequent.Term
@@ -181,6 +182,8 @@ defmodule Sequent.Primitives.Maps do
         State.choose(state, missing, default, value)
       end,
       fn state ->
+        # The key can be a function.
+        state = Handed.over(state, nil, [container, key, default])
         state = State.note_unknown(state, {:call, {Access, :get, 3}})
         {value, raises, state} = State.effect(state, {:access, :get}, [container, key, default])
         {value, State.raise_if(state, raises, {:unknown_call, {Access, :get, 3}})}

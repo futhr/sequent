@@ -106,6 +106,9 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   only: to leave out a place at which nothing can go wrong while it holds.
 - **SQ06-R24** A call that breaks a `@requires` does not raise, and nobody promised anything about its result. A claim about the result
   of the caller is then `unknown`, and not `proved_if_returns`.
+- **SQ06-R25** A function value can break a `@requires` after it was handed to code that is not read: as an argument, as a part of one, in
+  a comprehension, or in the result. It is read once for what it can get there. That is an element of the collection, what the `@spec` of a
+  function of the project says, or anything at all. A call in it that may break the condition is reported at its own line.
 
 ## Trusted parts
 
@@ -174,6 +177,7 @@ to break it, and what they find joins the set.
 | SQ06-T11 | Callers that break a `@requires`, one of them inside a `rescue`; contracts that call themselves or each other; claims about a function outside of its `@requires` | R7 R19 R20 |
 | SQ06-T12 | A claim that holds without the `@spec` of a callee does not name it; one that needs it does. A function that raises for a value outside of its own `@spec` can still raise | R21 R22 |
 | SQ06-T13 | A function that is called in two branches, where only one of them keeps its `@requires`; its result breaks its `@spec` in the other one. The twin that keeps it is proved | R23 R24 |
+| SQ06-T14 | 18 ways to hand on a function that breaks a `@requires`, and 11 twins that keep it; what library functions give to a function is compared with the real ones; random functions with conditions and their callers, without any runs | R7 R23 R24 R25 |
 
 ## Sources
 
