@@ -17,10 +17,10 @@ defmodule Sequent.Sweep do
   alias Sequent.Claim
   alias Sequent.Contract
   alias Sequent.Earlier
-  alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Errors
   alias Sequent.Eval.Call
+  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Specs
   alias Sequent.State
@@ -75,8 +75,6 @@ defmodule Sequent.Sweep do
     # An answer that cannot get better is final at once. The others wait until all that they lean on is settled.
     early = fn answers -> answers |> Enum.filter(&final?/1) |> Enum.each(report) end
 
-    Twin.prepare(program, with_twin(program, functions), opts[:peer])
-
     with {:ok, answers} <- checked(program, functions, early, opts),
          {:ok, needs} <- Termination.collect(program, waiting(answers), opts),
          {:ok, %{kept: kept, refuted: refuted}} <- settle_specs(program, answers, needs, opts) do
@@ -102,14 +100,6 @@ defmodule Sequent.Sweep do
     end
   end
 
-  # Conditions and examples are only in the twin of a module.
-  defp with_twin(program, functions) do
-    for {_, module, _, _} = function <- functions,
-        Enum.any?([:requires, :example], &(Contract.of(program, function, &1) != [])),
-        uniq: true,
-        do: module
-  end
-
   defp final?(%{verdict: :refuted}), do: true
   defp final?(%{verdict: :proved}), do: true
   defp final?(_), do: false
@@ -125,14 +115,28 @@ defmodule Sequent.Sweep do
   end
 
   defp checked(program, functions, report, opts) do
-    with {:ok, answers} <-
-           Engine.map(functions, opts, fn function, session ->
-             {answers, session} = check(program, function, session, opts)
-             report.(answers)
-             {answers, session}
-           end) do
-      {:ok, Enum.concat(answers)}
-    end
+    work = %{
+      before: &prepare(program, &1, opts),
+      known: report,
+      ask: fn function, session ->
+        {answers, session} = check(program, function, session, opts)
+        report.(answers)
+        {answers, session}
+      end
+    }
+
+    with {:ok, answers} <- Kept.each(program, {{:sweep, opts[:runs]}, functions}, opts, work),
+         do: {:ok, Enum.concat(answers)}
+  end
+
+  defp prepare(program, functions, opts) do
+    modules =
+      for {_, module, _, _} = function <- functions,
+          Trial.needs_twin?(program, function),
+          uniq: true,
+          do: module
+
+    Twin.prepare(program, modules, opts[:peer])
   end
 
   defp settle_specs(program, answers, needs, opts) do
@@ -155,7 +159,13 @@ defmodule Sequent.Sweep do
     key = &{:keeps_spec, &1, Keyword.take(opts, [:ensured, :runs])}
     missing = Enum.filter(ids, &(Program.recall(program, key.(&1)) == :error))
 
-    with {:ok, answers} <- Engine.map(missing, opts, &keeps_spec(program, &1, &2, opts)) do
+    work = %{
+      before: fn ids -> prepare(program, Enum.map(ids, &Generic.function/1), opts) end,
+      known: & &1,
+      ask: &keeps_spec(program, &1, &2, opts)
+    }
+
+    with {:ok, answers} <- Kept.each(program, {{:keeps_spec, opts[:runs]}, missing}, opts, work) do
       for {id, answer} <- Enum.zip(missing, answers), do: Program.put(program, key.(id), answer)
       {:ok, Map.new(ids, &{&1, program |> Program.recall(key.(&1)) |> elem(1)})}
     end

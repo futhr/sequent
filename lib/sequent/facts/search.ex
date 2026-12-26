@@ -19,6 +19,7 @@ defmodule Sequent.Facts.Search do
   alias Sequent.Generate
   alias Sequent.Peer
   alias Sequent.Program
+  alias Sequent.Reads
   alias Sequent.Runner
   alias Sequent.Types.Form
 
@@ -165,9 +166,10 @@ defmodule Sequent.Facts.Search do
     end
   end
 
-  defp search_in(work, nil), do: search(work)
-
-  defp search_in(work, peer), do: Peer.call(peer, __MODULE__, :search, [work])
+  defp search_in(work, peer) do
+    Reads.note(:ran)
+    if peer, do: Peer.call(peer, __MODULE__, :search, [work]), else: search(work)
+  end
 
   # Deep recursion over a large number takes too long to be of use here.
   defp small?(term) when is_integer(term), do: abs(term) <= @largest_number

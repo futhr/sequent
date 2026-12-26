@@ -31,7 +31,8 @@ and the kind of claim to check again.
 - Nothing is proved about a function that never returned in any run, and nothing that was refuted is taken for granted in
   another proof.
 - Answers are kept between runs. A module about which nothing can have changed is not checked again, and in a module that
-  did change, no question is asked twice. `mix sequent --fresh` does without them.
+  did change, no question is asked twice. The sweep only looks again at functions for which something that they need has
+  changed. `mix sequent --fresh` does without all that.
 - Idle workers help with functions that need many questions.
 - The input with which a claim failed is tried first in the next run, so a repair is tried with the very call that was shown.
 - `.sequent.exs` lists claims that a project accepts without a proof, each with a reason. An entry that is not needed any more is

@@ -90,6 +90,24 @@ defmodule Sequent.Reader do
     {name, meta[:version] || {meta[:counter], context}}
   end
 
+  @doc """
+  A type, or several, without the lines on which they stand.
+
+      iex> Sequent.Reader.without_positions({:type, 7, :list, [{:remote_type, {8, 3}, [{:atom, 8, String}, {:atom, 8, :t}, []]}]})
+      {:type, 0, :list, [{:remote_type, 0, [{:atom, 0, String}, {:atom, 0, :t}, []]}]}
+  """
+  @spec without_positions(term()) :: term()
+  def without_positions({kind, _, part}), do: {kind, 0, without_positions(part)}
+
+  def without_positions({kind, _, name, parts}),
+    do: {kind, 0, without_positions(name), without_positions(parts)}
+
+  def without_positions({kind, _, operator, left, right}),
+    do: {kind, 0, operator, without_positions(left), without_positions(right)}
+
+  def without_positions(types) when is_list(types), do: Enum.map(types, &without_positions/1)
+  def without_positions(other), do: other
+
   defp debug_info(binary) do
     case :beam_lib.chunks(binary, [:debug_info]) do
       {:ok, {module, [debug_info: {:debug_info_v1, backend, data}]}} ->

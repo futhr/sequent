@@ -17,6 +17,7 @@ defmodule Sequent.Contract do
 
   alias Sequent.Program
   alias Sequent.Reader
+  alias Sequent.Reads
 
   @enforce_keys [:kind, :module, :name, :arity, :index, :function, :line]
   defstruct [:kind, :module, :name, :arity, :index, :function, :line, :text]
@@ -93,9 +94,14 @@ defmodule Sequent.Contract do
   def of(%Program{versions: %{old: [_ | _]}}, _, _), do: []
 
   def of(program, {_, module, name, arity}, kind) do
-    by_function =
-      Program.remember(program, {:contracts, module}, fn ->
-        program |> all(module) |> Enum.group_by(&{&1.name, &1.arity, &1.kind})
+    # What was written for other functions has no part in the answer.
+    Program.note(program, :contracts, module, {name, arity})
+
+    {by_function, _} =
+      Reads.collect(fn ->
+        Program.remember(program, {:contracts, module}, fn ->
+          program |> all(module) |> Enum.group_by(&{&1.name, &1.arity, &1.kind})
+        end)
       end)
 
     Map.get(by_function, {name, arity, kind}, [])
@@ -134,6 +140,15 @@ defmodule Sequent.Contract do
       do: {text, [{meta, arguments, guards, {:__block__, block, rest}}]}
 
   def unpack(clauses), do: {nil, clauses}
+
+  @doc "The function or the law to which something belongs that is kept under this name. The options belong to none."
+  @spec subject(atom()) :: Reader.name() | nil
+  def subject(@options), do: nil
+
+  def subject(kept) do
+    %{name: name, arity: arity} = parse(nil, {kept, 0}, 0)
+    {name, arity}
+  end
 
   # "sequent ensures pick/2 0"
   defp parse(module, {kept, arity}, line) do

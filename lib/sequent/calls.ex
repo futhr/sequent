@@ -10,6 +10,7 @@ defmodule Sequent.Calls do
 
   alias Sequent.Library
   alias Sequent.Program
+  alias Sequent.Reader
 
   @typedoc """
   A call: a named function, or
@@ -74,6 +75,31 @@ defmodule Sequent.Calls do
     {_, calls} = Macro.prewalk(code, [], &visit(&1, &2, context))
     Enum.uniq(calls)
   end
+
+  @doc """
+  The names of functions that a function calls in a module which is only known when the program runs, or `:any` when such a
+  name is not known either.
+  """
+  @spec unknown(Program.t(), Program.function_id()) :: [Reader.name()] | :any
+  def unknown(program, {side, module, _, _} = function) do
+    context = %{program: program, side: side, module: module}
+
+    parts =
+      for {_, _, guards, body} <- Program.clauses(program, function) || [], do: [guards, body]
+
+    {_, found} =
+      Macro.prewalk(parts, [], fn node, found ->
+        {inside, calls} = visit(node, [], context)
+        {inside, if(:dynamic in calls, do: [name(node) | found], else: found)}
+      end)
+
+    if :any in found, do: :any, else: Enum.uniq(found)
+  end
+
+  defp name({{:., _, [_, name]}, _, arguments}) when is_atom(name) and name != :apply,
+    do: {name, length(arguments)}
+
+  defp name(_), do: :any
 
   @doc """
   The calls that one node of the code makes, without those inside of it, and what is left to look at. `context` has the

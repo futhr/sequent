@@ -409,11 +409,8 @@ defmodule Sequent.Facts do
     end
   end
 
-  defp runnable(program, {_, module, name, arity}) do
-    if MapSet.member?(Program.exports(program, :new, module), {name, arity}),
-      do: module,
-      else: Twin.of(program, module)
-  end
+  defp runnable(program, {_, module, _, _} = function),
+    do: if(Program.public?(program, function), do: module, else: Twin.of(program, module))
 
   @names ~w(x y z u v w a b c d e f)a
 

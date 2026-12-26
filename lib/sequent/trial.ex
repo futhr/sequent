@@ -18,6 +18,7 @@ defmodule Sequent.Trial do
   alias Sequent.Purity
   alias Sequent.Purity.Passed
   alias Sequent.Reader
+  alias Sequent.Reads
   alias Sequent.Runner
   alias Sequent.Twin
   alias Sequent.Types.Form
@@ -68,7 +69,7 @@ defmodule Sequent.Trial do
   def run(program, {side, module, name, arity} = function, {types, result, bounds}, count, peer) do
     scope = Form.scope(side, module, bounds)
     requires = conditions(program, function)
-    twin = if side == :new, do: Twin.of(program, module)
+    twin = if side == :new and in_twin?(program, function, requires), do: Twin.of(program, module)
 
     call =
       if Purity.pure?(program, function) and there?(program, [function | requires], peer),
@@ -93,6 +94,22 @@ defmodule Sequent.Trial do
         {call, passing(twin, requires, peer)}
       )
     end
+  end
+
+  # A condition is only there. A private function is run there as well, but no twin is made just for that.
+  defp in_twin?(_, _, [_ | _]), do: true
+  defp in_twin?(%{versions: %{old: [_ | _]}}, _, []), do: false
+
+  defp in_twin?(program, {_, module, _, _} = function, []),
+    do: Contract.options(program, module) != nil and not Program.public?(program, function)
+
+  @doc """
+  Does running this function take the twin of its module? Then `Sequent.Twin.prepare/3` has to make it first.
+  """
+  @spec needs_twin?(Program.t(), Program.function_id()) :: boolean()
+  def needs_twin?(program, function) do
+    Contract.of(program, function, :example) != [] or
+      in_twin?(program, function, Contract.of(program, function, :requires))
   end
 
   @doc """
@@ -149,8 +166,8 @@ defmodule Sequent.Trial do
   end
 
   # How to call the function, or `nil`.
-  defp call(program, {side, module, name, arity}, {twin, requires}, peer) do
-    public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
+  defp call(program, {_, module, name, arity} = function, {twin, requires}, peer) do
+    public? = Program.public?(program, function)
 
     cond do
       public? and requires == [] -> calls({module, name, arity}, peer)
@@ -186,9 +203,9 @@ defmodule Sequent.Trial do
   defp goal_plan(_, twin, %{function: nil} = goal),
     do: plan(twin, goal.requires, {twin, elem(goal.body, 2)})
 
-  defp goal_plan(program, twin, %{function: {side, module, name, arity}} = goal) do
-    public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
-    plan = plan(twin, goal.requires, {if(public?, do: module, else: twin), name})
+  defp goal_plan(program, twin, %{function: {_, module, name, _}} = goal) do
+    owner = if Program.public?(program, goal.function), do: module, else: twin
+    plan = plan(twin, goal.requires, {owner, name})
     %{plan | ensures: elem(goal.body, 2)}
   end
 
@@ -197,9 +214,9 @@ defmodule Sequent.Trial do
   defp there?(program, functions, peer) do
     needed =
       for function <- functions,
-          {side, module, name, arity} <- Calls.reachable(program, function),
+          {_, module, name, arity} = callee <- Calls.reachable(program, function),
           Program.own?(program, module),
-          MapSet.member?(Program.exports(program, side, module), {name, arity}),
+          Program.public?(program, callee),
           uniq: true,
           do: {module, name, arity}
 
@@ -280,10 +297,15 @@ defmodule Sequent.Trial do
     end
   end
 
-  defp calls({module, name, _}, nil),
-    do: fn inputs -> Runner.each(inputs, &apply(module, name, &1)) end
+  defp calls({module, name, _} = function, peer) do
+    fn inputs ->
+      Reads.note(:ran)
 
-  defp calls(function, peer), do: fn inputs -> peer |> Peer.run([{function, inputs}]) |> hd() end
+      if peer,
+        do: peer |> Peer.run([{function, inputs}]) |> hd(),
+        else: Runner.each(inputs, &apply(module, name, &1))
+    end
+  end
 
   @doc """
   The same trial with other arguments. Those that do not certainly fit the types are left out, and those that do not pass

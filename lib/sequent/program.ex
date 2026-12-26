@@ -11,18 +11,24 @@ defmodule Sequent.Program do
 
   A module that only one of the versions has does not exist on the other side. It is not looked for on the
   code path either, where a leftover from another build could be found.
+
+  A program that was made from a `Sequent.Index` notes everything that it is asked for in `Sequent.Reads`. So it is known what
+  an answer was made from.
   """
 
   alias Sequent.Contract
+  alias Sequent.Index
   alias Sequent.Library
   alias Sequent.Reader
+  alias Sequent.Reads
 
   @enforce_keys [:table]
-  defstruct [:table, :own, versions: %{new: [], old: []}]
+  defstruct [:table, :own, :index, versions: %{new: [], old: []}]
 
   @type t :: %__MODULE__{
           table: :ets.table(),
           own: MapSet.t(module()) | nil,
+          index: Index.t() | nil,
           versions: %{side() => [module()]}
         }
   @type side :: :new | :old
@@ -37,25 +43,20 @@ defmodule Sequent.Program do
   version, as a map from modules to such contents, and each of them is read only when it is needed. `:unread` is a list
   of modules whose code is not looked at. A call into one of them is an unknown. `:own` lists the modules of the
   project. Positions in answers point into them.
+
+  `:index` is a `Sequent.Index` of a project. It takes the place of `:files` and `:own`.
   """
   @spec new(keyword()) :: t()
   def new(opts \\ []) do
-    program = %__MODULE__{table: :ets.new(__MODULE__, [:public, :set, read_concurrency: true])}
+    opts = from_index(opts)
+    table = :ets.new(__MODULE__, [:public, :set, read_concurrency: true])
+    program = %__MODULE__{table: table, index: opts[:index]}
 
     for module <- Keyword.get(opts, :unread, []),
         do: store_problem(program, :new, module, :unread)
 
     versions =
-      for side <- [:new, :old], into: %{} do
-        modules =
-          for binary <- Keyword.get(opts, side, []), {:ok, module} <- [Reader.beam(binary)] do
-            store(program, side, module.module, module)
-            put(program, {:beam, side, module.module}, binary)
-            module.module
-          end
-
-        {side, Enum.sort(modules)}
-      end
+      Map.new([:new, :old], &{&1, program |> read(&1, Keyword.get(opts, &1, [])) |> Enum.sort()})
 
     if versions.old != [] do
       for module <- versions.new -- versions.old,
@@ -66,11 +67,25 @@ defmodule Sequent.Program do
     end
 
     files = Keyword.get(opts, :files, %{})
-    for {module, binary} <- files, do: put(program, {:beam, :new, module}, binary)
+    for {module, binary} <- files, do: :ets.insert(program.table, {{:beam, :new, module}, binary})
     versions = Map.update!(versions, :new, &Enum.sort(&1 ++ Map.keys(files)))
 
     own = if modules = opts[:own], do: MapSet.new(modules)
     %{program | versions: versions, own: own}
+  end
+
+  defp from_index(opts) do
+    if index = opts[:index],
+      do: [files: index.beams, own: Map.keys(index.modules)] ++ opts,
+      else: opts
+  end
+
+  defp read(program, side, binaries) do
+    for binary <- binaries, {:ok, module} <- [Reader.beam(binary)] do
+      store(program, side, module.module, module)
+      :ets.insert(program.table, {{:beam, side, module.module}, binary})
+      module.module
+    end
   end
 
   @doc """
@@ -79,11 +94,16 @@ defmodule Sequent.Program do
   """
   @spec own?(t(), module()) :: boolean()
   def own?(%{own: nil}, module), do: not Library.standard?(module)
-  def own?(%{own: own}, module), do: MapSet.member?(own, module)
+
+  def own?(%{own: own} = program, module) do
+    note(program, :own, module)
+    MapSet.member?(own, module)
+  end
 
   @doc "The clauses of a function, or `nil` when there is no code for it."
   @spec clauses(t(), function_id()) :: [Reader.clause()] | nil
   def clauses(program, {side, module, name, arity}) do
+    note(program, :clauses, module, {name, arity})
     side = side_of(program, side, module)
     ensure_read(program, side, module)
     lookup(program, {:clauses, side, module, {name, arity}})
@@ -92,6 +112,7 @@ defmodule Sequent.Program do
   @doc "Is there code for this function?"
   @spec defined?(t(), function_id()) :: boolean()
   def defined?(program, {side, module, name, arity}) do
+    note(program, :defined, module, {name, arity})
     side = side_of(program, side, module)
     ensure_read(program, side, module)
     :ets.member(program.table, {:clauses, side, module, {name, arity}})
@@ -100,6 +121,7 @@ defmodule Sequent.Program do
   @doc "The declared signatures of a function. Most functions have none or one."
   @spec signatures(t(), function_id()) :: [Reader.signature()]
   def signatures(program, {side, module, name, arity}) do
+    note(program, :spec, module, {name, arity})
     side = side_of(program, side, module)
     ensure_read(program, side, module)
     lookup(program, {:spec, side, module, {name, arity}}) || []
@@ -108,6 +130,7 @@ defmodule Sequent.Program do
   @doc "The definition of a named type."
   @spec type(t(), side(), module(), Reader.name()) :: Reader.type() | nil
   def type(program, side, module, name) do
+    note(program, :type, module, name)
     side = side_of(program, side, module)
     ensure_read(program, side, module)
     lookup(program, {:type, side, module, name})
@@ -115,31 +138,48 @@ defmodule Sequent.Program do
 
   @doc "The names of all functions in a module, private ones included. Contracts are not among them."
   @spec functions(t(), side(), module()) :: [Reader.name()]
-  def functions(program, side, module), do: info(program, side, module).functions
+  def functions(program, side, module), do: info(program, side, module, :all).functions
 
   @doc "The names under which `Sequent.Contract` keeps what was written in a module."
   @spec written(t(), module()) :: [Reader.name()]
-  def written(program, module), do: info(program, :new, module).written
+  def written(program, module), do: info(program, :new, module, :all).written
 
   @doc "What was written for one of these names, as source."
   @spec text(t(), module(), Reader.name()) :: String.t() | nil
   def text(program, module, name) do
+    note(program, :clauses, module, name)
     ensure_read(program, :new, module)
     lookup(program, {:text, module, name})
   end
 
   @doc "The names of the public functions in a module."
   @spec exports(t(), side(), module()) :: MapSet.t(Reader.name())
-  def exports(program, side, module), do: info(program, side, module).exports
+  def exports(program, side, module), do: info(program, side, module, :all).exports
+
+  @doc "Is this function public?"
+  @spec public?(t(), function_id()) :: boolean()
+  def public?(program, {side, module, name, arity}) do
+    note(program, :public, module, {name, arity})
+    MapSet.member?(info(program, side, module, :own).exports, {name, arity})
+  end
+
+  @doc "The modules of the project that have a public function of this name. The program has to be made from an index."
+  @spec with_public(t(), Reader.name()) :: [module()]
+  def with_public(program, name) do
+    note(program, :with_public, nil, name)
+    Index.with_public(program.index, name)
+  end
 
   @doc "The source file of a module, as the compiler recorded it."
   @spec file(t(), side(), module()) :: String.t() | nil
-  def file(program, side, module), do: info(program, side, module).file
+  def file(program, side, module), do: info(program, side, module, :file).file
 
   @doc "The contents of the `.beam` file that the newer code of a module comes from, or `nil`."
   @spec beam(t(), module()) :: binary() | nil
   def beam(program, module) do
-    with :error <- recall(program, {:beam, :new, module}),
+    note(program, :all, module)
+
+    with :error <- given(program, {:beam, :new, module}),
          {^module, binary, _} <- :code.get_object_code(module) do
       binary
     else
@@ -150,14 +190,14 @@ defmodule Sequent.Program do
 
   @doc "Why a module could not be read, or `nil`."
   @spec problem(t(), side(), module()) :: Reader.problem() | :not_in_version | :unread | nil
-  def problem(program, side, module), do: info(program, side, module).problem
+  def problem(program, side, module), do: info(program, side, module, :all).problem
 
   @doc """
   Is a module that both versions have the same machine code in both? A module that only one of them has is not.
   """
   @spec same_code?(t(), module()) :: boolean()
   def same_code?(program, module) do
-    info(program, :new, module).digest == info(program, :old, module).digest
+    info(program, :new, module, :all).digest == info(program, :old, module, :all).digest
   end
 
   @doc """
@@ -188,31 +228,75 @@ defmodule Sequent.Program do
   """
   @spec remember(t(), term(), (-> result)) :: result when result: term()
   def remember(program, key, fun) do
-    case :ets.lookup(program.table, {:memo, key}) do
-      [{_, value}] ->
+    case recall(program, key) do
+      {:ok, value} ->
         value
 
-      [] ->
-        value = fun.()
-        :ets.insert(program.table, {{:memo, key}, value})
+      :error ->
+        {value, reads} = if program.index, do: Reads.collect(fun), else: {fun.(), nil}
+        put(program, key, value, reads)
+        Reads.note({:remembered, key})
         value
     end
   end
 
-  @doc "Stores a row that all workers can read with `recall/2`."
-  @spec put(t(), term(), term()) :: true
-  def put(program, key, value), do: :ets.insert(program.table, {{:memo, key}, value})
+  @doc """
+  Stores a row that all workers can read with `recall/2`. `reads` is what the value was made from. Without it, an answer that
+  uses the value is not found again after an edit.
+  """
+  @spec put(t(), term(), term(), Reads.t() | nil) :: true
+  def put(program, key, value, reads \\ nil),
+    do: :ets.insert(program.table, {{:memo, key}, value, reads})
 
-  @doc "Reads a row that `put/3` or `remember/3` stored."
+  @doc "Reads a row that `put/4` or `remember/3` stored."
   @spec recall(t(), term()) :: {:ok, term()} | :error
   def recall(program, key) do
     case :ets.lookup(program.table, {:memo, key}) do
+      [{_, value, _}] ->
+        Reads.note({:remembered, key})
+        {:ok, value}
+
+      [] ->
+        :error
+    end
+  end
+
+  @doc "What was read for a row that `put/4` or `remember/3` stored, as far as that is known."
+  @spec reads(t(), term()) :: Reads.t() | nil
+  def reads(program, key) do
+    case :ets.lookup(program.table, {:memo, key}) do
+      [{_, _, reads}] -> reads
+      [] -> nil
+    end
+  end
+
+  @doc """
+  Notes that something of a module was read. The functions here do that by themselves. This is for a reader of several things
+  that depends on less than all of them.
+  """
+  @spec note(t(), Reads.kind(), module() | nil, Reader.name() | nil) :: :ok
+  def note(program, kind, module, name \\ nil)
+
+  # Two versions are compared without notes.
+  def note(%{index: nil}, _, _, _), do: :ok
+
+  # What does not belong to the project is the same as long as the packages are, unless the project gets a module of that name.
+  def note(%{own: own}, kind, module, name) do
+    if module == nil or MapSet.member?(own, module),
+      do: Reads.note({kind, module, name}),
+      else: Reads.note({:own, module, nil})
+  end
+
+  # What was handed over at the start.
+  defp given(program, key) do
+    case :ets.lookup(program.table, key) do
       [{_, value}] -> {:ok, value}
       [] -> :error
     end
   end
 
-  defp info(program, side, module) do
+  defp info(program, side, module, kind) do
+    note(program, kind, module)
     side = side_of(program, side, module)
     ensure_read(program, side, module)
     lookup(program, {:module, side, module})
@@ -221,7 +305,7 @@ defmodule Sequent.Program do
   defp ensure_read(program, side, module) do
     unless :ets.member(program.table, {:module, side, module}) do
       read =
-        case recall(program, {:beam, side, module}) do
+        case given(program, {:beam, side, module}) do
           {:ok, binary} -> Reader.beam(binary)
           :error -> Reader.module(module)
         end

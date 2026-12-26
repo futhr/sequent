@@ -27,6 +27,7 @@ defmodule Sequent.Types.Form do
   """
 
   alias Sequent.Program
+  alias Sequent.Reader
 
   @typedoc "A type in Erlang's abstract format, as it is stored in a `.beam` file."
   @type type :: tuple()
@@ -215,7 +216,7 @@ defmodule Sequent.Types.Form do
           is_map_key(variables, name),
           do: {name, plain(program, meaning(variables[name]))}
 
-    {without_line(type), {Program.side_of(program, side, module), module, bound}}
+    {Reader.without_positions(type), {Program.side_of(program, side, module), module, bound}}
   end
 
   # A variable that stands for another variable means what that one means.
@@ -236,7 +237,9 @@ defmodule Sequent.Types.Form do
 
   def shortest({type, %{variables: variables} = scope}) do
     used = for name <- variables_in(type, []), is_map_key(variables, name), uniq: true, do: name
-    {without_line(type), %{scope | variables: Map.new(used, &{&1, shortest(variables[&1])})}}
+
+    {Reader.without_positions(type),
+     %{scope | variables: Map.new(used, &{&1, shortest(variables[&1])})}}
   end
 
   defp variables_in({:var, _, name}, found), do: [name | found]
@@ -248,17 +251,6 @@ defmodule Sequent.Types.Form do
     do: Enum.reduce(types, found, &variables_in/2)
 
   defp variables_in(_, found), do: found
-
-  defp without_line({kind, _, name, arguments}) when kind in [:type, :user_type],
-    do: {kind, 0, name, without_line(arguments)}
-
-  defp without_line({:remote_type, _, parts}), do: {:remote_type, 0, without_line(parts)}
-
-  defp without_line({kind, _, value}) when kind in [:atom, :integer, :char, :var],
-    do: {kind, 0, value}
-
-  defp without_line(types) when is_list(types), do: Enum.map(types, &without_line/1)
-  defp without_line(other), do: other
 
   @doc "Does the type contain itself, as a tree does? A list does not count."
   @spec recursive?(Program.t(), typed()) :: boolean()

@@ -28,6 +28,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Program
   alias Sequent.Purity
   alias Sequent.Purity.Passed
+  alias Sequent.Reads
   alias Sequent.Runner
   alias Sequent.Shapes
   alias Sequent.State
@@ -859,7 +860,10 @@ defmodule Sequent.Eval.Call do
   defp keeps_ensures?(%{settings: %{trust_ensures: true} = settings}, function),
     do: function not in settings.distrusted_ensures
 
-  defp keeps_ensures?(%{settings: %{trust_ensures: known}}, function), do: function in known
+  defp keeps_ensures?(%{settings: %{trust_ensures: known}}, function) do
+    Reads.note({:ensured, function})
+    function in known
+  end
 
   # The last on the stack is the claim that is being asked about.
   defp contract?(frame), do: frame.function |> elem(2) |> Contract.kept?()

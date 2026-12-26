@@ -125,6 +125,43 @@ defmodule Sequent.Purity do
 
   def pure_call?(_, _, _), do: false
 
+  @doc """
+  Reads everything that a function can run, for the notes of `Sequent.Reads`. Pure functions of the standard library are not
+  followed. When only the module of a call is not known, it can be each one that has such a function.
+  """
+  @spec follow(Program.t(), Program.function_id()) :: :ok
+  def follow(program, function), do: follow(program, [function], %{})
+
+  defp follow(_, [], _), do: :ok
+
+  defp follow(program, [next | rest], seen) when is_map_key(seen, next),
+    do: follow(program, rest, seen)
+
+  defp follow(program, [{_, module, name, arity} = function | rest], seen) do
+    calls =
+      if Library.purity({module, name, arity}) == :unlisted,
+        do: Calls.of(program, function) || [],
+        else: []
+
+    called = for {module, name, arity} <- calls, do: {:new, module, name, arity}
+
+    unknown =
+      if :dynamic in calls, do: anywhere(program, Calls.unknown(program, function)), else: []
+
+    follow(program, called ++ unknown ++ rest, Map.put(seen, function, true))
+  end
+
+  defp anywhere(program, :any) do
+    Program.note(program, :project, nil)
+    []
+  end
+
+  defp anywhere(program, names) do
+    for {name, arity} = function <- names,
+        module <- Program.with_public(program, function),
+        do: {:new, module, name, arity}
+  end
+
   # Only the answer for the function that was asked about is remembered. Inside a cycle, an answer for
   # another function could come too early.
   defp search(_, [], _), do: true

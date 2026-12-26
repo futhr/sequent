@@ -16,22 +16,25 @@ sequent:
 ## Overview
 
 Speed comes from two places: small fast proofs, and never repeating one. Answers are therefore kept
-between runs, in two layers.
+between runs, in three layers.
 
-| Layer | What is kept | Key | Helps when |
-|-------|--------------|-----|------------|
-| Modules | All answers about one module | Everything that the module can reach | Nothing below the module changed |
-| Questions | What the engine and the checker said to one question | The whole text of the question | The module changed, but not what this claim is about |
+| Layer | What is kept | It is used again when | Helps when |
+|-------|--------------|-----------------------|------------|
+| Modules | All answers about one module | Everything that the module can reach is the same | Nothing below the module changed |
+| Functions | What the sweep found out about one function | Everything that was read to find it out is the same | Something below the module changed, but not what this function needs |
+| Questions | What the engine and the checker said to one question | The whole text of the question is the same | The function changed, but not what this question is about |
 
-The second layer needs no trust. A question holds everything that its answer depends on, so an equal text has
-an equal answer. The first layer saves reading the code and running it. It needs a rule for what
-a module can reach, and that rule takes too much rather than too little.
+The last layer needs no trust. A question holds everything that its answer depends on, so an equal text has
+an equal answer. The first two save reading the code and running it, and each needs a rule. The rule for modules is about
+names, and takes too much rather than too little. The rule for functions is a list of what was really read.
 
 ```mermaid
 flowchart TD
     B[Compiled modules] --> M{Key of the module known?}
     M -->|yes| A[Answers of the earlier run]
-    M -->|no| R[Run and read the code]
+    M -->|no| F{All that was read for the function the same?}
+    F -->|yes| A
+    F -->|no| R[Run and read the code]
     R --> Q{Text of the question known?}
     Q -->|yes| E[What the engine said then]
     Q -->|no| C[cvc5, then Ethos]
@@ -73,7 +76,8 @@ key of a question.
   counts as none. Two runs at the same time lose nothing: each adds what the other one wrote. What no run
   needed fifty times in a row is dropped.
 - **SQ08-R8** `mix sequent --fresh` uses no kept answer and keeps none. Release checks use it.
-- **SQ08-R9** Only modules whose file changed are read again.
+- **SQ08-R9** Only modules whose compiled code changed are read again. What was found out by reading them is thrown away
+  when Sequent itself changes.
 
 ### Receipts
 
@@ -107,13 +111,25 @@ fields from M2 on.
   `@spec`, pass `@requires` and fail again. Functions among the arguments are not kept, because they belong to the code that
   made them.
 
+### Functions that did not change
+
+- **SQ08-R15** While the sweep looks at a function, it notes everything that it reads: the clauses of each function, each `@spec`,
+  type and contract, and also each thing that it looked for and did not find. The answer is used again only when all of that is
+  the same.
+- **SQ08-R16** Two functions are the same when they differ only in the lines they stand on. The lines in a kept answer are then
+  corrected. If it is not clear which line became which, for example because two were joined, the function is looked at again.
+- **SQ08-R17** Some functions run although no code names them: implementations of protocols, `message/1` of an exception,
+  `compare/2` of a struct. If the code was run for an answer, those that it could have met belong to what was read.
+- **SQ08-R18** What a call means whose module is only known at run time can depend on any module of the project. Then nothing in the
+  project may have changed, or, if the name of the function is known, no public function with that name.
+
 ## Speed
 
 | Situation | Target | Measured |
 |-----------|--------|----------|
 | Nothing changed | 300 ms for 500 functions, without starting Mix | 25 ms for 64 claims in three modules |
-| One module edited, no claim touched | None | 0.5 s, and 2.7 s without kept answers. Most of it is running the functions 400 times |
-| One edit, to final verdicts for all claims that it affects | median 200 ms | Not measured. This needs `--watch` |
+| Nothing changed, as `--watch` sees it | None | 25 ms for 114 functions of `mint` |
+| One edit, to final verdicts for all claims that it affects | median 200 ms | Missed. `jason`: median 0.9 s, slowest 2.4 s. `mint`: median 2.7 s, slowest 11.8 s |
 | `--against`, per edited function | median 200 ms | 81 ms on the history set, 72 ms on the held-out one. One in ten took about 1 s |
 | Slowest single claim | 1 s | Missed. A claim that stays open can take over 10 s, because facts are looked for |
 | First run, 100 claims | 10 s | 2.3 s for 64 |
@@ -121,12 +137,31 @@ fields from M2 on.
 The machine is the one of [R.01](../research/R.01-feasibility-on-real-code.md). The claims are those of
 [R.16](../research/R.16-claims-about-ordinary-code.md).
 
-### Why a key for each module, and not for each claim
+The edits are the last 16 commits of each library that change its code, replayed with `mix sequent --watch --sweep` running
+(`bench/watch.exs`). The time runs from the moment a file is saved, so it includes noticing the change and compiling it. The run
+starts without any kept answers. Other programs kept the machine busy at the time, so these are not best cases.
 
-The first design had a key for each claim, made from the functions that this claim reaches. The prototype showed that this is
-fast enough: 5,133 functions of `elixir` are read in 280 ms and hashed in 137 ms. But such a key has to
-be right about every way in which one function can depend on another. A question shows that by itself. So the fine key is the text of
-the question, and the coarse one only has to be careful.
+### Where the time of an edit goes
+
+Little of it is overhead. When nothing has to be asked again, a round of the sweep takes 25 ms for `mint`. A small edit there
+touches two to six functions, and nearly all of the time goes into the largest of them: `Mint.Negotiate.connect/4` alone needs
+200 questions, because it has that many places at which something could go wrong. Workers that have nothing else to do help with
+these questions (SQ07-R24), which brought that function from 16 s to 3.5 s. The rest is a matter of asking fewer questions, not of keeping
+more answers.
+
+### Why notes, and not a key made in advance
+
+The first design had a key for each claim, made from the functions that it reaches. Such a key has to be right about every
+way in which one function can depend on another, before anything is known about the claim. That is a second reader of the language, and
+each mistake in it is a wrong answer.
+
+Notes are taken where the reading happens. All access to the code goes through one module, `Sequent.Program`, and it cannot give
+something out without noting it. What remains are functions that run without being named (SQ08-R17), and that list is short. To
+check the rule, 21 commits of `jason` and `mint` were replayed, each with and without kept answers. All 2,114 answers were
+the same.
+
+For claims that are written down, this layer keeps only which functions return and which keep their `@spec`. Laws and contracts lean
+on each other, and the notes do not cover that yet.
 
 ## Testing strategy
 
@@ -143,6 +178,9 @@ the question, and the coarse one only has to be careful.
 | SQ08-T9 | Two receipts, from two folders and two systems, are equal byte for byte | R10 R12 |
 | SQ08-T10 | `--check` accepts an honest receipt, and refuses one with a changed verdict | R11 |
 | SQ08-T11 | Speed targets, in the benchmark job | R9 |
+| SQ08-T12 | After each of a list of edits, exactly the functions that it touches are looked at again, and all answers are those of a fresh run: moved lines, joined lines, a callee, a `@spec` that is needed and one that is not, a type, a protocol, the text of an exception | R15 R16 R17 |
+| SQ08-T13 | A function has the same digest after it moved, and another one after each change of its code, `@spec`, type or visibility | R16 |
+| SQ08-T14 | A module that is only known at run time: a new function with the name that is called counts, and one with another name does not | R18 |
 
 ## Sources
 

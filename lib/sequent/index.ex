@@ -13,39 +13,52 @@ defmodule Sequent.Index do
     * A program can put a name together while it runs. Sequent reads a call of such a module as an unknown, and never runs
       code that makes one. No answer depends on what is behind it.
 
+  What a module reaches is quickly known, but it is a lot. After an edit, most functions in the modules that reach the edited
+  one are still not touched by it. So there is also a digest for each function, `@spec` and type, see `digest/2`.
+
   What is known about a module is kept in a `Sequent.Store` under the digest of its `.beam` file. A file that did not
   change is not read again.
   """
 
   alias Sequent.Contract
+  alias Sequent.Library
   alias Sequent.Reader
+  alias Sequent.Reads
+  alias Sequent.Rows
   alias Sequent.Store
 
-  @enforce_keys [:modules, :beams, :base, :implementations]
-  defstruct [:modules, :beams, :base, :implementations]
+  @enforce_keys [:modules, :beams, :base, :implementations, :unnamed, :project]
+  defstruct [:modules, :beams, :base, :implementations, :unnamed, :project]
 
   @typedoc """
   About one module: a digest of its `.beam` file, its source file, all atoms in its code, the type for which it implements a
-  protocol, whether it says `use Sequent`, and whether it has a `@requires`.
+  protocol, the functions that the standard library calls although no code names them, whether it says `use Sequent`,
+  whether it has a `@requires`, and its rows.
   """
   @type about :: %{
           digest: binary(),
           file: String.t() | nil,
           atoms: [atom()],
           implements: {:for, module() | nil} | nil,
+          unnamed: [Reader.name()],
           written: boolean(),
-          requires: boolean()
+          requires: boolean(),
+          rows: Rows.t()
         }
 
   @typedoc """
   The modules of the project, the contents of their `.beam` files, and a digest of all that does not belong to the project:
   packages, languages, and Sequent. `implementations` has those for each struct of the project, and all others under `nil`.
+  `unnamed` has the functions that can run when a module is mentioned, and under `nil` those that can always run. `project` is
+  a digest of all modules.
   """
   @type t :: %__MODULE__{
           modules: %{module() => about()},
           beams: %{module() => binary()},
           base: binary(),
-          implementations: %{(module() | nil) => [module()]}
+          implementations: %{(module() | nil) => [module()]},
+          unnamed: %{(module() | nil) => [mfa()]},
+          project: binary()
         }
 
   @doc """
@@ -71,13 +84,33 @@ defmodule Sequent.Index do
       modules: modules,
       beams: Map.new(found, fn {module, _, beam} -> {module, beam} end),
       base: base(folders),
-      implementations: Enum.group_by(implementations, &elem(&1, 0), &elem(&1, 1))
+      implementations: Enum.group_by(implementations, &elem(&1, 0), &elem(&1, 1)),
+      unnamed: unnamed(modules),
+      project:
+        modules |> Enum.map(fn {_, about} -> about.digest end) |> Enum.sort() |> Store.key()
     }
+  end
+
+  # By the module that has to be mentioned. For an implementation that is its struct. The rows only list names that look like
+  # those of Elixir modules.
+  defp unnamed(modules) do
+    functions =
+      for {module, about} <- modules, {name, arity} <- about.unnamed do
+        mentioned = if about.implements, do: elem(about.implements, 1), else: module
+
+        listed? =
+          is_map_key(modules, mentioned) and
+            String.starts_with?(Atom.to_string(mentioned), "Elixir.")
+
+        {if(listed?, do: mentioned), {module, name, arity}}
+      end
+
+    Enum.group_by(functions, &elem(&1, 0), &elem(&1, 1))
   end
 
   defp about(beam, store) do
     digest = Store.key(beam)
-    key = Store.key(["module ", digest])
+    key = Store.key(["module ", digest | own_code()])
 
     with :error <- Store.fetch_term(store, key),
          {:ok, read} <- Reader.beam(beam) do
@@ -86,8 +119,10 @@ defmodule Sequent.Index do
         file: read.file,
         atoms: atoms(read),
         implements: implements(read.clauses[{:__impl__, 1}]),
+        unnamed: unnamed_in(read, beam),
         written: Contract.written?(read),
-        requires: Contract.requires?(read)
+        requires: Contract.requires?(read),
+        rows: Rows.of(read)
       }
 
       Store.put_term(store, key, {read.module, about})
@@ -98,13 +133,44 @@ defmodule Sequent.Index do
     end
   end
 
-  defp implements(nil), do: nil
+  # Another version of Sequent can say something else about the same module.
+  defp own_code do
+    for module <- [__MODULE__, Contract, Library, Reader, Rows], do: module.module_info(:md5)
+  end
 
-  defp implements(clauses) do
-    {:for,
-     Enum.find_value(clauses, fn {_, arguments, _, body} ->
-       if arguments == [:for] and is_atom(body), do: body
-     end)}
+  defp implements(nil), do: nil
+  defp implements(clauses), do: {:for, said(clauses, :for)}
+
+  # `__impl__/1` says for which type a module implements which protocol.
+  defp said(clauses, what) do
+    Enum.find_value(clauses, fn {_, arguments, _, body} ->
+      if arguments == [what] and is_atom(body), do: body
+    end)
+  end
+
+  # Functions of the standard library that count as pure can call these.
+  @behaviours [Access, Calendar, Calendar.TimeZoneDatabase, Exception]
+  @always [__struct__: 0, __struct__: 1, compare: 2]
+
+  defp unnamed_in(read, beam) do
+    callbacks =
+      if clauses = read.clauses[{:__impl__, 1}] do
+        protocol = said(clauses, :protocol)
+
+        if protocol == nil or Library.standard?(protocol),
+          do: Enum.to_list(read.exports),
+          else: []
+      else
+        {:ok, {_, [attributes: attributes]}} = :beam_lib.chunks(beam, [:attributes])
+
+        for {:behaviour, behaviours} <- attributes,
+            behaviour <- behaviours,
+            behaviour in @behaviours,
+            callback <- behaviour.behaviour_info(:callbacks),
+            do: callback
+      end
+
+    for name <- Enum.uniq(callbacks ++ @always), is_map_key(read.clauses, name), do: name
   end
 
   # The digest says when a module changed. This is only about names, so what holds them does not matter.
@@ -158,6 +224,54 @@ defmodule Sequent.Index do
   end
 
   @doc """
+  A digest of one thing that was read, or what else there is to say about it. Two versions in which it is equal are the same
+  there, apart from positions.
+  """
+  @spec digest(t(), Reads.read()) :: term()
+  def digest(index, {:own, module, _}), do: is_map_key(index.modules, module)
+  def digest(index, {:project, _, _}), do: index.project
+  def digest(index, {:with_public, _, name}), do: with_public(index, name)
+
+  def digest(index, {kind, module, name}) do
+    case {index.modules, kind} do
+      {%{^module => about}, :all} -> about.digest
+      {%{^module => about}, :defined} -> is_map_key(about.rows, {:clauses, name})
+      {%{^module => %{rows: %{{^kind, ^name} => {digest, _, _}}}}, _} -> digest
+      {%{^module => _}, _} -> :missing
+      _ -> :foreign
+    end
+  end
+
+  @doc "The modules that have a public function of this name, in alphabetical order."
+  @spec with_public(t(), Reader.name()) :: [module()]
+  def with_public(index, name) do
+    Enum.sort(
+      for {module, %{rows: rows}} <- index.modules, is_map_key(rows, {:public, name}), do: module
+    )
+  end
+
+  @doc "The lines of something that was read, in the order of the code."
+  @spec lines(t(), Reads.read()) :: [non_neg_integer()]
+  def lines(index, read), do: elem(row(index, read), 1)
+
+  @doc "The functions that can run because something was read, although it does not name them."
+  @spec unnamed(t(), Reads.read() | :always) :: [mfa()]
+  def unnamed(index, :always), do: Map.get(index.unnamed, nil, [])
+
+  def unnamed(index, read) do
+    for name <- elem(row(index, read), 2),
+        function <- Map.get(index.unnamed, name, []),
+        do: function
+  end
+
+  defp row(index, {kind, module, name}) do
+    case index.modules do
+      %{^module => %{rows: %{{^kind, ^name} => row}}} -> row
+      _ -> {nil, [], []}
+    end
+  end
+
+  @doc """
   A digest of everything that an answer about a module can depend on, as far as it is code. `question` is what else it
   depends on, such as the options.
   """
@@ -168,4 +282,9 @@ defmodule Sequent.Index do
 
     Store.key(:erlang.term_to_binary({:about, question, module, reached, index.base}))
   end
+
+  @doc "A digest of a question, and of all that an answer depends on and that is not code of the project."
+  @spec key(t(), term()) :: Store.key()
+  def key(index, question),
+    do: Store.key(:erlang.term_to_binary({:one, question, index.base}))
 end

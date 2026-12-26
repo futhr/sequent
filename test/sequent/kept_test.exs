@@ -163,6 +163,19 @@ defmodule Sequent.KeptTest do
     assert asked == [Stall.Handlers, Stall.Typed]
   end
 
+  # This happened: the facts of an older Sequent about a module had other fields, and the newer one stopped.
+  test "what an older Sequent found out about a module is not used", %{tmp_dir: folder} do
+    store = Store.open(Path.join(folder, "answers"))
+    beams = build(@project)
+
+    for beam <- beams do
+      key = Store.key(["module ", Store.key(beam)])
+      Store.put_term(store, key, {:beam_lib.info(beam)[:module], %{digest: Store.key(beam)}})
+    end
+
+    assert Index.new(beams, [folder], store).modules == Index.new(beams, [folder], nil).modules
+  end
+
   test "another question, another package and another Sequent need new answers", %{
     tmp_dir: folder
   } do

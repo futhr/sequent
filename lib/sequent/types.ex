@@ -28,6 +28,7 @@ defmodule Sequent.Types do
   alias Sequent.Eval.Call
   alias Sequent.Primitives.Lists
   alias Sequent.Program
+  alias Sequent.Reader
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types.Form
@@ -416,6 +417,8 @@ defmodule Sequent.Types do
   end
 
   defp note_unchecked(state, part) do
+    part = Reader.without_positions(part)
+
     if part in state.types.unchecked,
       do: state,
       else: put_types(state, unchecked: [part | state.types.unchecked])

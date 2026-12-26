@@ -27,9 +27,9 @@ defmodule Sequent.Termination do
   alias Sequent.Answer
   alias Sequent.Claim
   alias Sequent.Contract
-  alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
+  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Specs
   alias Sequent.State
@@ -61,6 +61,7 @@ defmodule Sequent.Termination do
       {:ok, for({function, %{} = needs} <- known, into: %{}, do: {function, needs})}
     else
       ensured = Keyword.get(opts, :ensured, false)
+      trusts = if is_boolean(ensured), do: ensured, else: :known
 
       ask = fn function, session ->
         key = {:returns, function, ensured}
@@ -76,7 +77,9 @@ defmodule Sequent.Termination do
         end
       end
 
-      with {:ok, results} <- Engine.map(missing, opts, ask) do
+      work = %{before: fn _ -> :ok end, known: & &1, ask: ask}
+
+      with {:ok, results} <- Kept.each(program, {{:returns, trusts}, missing}, opts, work) do
         next = for %{ends: ends} <- results, function <- ends, do: function
         known = missing |> Enum.zip(results) |> Map.new() |> Map.merge(known)
         collect(program, next, known, opts)

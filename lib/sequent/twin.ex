@@ -15,6 +15,7 @@ defmodule Sequent.Twin do
 
   alias Sequent.Peer
   alias Sequent.Program
+  alias Sequent.Reads
 
   @typedoc """
   One thing to run: `requires` and `ensures` are the names of conditions in the twin, and `call` is the function in between.
@@ -56,7 +57,13 @@ defmodule Sequent.Twin do
 
     for {module, made} <- twins do
       name = with {:ok, {name, _}} <- made, true <- name in loaded, do: name, else: (_ -> nil)
-      Program.put(program, {:twin, module}, name)
+      # A twin that could not be made may be possible in the next version of the module.
+      Program.put(
+        program,
+        {:twin, module},
+        name,
+        if(name, do: %{}, else: %{{:all, module, nil} => true})
+      )
     end
 
     :ok
@@ -66,8 +73,12 @@ defmodule Sequent.Twin do
   @spec of(Program.t(), module()) :: module() | nil
   def of(program, module) do
     case Program.recall(program, {:twin, module}) do
-      {:ok, twin} -> twin
-      :error -> nil
+      {:ok, twin} ->
+        twin
+
+      :error ->
+        Reads.note(:unknown)
+        nil
     end
   end
 

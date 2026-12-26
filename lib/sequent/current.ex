@@ -43,7 +43,7 @@ defmodule Sequent.Current do
   def open(project, options, fun) do
     with_store(project, options, fn store ->
       index = project.beams |> Revision.read() |> Index.new(project.libraries, store)
-      program = Program.new(files: index.beams, own: Map.keys(index.modules))
+      program = Program.new(index: index)
 
       fun.(%__MODULE__{
         project: project,

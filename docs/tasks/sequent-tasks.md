@@ -133,6 +133,10 @@ from its history). Three people who are new to the tool each sort ten messages, 
 "change the code" and "change the claim", with at most one mistake each. On 40 pairs of caller and
 callee, no missing answer is overlooked and none is invented.
 
+**Speed:** missed. Over 16 edits each, the median is 0.9 s for `jason` and 2.7 s for `mint`
+([SQ.08](../specs/SQ.08-incremental-checking-and-receipts.md)). Keeping answers does what it can: a round that touches nothing takes 25
+ms. What is left are functions with hundreds of places that can go wrong. The way on is to ask fewer questions about them.
+
 ## M5 - Use on real projects, then 0.1
 
 - [ ] `--against` in the checks of three real projects for one month. Count what it finds and what it
