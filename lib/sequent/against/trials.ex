@@ -13,6 +13,7 @@ defmodule Sequent.Against.Trials do
   alias Sequent.Purity
   alias Sequent.Shapes
   alias Sequent.Specs
+  alias Sequent.Trial
   alias Sequent.Types.Form
   alias Sequent.Types.Member
 
@@ -32,7 +33,7 @@ defmodule Sequent.Against.Trials do
   @spec run(Program.t(), [mfa()], keyword()) :: %{mfa() => trial()}
   def run(program, edited, opts) do
     peer = opts[:peer]
-    count = Keyword.get(opts, :runs, 400)
+    count = Keyword.get(opts, :runs, Trial.default_runs())
 
     work =
       for function <- if(peer, do: edited, else: []),

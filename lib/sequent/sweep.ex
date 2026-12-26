@@ -34,7 +34,6 @@ defmodule Sequent.Sweep do
   alias Sequent.Types.Generic
   alias Sequent.Types.Member
 
-  @runs 400
   @claims [:never_raises, :keeps_spec]
   # So many places where a function may fail are tried with arguments from the engine.
   @most_tries 3
@@ -529,7 +528,7 @@ defmodule Sequent.Sweep do
 
   # The first real failure for each claim, made smaller, and how to try more arguments.
   defp real_failures(program, function, signature, except, session, opts) do
-    runs = Keyword.get(opts, :runs, @runs)
+    runs = Keyword.get(opts, :runs, Trial.default_runs())
     wrong = if runs > 0, do: Trial.examples(program, function, opts[:peer]).refused, else: []
 
     case Trial.run(program, function, signature, runs, opts[:peer]) do

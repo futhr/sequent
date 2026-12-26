@@ -25,8 +25,6 @@ defmodule Sequent.Laws do
   alias Sequent.Trial
   alias Sequent.Twin
 
-  @runs 400
-
   @doc "The claims that are written in some modules, in their order."
   @spec goals(Program.t(), [module()]) :: [[Goal.t()]]
   def goals(program, modules) do
@@ -179,7 +177,7 @@ defmodule Sequent.Laws do
   defp wrong_example(_, %{function: nil}, _), do: nil
 
   defp wrong_example(program, %{function: function}, opts) do
-    if Keyword.get(opts, :runs, @runs) > 0 do
+    if Keyword.get(opts, :runs, Trial.default_runs()) > 0 do
       case Trial.examples(program, function, opts[:peer]) do
         %{refused: []} -> nil
         %{refused: lines} -> {:wrong_example, lines}
@@ -194,7 +192,13 @@ defmodule Sequent.Laws do
     else
       trials =
         for goal <- goals,
-            trial = Trial.goal(program, goal, Keyword.get(opts, :runs, @runs), opts[:peer]),
+            trial =
+              Trial.goal(
+                program,
+                goal,
+                Keyword.get(opts, :runs, Trial.default_runs()),
+                opts[:peer]
+              ),
             do: {goal, Trial.first(program, trial, Earlier.inputs(session.store, [goal.claim]))}
 
       {trials, session} = enough(program, trials, session)

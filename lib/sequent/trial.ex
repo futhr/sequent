@@ -51,6 +51,11 @@ defmodule Sequent.Trial do
   @spare 5
   # When fewer than this pass, more are asked for.
   @few 20
+  @runs 400
+
+  @doc "How often a function is run when nothing else is asked for."
+  @spec default_runs() :: pos_integer()
+  def default_runs, do: @runs
 
   @doc """
   Runs a function `count` times. Gives `nil` when it cannot be run: it has effects, it is private and its module has no

@@ -27,8 +27,6 @@ defmodule Sequent.Modelled do
   alias Sequent.Purity
   alias Sequent.Trial
 
-  @runs 400
-
   @typedoc "An entry of `.sequent.exs`."
   @type entry :: %{function: mfa(), model: mfa(), line: pos_integer()}
 
@@ -89,7 +87,7 @@ defmodule Sequent.Modelled do
       nil ->
         program
         |> signatures(function, model)
-        |> Enum.map(&tried(program, &1, opts[:runs] || @runs, opts[:peer]))
+        |> Enum.map(&tried(program, &1, opts[:runs] || Trial.default_runs(), opts[:peer]))
         |> together()
 
       impure ->
