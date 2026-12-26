@@ -7,6 +7,7 @@ defmodule Sequent.FactsTest do
   alias Sequent.Laws
   alias Sequent.Program
   alias Sequent.Test.Theory
+  alias Sequent.Test.Versions
 
   @moduletag :engine
   @moduletag :soundness
@@ -161,5 +162,29 @@ defmodule Sequent.FactsTest do
                {a, b}
              )
            end)
+  end
+
+  # The search adds up what it believes to be integers.
+  test "a function that breaks its own `@spec` does not end the search" do
+    code = """
+    defmodule Sequent.FactsTest.Broken do
+      use Sequent
+      @spec last([integer()]) :: integer()
+      def last([]), do: nil
+      def last([x]), do: x
+      def last([_ | rest]), do: last(rest)
+      @spec final([integer()]) :: integer()
+      def final([]), do: nil
+      def final([x | rest]), do: if(rest == [], do: x, else: final(rest))
+      law same(x :: [integer()]), do: last(x) === final(x)
+    end
+    """
+
+    [binary] = Versions.compile(code)
+    {:module, _} = :code.load_binary(__MODULE__.Broken, ~c"broken.ex", binary)
+    program = Program.new(new: [binary])
+    [[goal]] = Laws.goals(program, [__MODULE__.Broken])
+    %{first: first} = Search.equations(program, Facts.subjects(program, goal), nil)
+    assert Enum.any?(first, &match?({{_, [{:var, _, 0}]}, {_, [{:var, _, 0}]}, _}, &1))
   end
 end

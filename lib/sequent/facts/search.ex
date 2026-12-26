@@ -550,7 +550,13 @@ defmodule Sequent.Facts.Search do
   # What an operator gives for each row of arguments. An expression that raises or takes long for one row is not looked at.
   defp results(:cons, [heads, tails]), do: {:ok, Enum.zip_with(heads, tails, &[&1 | &2])}
   defp results(:tuple, columns), do: {:ok, Enum.zip(columns)}
-  defp results(:+, [a, b]), do: {:ok, Enum.zip_with(a, b, &(&1 + &2))}
+
+  # A function can give something else than its `@spec` says, and the sum of two floats can be too large.
+  defp results(:+, [a, b]) do
+    {:ok, Enum.zip_with(a, b, &(&1 + &2))}
+  rescue
+    ArithmeticError -> :error
+  end
 
   defp results({_, {module, name}}, columns) do
     rows = Enum.zip_with(columns, & &1)
