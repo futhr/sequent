@@ -4,6 +4,7 @@
 #     MIX_ENV=test mix run bench/generated.exs --minutes 20             new seeds, until the time is over
 #     MIX_ENV=test mix run bench/generated.exs --seeds 148-148 --show   with the code of all that stand out
 #     MIX_ENV=test mix run bench/generated.exs --loops --seeds 1-40     laws about functions that call themselves
+#     MIX_ENV=test mix run bench/generated.exs --contracts --seeds 1-40 functions with a condition, and those that call them
 #
 # Ends with an error if a claim was proved that the VM can break, or if the evaluator and the VM disagree. A claim that holds as
 # soon as the optimiser of the compiler is off is shown and counted, and is not an error. A seed always gives the same code, so what
@@ -11,6 +12,7 @@
 
 defmodule Sequent.Bench.Generated do
   alias Sequent.Test.Generated
+  alias Sequent.Test.GeneratedContracts
   alias Sequent.Test.GeneratedLoops
 
   @count 30
@@ -19,6 +21,7 @@ defmodule Sequent.Bench.Generated do
   # Each of these laws takes much longer.
   @laws 12
   @loops_batch 20
+  @pairs 10
 
   def main(arguments) do
     {options, []} =
@@ -28,19 +31,27 @@ defmodule Sequent.Bench.Generated do
           minutes: :integer,
           jobs: :integer,
           show: :boolean,
-          loops: :boolean
+          loops: :boolean,
+          contracts: :boolean
         ]
       )
 
     {:ok, _} = Application.ensure_all_started(:ex_unit)
-    batch = if options[:loops], do: &loops/3, else: &batch/3
+
+    batch =
+      cond do
+        options[:loops] -> &loops/3
+        options[:contracts] -> &contracts/3
+        true -> &batch/3
+      end
+
     totals = options |> batches() |> Enum.reduce(%{}, &batch.(&1, &2, options))
     IO.puts("\n" <> summary(totals))
     if Map.get(totals, :wrong, 0) + Map.get(totals, :misread, 0) > 0, do: System.halt(1)
   end
 
   defp batches(options) do
-    size = if options[:loops], do: @loops_batch, else: @batch
+    size = if options[:loops] || options[:contracts], do: @loops_batch, else: @batch
 
     case options[:seeds] do
       nil ->
@@ -85,6 +96,27 @@ defmodule Sequent.Bench.Generated do
     added(totals, counted, seeds)
   end
 
+  defp contracts(seeds, totals, options) do
+    results = GeneratedContracts.run(seeds, @pairs, Keyword.take(options, [:jobs]))
+
+    for %{wrong: true} = result <- results do
+      IO.puts(
+        "\nWRONG " <>
+          inspect(result, limit: 20) <> "\n" <> GeneratedContracts.source(result, @pairs)
+      )
+    end
+
+    counted = %{
+      seeds: Enum.count(seeds),
+      about_conditions: length(results),
+      false: Enum.count(results, &(&1.example != nil)),
+      proved: Enum.count(results, &(&1.verdict in [:proved, :proved_if])),
+      wrong: Enum.count(results, & &1.wrong)
+    }
+
+    added(totals, counted, seeds)
+  end
+
   defp added(totals, counted, seeds) do
     totals = Map.merge(totals, counted, fn _, a, b -> a + b end)
     IO.puts("seeds to #{Enum.max(seeds)}: #{summary(totals)}")
@@ -110,6 +142,11 @@ defmodule Sequent.Bench.Generated do
   defp summary(%{laws: laws} = totals) do
     "#{laws} laws about loops, #{totals.false} of them false. #{totals.proved} proved, #{totals.wrong} of them wrongly. " <>
       "#{totals.compiler} miscompiled."
+  end
+
+  defp summary(%{about_conditions: claims} = totals) do
+    "#{claims} claims about functions with conditions, #{totals.false} of them false. #{totals.proved} proved, " <>
+      "#{totals.wrong} of them wrongly."
   end
 
   defp summary(totals) do

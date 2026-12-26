@@ -2,6 +2,7 @@ defmodule Sequent.GeneratedTest do
   use ExUnit.Case, async: true
 
   alias Sequent.Test.Generated
+  alias Sequent.Test.GeneratedContracts
   alias Sequent.Test.GeneratedLoops
 
   @moduletag :soundness
@@ -38,5 +39,15 @@ defmodule Sequent.GeneratedTest do
     assert length(results) >= 48
     assert Enum.count(results, &(&1.example != nil)) > length(results) / 4
     assert Enum.count(results, &(&1.verdict == :proved)) > length(results) / 4
+  end
+
+  test "nothing is said about random functions with conditions that a run breaks" do
+    results = GeneratedContracts.run([9, 38, 62, 66], 10)
+    shown = &(inspect(&1, limit: 8) <> "\n" <> GeneratedContracts.source(&1, 10))
+    assert for(%{wrong: true} = result <- results, do: shown.(result)) == []
+
+    assert length(results) >= 120
+    assert Enum.count(results, &(&1.example != nil)) > length(results) / 4
+    assert Enum.count(results, &(&1.verdict in [:proved, :proved_if])) > length(results) / 3
   end
 end

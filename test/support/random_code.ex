@@ -98,6 +98,196 @@ defmodule Sequent.Test.RandomCode do
     Enum.concat(functions, [law])
   end
 
+  @doc """
+  The code of a module with `count` functions that have a `@requires`, and as many that call them.
+
+  `part_N/2` often does something wrong when its condition does not hold: it raises, or it returns what its `@spec` excludes.
+  `call_N/2` calls it in a branch where the condition is known, in one where it is not, or in both. With `checked: true` a call
+  that breaks the condition throws `:broken`. That is how a run can tell.
+  """
+  @spec contracts(module(), integer(), pos_integer(), keyword()) :: Macro.t()
+  def contracts(name, seed, count, opts \\ []) do
+    :rand.seed(:exsss, {seed, 3, 3})
+    Process.put(__MODULE__, %{next: 0, helpers: []})
+    code = Enum.flat_map(1..count, &contract(&1, Keyword.get(opts, :checked, false)))
+    %{helpers: helpers} = Process.delete(__MODULE__)
+    body = [quote(do: use(Sequent)) | code ++ helpers]
+    {:defmodule, [context: Elixir], [name, [do: {:__block__, [], body}]]}
+  end
+
+  defp contract(number, checked?) do
+    [x, y] = for name <- [:x, :y], do: Macro.var(name, nil)
+
+    [input, kind, result] = [
+      pick([:int, :list, :list]),
+      pick([:int, :bool, :list]),
+      pick([:int, :bool, :list])
+    ]
+
+    condition = condition(input)
+    {part, call} = {:"part_#{number}", :"call_#{number}"}
+    env = [{input, x}, {:int, y}]
+
+    same = {part, [], [x, y]}
+    other = {part, [], pick([[x, y], [x, quote(do: unquote(y) + 1)], [expr(input, 1, env), y]])}
+    calls = [{kind, same}, {kind, other} | env]
+
+    here =
+      pick([condition.(x, y), condition.(x, y), condition.(x, y), vary(condition.(x, y), env)])
+
+    part_of(part, {input, kind}, condition, checked?) ++
+      required(uniform(4) == 1, condition.(x, y)) ++
+      specified(call, input, result, [
+        quote(
+          do:
+            def(unquote(call)(unquote(x), unquote(y)),
+              do: unquote(caller({here, same, kind}, result, calls))
+            )
+        )
+      ])
+  end
+
+  defp required(false, _), do: []
+  defp required(true, condition), do: [quote(do: @requires(unquote(condition)))]
+
+  defp condition(:int) do
+    pick([
+      &quote(do: unquote(&1) > 0 or unquote(&2) == 100),
+      &quote(do: unquote(&1) >= 0 and unquote(&2) != 100),
+      &quote(do: unquote(&1) != unquote(&2)),
+      &quote(do: unquote(&1) > unquote(&2))
+    ])
+  end
+
+  defp condition(:list) do
+    pick([
+      &quote(do: unquote(&1) != [] and unquote(&2) != 100),
+      &quote(do: unquote(&1) != [] or unquote(&2) == 100),
+      &quote(do: length(unquote(&1)) > 1 and unquote(&2) != 100),
+      &quote(do: unquote(&2) > 0 and unquote(&1) != [0])
+    ])
+  end
+
+  # What it does with nothing left is often wrong, and the condition often excludes that.
+  defp part_of(name, {input, kind}, condition, checked?) do
+    [x, y] = for name <- [:x, :y], do: Macro.var(name, nil)
+    inside = if checked?, do: :"#{name}_unchecked", else: name
+    wrong = pick([:none, "none", quote(do: raise("none")), expr(kind, 1, [{:int, y}])])
+    shape = if uniform(3) == 1, do: :plain, else: input
+    clauses = steps(shape, {inside, name}, {input, kind}, {condition, wrong})
+    contract = required(true, condition.(x, y))
+
+    if checked? do
+      check =
+        quote do
+          if unquote(condition.(x, y)),
+            do: unquote(inside)(unquote(x), unquote(y)),
+            else: throw(:broken)
+        end
+
+      whole = quote(do: def(unquote(name)(unquote(x), unquote(y)), do: unquote(check)))
+      contract ++ specified(name, input, kind, [whole]) ++ clauses
+    else
+      head = quote(do: def(unquote(name)(unquote(x), unquote(y))))
+      contract ++ specified(name, input, kind, [head | clauses])
+    end
+  end
+
+  # `inside` is the function that does the work, and `name` the one that it calls again.
+  defp steps(:plain, {inside, _}, {input, kind}, {condition, wrong}) do
+    [x, y] = for name <- [:x, :y], do: Macro.var(name, nil)
+    good = expr(kind, 2, [{input, x}, {:int, y}])
+
+    [
+      quote do
+        def unquote(inside)(unquote(x), unquote(y)),
+          do: if(unquote(condition.(x, y)), do: unquote(good), else: unquote(wrong))
+      end
+    ]
+  end
+
+  defp steps(:list, {inside, name}, {_, kind}, {condition, wrong}) do
+    [y, h, t] = for name <- [:y, :h, :t], do: Macro.var(name, nil)
+    good = expr(kind, 1, [{:int, h}, {:int, y}])
+
+    [
+      quote(do: def(unquote(inside)([], unquote(y)), do: unquote(wrong))),
+      quote do
+        def unquote(inside)([unquote(h) | unquote(t)], unquote(y)) do
+          if unquote(condition.(t, y)),
+            do: unquote(name)(unquote(t), unquote(y)),
+            else: unquote(good)
+        end
+      end
+    ]
+  end
+
+  defp steps(:int, {inside, name}, {_, kind}, {condition, wrong}) do
+    [x, y] = for name <- [:x, :y], do: Macro.var(name, nil)
+    good = expr(kind, 1, [{:int, x}, {:int, y}])
+    less = quote(do: unquote(x) - 1)
+
+    [
+      quote do
+        def unquote(inside)(unquote(x), unquote(y)) when unquote(x) <= 0, do: unquote(wrong)
+      end,
+      quote do
+        def unquote(inside)(unquote(x), unquote(y)) do
+          if unquote(condition.(less, y)),
+            do: unquote(name)(unquote(less), unquote(y)),
+            else: unquote(good)
+        end
+      end
+    ]
+  end
+
+  defp specified(name, input, kind, clauses) do
+    [input, kind] =
+      for kind <- [input, kind] do
+        case kind do
+          :int -> quote(do: integer())
+          :bool -> quote(do: boolean())
+          :list -> quote(do: [integer()])
+        end
+      end
+
+    [quote(do: @spec(unquote(name)(unquote(input), integer()) :: unquote(kind))) | clauses]
+  end
+
+  defp caller({here, same, kind}, result, calls) do
+    case uniform(5) do
+      1 ->
+        expr(result, 2, calls)
+
+      2 ->
+        quote(
+          do:
+            if(unquote(here), do: unquote(expr(result, 2, calls)), else: unquote(literal(result)))
+        )
+
+      3 ->
+        quote(
+          do:
+            if(unquote(here),
+              do: unquote(expr(result, 1, calls)),
+              else: unquote(expr(result, 1, calls))
+            )
+        )
+
+      _ ->
+        found = variable()
+        calls = [{kind, found}, {kind, found} | calls]
+
+        quote do
+          unquote(found) = if unquote(here), do: unquote(same), else: unquote(literal(kind))
+
+          if unquote(here),
+            do: unquote(expr(result, 1, calls)),
+            else: unquote(expr(result, 1, calls))
+        end
+    end
+  end
+
   # A step that does not look at the rest is hardly a loop.
   defp using(variable, write, tries) do
     code = write.()

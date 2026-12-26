@@ -140,7 +140,9 @@ safe, but left 81% of the pure functions unread
 - **SQ03-R30** A generator writes random functions and laws, and compares model and VM on each. It
   covers the rows of the table above and values of every kind that code can write down. Most of its claims
   compare an expression with a changed copy of it, so that the false ones are nearly true. The prover gets
-  each claim without any runs, and never proves one that the VM can break.
+  each claim without any runs, and never proves one that the VM can break. A second kind of random code has
+  functions that call themselves, and a third one has functions with a `@requires` and callers that keep it
+  only in some branches.
 
 ### Details that are easy to get wrong
 
