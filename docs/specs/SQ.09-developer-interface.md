@@ -41,6 +41,7 @@ mix sequent --format json      one JSON object per line
 | `--allow proved_if`, `--allow unknown` | neither | Do not fail because of such answers |
 | `--all` | without `--against` | Show every answer, also what is proved |
 | `--strict` | `--sweep` | Set the exit code by the answers |
+| `--lost-errors` | `--sweep` | Also list each `_ ->` that drops the reason of an error |
 | `--runs N` | all | How often each function is run |
 | `--jobs N` | all | How many functions are checked at the same time. It changes no answer |
 
@@ -115,18 +116,28 @@ unknown  Card.screen/1 never raises                           lib/card.ex:48
 ### The caller handles every answer
 
 A frequent bug is an error that turns into "not found", an empty list or a default. Another is a
-caller that crashes on an answer it did not expect. The second one needs nothing written. It is a
-site like any other: a `case`, `with` or `=` on the result of a call, where some answer has no
-clause.
+caller that crashes on an answer it did not expect. Both can be found with nothing written, also in functions
+without a `@spec` and in functions with effects. So the sweep looks at each `case`, and at the `else` of each `with`,
+whose value comes from a call.
 
-- **SQ09-R16** Such a site is reported as "missing answer" only when the callee's body can produce that
-  answer. An answer that only the `@spec` mentions is listed apart, as "promised but never
-  returned".
-- **SQ09-R17** A last clause such as `_ -> []` after a call that can return `{:error, _}` is listed on
-  request, with `--lost-errors`. It is a question for the author, not a defect.
+- **SQ09-R16** An answer without a clause is listed when the code of the callee can produce it, and the engine cannot rule out that it
+  comes back at this place. An answer that only the `@spec` mentions is listed apart. Of functions outside of the project only
+  the `@spec` is read, and only failures count: `nil`, `:error` and `{:error, _}`. The rest often depends on options.
+- **SQ09-R17** A last clause such as `_ -> []` that takes an `{:error, reason}` is listed on request, with `--lost-errors`. It is a
+  question for the author, not a defect. A plain `:error` has no reason that could get lost.
 
-This part was not tried in a prototype. It is marked experimental in the output until the exit
-test of M4 passes.
+First the code alone is read. What a function gives back stands at its end, behind `case` and `with`, or in a function that is
+called there. This finds the candidates for a whole project in less than a second, and mostly there are none. Only then is the engine
+asked, about each candidate alone.
+
+`{:ok, file} = open(path)` is not listed. In Elixir this says that nothing else is expected, and that the process should fail if it
+comes. "Never raises" still names it as a place that can fail.
+
+What is listed is true of the callee. Whether it ever happens is not proved: the caller may be private and only be used in ways that
+rule it out. So the list never changes the exit code. It is marked experimental in the output, because so far it was tried
+on 46 made-up pairs and on nine public libraries. In the libraries it named four places. Two of them are in a module for
+reading HTML, where a call with `"<"` really fails with a `CaseClauseError`. The third is another regular expression that perhaps
+always matches. The fourth is right about the callee, but the caller filters its messages before.
 
 ## Continuous integration
 
@@ -196,7 +207,7 @@ environment.
 | SQ09-T6 | One project for each exit code, and one with several | R11 R13 R18 |
 | SQ09-T7 | An umbrella, and a project in a folder of a larger repository | R12 |
 | SQ09-T8 | A function with one reachable and one unreachable site; `fetch!/2`, a `no_return()`, and a struct module | R14 R15 |
-| SQ09-T9 | Pairs of caller and callee: a missing answer, an impossible one, one that is only promised, and a last clause that hides an error | R16 R17 |
+| SQ09-T9 | Pairs of caller and callee: a missing answer, an impossible one, one that is only promised, and a last clause that hides an error. None is overlooked and none is invented | R16 R17 |
 | SQ09-T10 | The guide's first page contains the warning about running code | R19 |
 | SQ09-T11 | A stale entry, an entry with a wrong name, and a file that tries to run code | R20 R21 |
 | SQ09-T12 | A module with one false claim gives one failing test | R22 |

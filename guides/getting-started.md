@@ -45,6 +45,17 @@ Two commands work on any project as it is.
 the `@spec` allows? Does it return what the `@spec` says? Expect to see functions that raise for an empty list or for a
 zero. Whether that is a bug is for you to say. Sometimes it is the `@spec` that promises too much.
 
+The sweep also reads every `case` and every `with … else`, with or without a `@spec` around it, and lists what has no clause:
+
+```text
+No clause takes this, and it can come back (experimental):
+  Depot.show/1, in the `case` at lib/depot.ex:7
+    :gone   Depot.fetch/1 returns it at lib/depot.ex:3
+```
+
+So `Depot.fetch/1` can return `:gone`, and nobody told `Depot.show/1`. Perhaps you know that it never happens here. If not, this
+is the crash that you would have met later. Add `--lost-errors` to also see each `_ ->` that swallows the reason of an error.
+
 ## Write a first contract
 
 Take a function that has to be right, such as this discount:

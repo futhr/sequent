@@ -116,9 +116,10 @@ defmodule Sequent.Eval do
   end
 
   defp read(state, {:case, meta, [subject, [do: clauses]]}) do
-    {values, state} = exprs(state, [subject])
+    {[value] = values, state} = exprs(state, [subject])
 
     State.scoped(state, fn state ->
+      state = state |> State.at(meta) |> State.look(:case, value)
       clauses(state, arrows(clauses), values, &never(State.at(&1, meta), {:no_clause, :case}))
     end)
   end
@@ -334,8 +335,10 @@ defmodule Sequent.Eval do
             {value, state}
 
           clauses ->
-            clauses(
-              state,
+            state
+            |> State.at(meta)
+            |> State.look(:with, value)
+            |> clauses(
               arrows(clauses),
               [value],
               &never(State.at(&1, meta), {:no_clause, :with})

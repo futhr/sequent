@@ -67,7 +67,8 @@ defmodule Sequent.State do
       facts: [],
       laws: [],
       asked: nil,
-      products: %{seen: [], by: []}
+      products: %{seen: [], by: []},
+      looks: []
     }
   ]
 
@@ -132,8 +133,8 @@ defmodule Sequent.State do
     * `equations` - the values that may be split into their shapes, the calls whose equation is there already, for each
       of them the calls that the function makes to itself, what `@requires` says about the arguments of a call, the
       functions whose `@ensures` was believed, which values were compared, see `note_same/3`, the facts that were used, the
-      laws that were taken to hold, the claim that was proved, and which numbers were multiplied or divided by, see
-      `Sequent.Primitives.Products`.
+      laws that were taken to hold, the claim that was proved, which numbers were multiplied or divided by, see
+      `Sequent.Primitives.Products`, and what each `case` and `else` gets, see `look/3`.
   """
   @type t :: %__MODULE__{}
 
@@ -150,7 +151,8 @@ defmodule Sequent.State do
     distrusted_ends: [],
     distrusted_ensures: [],
     equations: false,
-    read_packages: true
+    read_packages: true,
+    looks: false
   }
   # A term with more nodes than this gets a name of its own, so that nothing is written out twice.
   @unnamed 6
@@ -170,6 +172,7 @@ defmodule Sequent.State do
     * `:distrusted_specs`, `:distrusted_ends`, `:distrusted_ensures` - functions for which these three are not done;
     * `:equations` - is a recursive function an unknown with equations, as a proof by induction needs it?
     * `:read_packages` - is the code of functions outside of the project read, when they have no model?
+    * `:looks` - are the values noted that a `case` or the `else` of a `with` gets? See `Sequent.Unhandled`.
   """
   @spec new(Program.t(), keyword()) :: t()
   def new(program, opts \\ []) do
@@ -792,6 +795,21 @@ defmodule Sequent.State do
   def plain_reason({kind, _}) when kind in [:raise, :throw, :exit], do: kind
   def plain_reason({:not_handled, _, _}), do: :not_handled
   def plain_reason(reason), do: reason
+
+  @doc "Notes what clauses are about to be tried with, if that was asked for with the setting `:looks`."
+  @spec look(t(), :case | :with, Value.t()) :: t()
+  def look(%{settings: %{looks: false}} = state, _, _), do: state
+
+  def look(state, form, value) do
+    look = %{
+      module: state.module,
+      at: {form, state.line},
+      when: Term.all([Term.negate(Term.any([state.before, state.raised])) | state.path]),
+      value: value
+    }
+
+    update_in(state.equations.looks, &[look | &1])
+  end
 
   @doc """
   Reads both branches of a decision and joins them.

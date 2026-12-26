@@ -52,7 +52,12 @@ defmodule Mix.Tasks.Sequent do
   the `@spec` says? It is a report, not a gate.
 
     * `--all` - show every answer, not only failures;
-    * `--strict` - set the exit code by the answers.
+    * `--strict` - set the exit code by the answers;
+    * `--lost-errors` - also list each `_ ->` that turns an `{:error, reason}` into something else.
+
+  It also lists calls whose caller has no clause for something that can come back: a `case`, or the `else` of a `with`, that
+  handles `{:ok, _}` and `:error` while the function also returns `{:error, :late}`. This part looks at every function, with or
+  without a `@spec`. It is experimental, and it never changes the exit code.
 
   ## What about this one?
 

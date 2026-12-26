@@ -13,6 +13,7 @@ defmodule Sequent.Report do
   alias Sequent.Message
   alias Sequent.Program
   alias Sequent.Settings
+  alias Sequent.Unhandled
 
   @typedoc "How an answer is called when two versions are compared."
   @type name :: :same | :same_if | :different | :open | :aborted
@@ -443,6 +444,56 @@ defmodule Sequent.Report do
     ["\nNot checked: whether these calls keep a @requires.\n", lines]
   end
 
+  @doc """
+  Calls whose caller has no clause for something that can come back, and errors that get lost.
+
+      iex> late = %{text: "{:error, :late}", by: :code, from: {Depot, :fetch, 1}, file: "lib/depot.ex", line: 30}
+      iex> place = %{kind: :missing, function: {Shop, :show, 1}, form: :case, file: "lib/shop.ex", line: 12, results: [late]}
+      iex> [place] |> Sequent.Report.unhandled() |> IO.iodata_to_binary() |> String.trim() |> String.split("\\n")
+      [
+        "No clause takes this, and it can come back (experimental):",
+        "  Shop.show/1, in the `case` at lib/shop.ex:12",
+        "    {:error, :late}   Depot.fetch/1 returns it at lib/depot.ex:30"
+      ]
+  """
+  @spec unhandled([Unhandled.t()]) :: iodata()
+  def unhandled(places) do
+    for kind <- [:missing, :promised, :lost],
+        [_ | _] = here <- [Enum.filter(places, &(&1.kind == kind))],
+        do: [
+          "\n",
+          unhandled_title(kind),
+          " (experimental):\n",
+          Enum.map(here, &unhandled_place/1)
+        ]
+  end
+
+  defp unhandled_title(:missing), do: "No clause takes this, and it can come back"
+
+  defp unhandled_title(:promised),
+    do: "No clause takes this. A @spec lists it, but the code never returns it"
+
+  defp unhandled_title(:lost), do: "Only the last clause takes this error, and the reason is lost"
+
+  defp unhandled_place(place) do
+    width = place.results |> Enum.map(&String.length(&1.text)) |> Enum.max()
+    form = if place.form == :case, do: "the `case`", else: "the `else` for the step"
+
+    results =
+      for result <- place.results,
+          do: ["    ", String.pad_trailing(result.text, width), "   ", source(result), "\n"]
+
+    ["  ", Message.function(place.function), ", in ", form, " at ", located(place), "\n", results]
+  end
+
+  defp source(%{by: :code, file: nil, from: from}), do: "#{Message.function(from)} returns it"
+
+  defp source(%{by: :code, from: from} = result),
+    do: "#{Message.function(from)} returns it at #{located(result)}"
+
+  defp source(%{from: from}), do: "the @spec of #{Message.function(from)} lists it"
+  defp located(%{file: file, line: line}), do: "#{file}:#{line}"
+
   @doc "The numbers at the end, and what stood in the way most often."
   @spec summary([Answer.t()]) :: iodata()
   def summary([]), do: "Nothing to check: no public function has a @spec.\n"
@@ -596,6 +647,36 @@ defmodule Sequent.Report do
         for(site <- answer.sites, do: located_part(program, Message.site(site.reason), site.at)),
       unknowns:
         for(part <- answer.unknowns, do: located_part(program, Message.part(part.what), part.at))
+    }
+
+    [JSON.encode_to_iodata!(fields), "\n"]
+  end
+
+  @doc "A place with a missing clause or a lost error as a JSON object, on a line of its own."
+  @spec json_unhandled(Unhandled.t()) :: iodata()
+  def json_unhandled(place) do
+    names = %{missing: :missing_answer, promised: :promised_answer, lost: :lost_error}
+
+    results =
+      for result <- place.results do
+        %{
+          result: result.text,
+          from: Message.function(result.from),
+          says: if(result.by == :code, do: :code, else: :spec),
+          file: result.file,
+          line: if(result.by == :code and result.file, do: result.line)
+        }
+      end
+
+    fields = %{
+      claim: :handles_every_answer,
+      kind: Map.fetch!(names, place.kind),
+      experimental: true,
+      function: Message.function(place.function),
+      form: place.form,
+      file: place.file,
+      line: place.line,
+      results: results
     }
 
     [JSON.encode_to_iodata!(fields), "\n"]

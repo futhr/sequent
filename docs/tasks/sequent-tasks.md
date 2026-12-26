@@ -125,13 +125,17 @@ nine tenths of what the typed prototype reached.
 - [x] `Sequent.ExUnit`, and `.sequent.exs` for claims that are accepted without a proof.
 - [x] `--explain`, with a case on which the proof is stuck.
 - [x] `--watch`.
-- [ ] The caller handles every answer.
+- [x] The caller handles every answer.
 - [x] `@raises` for functions that raise on purpose, and `@example` for rare inputs.
 
 **Exit test:** on one public library, an edit gets final verdicts within 200 ms (median over 50 edits
 from its history). Three people who are new to the tool each sort ten messages, drawn at random, into
 "change the code" and "change the claim", with at most one mistake each. On 40 pairs of caller and
 callee, no missing answer is overlooked and none is invented.
+
+**Answers without a clause:** passed on 46 pairs, `test/sequent/unhandled_test.exs`.
+
+**Sorting messages:** open. It needs three people.
 
 **Speed:** missed. Over 16 edits each, the median is 0.9 s for `jason` and 2.7 s for `mint`
 ([SQ.08](../specs/SQ.08-incremental-checking-and-receipts.md)). Keeping answers does what it can: a round that touches nothing takes 25

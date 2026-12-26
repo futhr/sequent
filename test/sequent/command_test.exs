@@ -45,6 +45,28 @@ defmodule Sequent.CommandTest do
   end
   """
 
+  @depot """
+  defmodule Depot do
+    def fetch(1), do: {:error, :late}
+    def fetch(2), do: :gone
+    def fetch(n), do: {:ok, n}
+
+    def show(n) do
+      case fetch(n) do
+        {:ok, found} -> found
+        {:error, _} -> 0
+      end
+    end
+
+    def count(n) do
+      case fetch(n) do
+        {:ok, found} -> found
+        _ -> 0
+      end
+    end
+  end
+  """
+
   @calm "defmodule Calm do\n  @spec twice(integer()) :: integer()\n  def twice(x), do: x * 2\nend\n"
   @calm_too "defmodule Calm do\n  @spec twice(integer()) :: integer()\n  def twice(x) do\n    y = x * 2\n    y\n  end\nend\n"
 
@@ -160,6 +182,7 @@ defmodule Sequent.CommandTest do
       |> Map.new(fn {:ok, result} -> result end)
 
     accepting = with_settings(folder)
+    unhandled = with_depot(folder)
 
     both = fn -> for arguments <- [[], ["--against", "main"]], do: mix(folder, arguments) end
     both.()
@@ -172,7 +195,8 @@ defmodule Sequent.CommandTest do
        folder: folder,
        again: again,
        kept: kept,
-       accepting: accepting
+       accepting: accepting,
+       unhandled: unhandled
      })}
   end
 
@@ -191,6 +215,18 @@ defmodule Sequent.CommandTest do
     File.rm!(settings)
     File.rm!(module)
     %{open: open, accepted: accepted, grown_old: grown_old, wrong: wrong}
+  end
+
+  defp with_depot(folder) do
+    module = Path.join(folder, "lib/depot.ex")
+    File.write!(module, @depot)
+
+    [plain, lost, json] =
+      for more <- [[], ["--lost-errors"], ["--lost-errors", "--format", "json"]],
+          do: mix(folder, ["--sweep", "--strict", "lib/depot.ex" | more])
+
+    File.rm!(module)
+    %{plain: plain, lost: lost, json: json}
   end
 
   defp mix(folder, arguments) do
@@ -298,6 +334,42 @@ defmodule Sequent.CommandTest do
            """
 
     assert {"Nothing to check: no public function has a @spec.\n", 0} = report(empty, "Nothing")
+  end
+
+  test "lists what no clause takes, and errors that get lost when asked for", %{unhandled: found} do
+    assert {report, 0} = report(found.plain, "No clause")
+
+    assert report == """
+           No clause takes this, and it can come back (experimental):
+             Depot.show/1, in the `case` at lib/depot.ex:7
+               :gone   Depot.fetch/1 returns it at lib/depot.ex:3
+           Nothing to check: no public function has a @spec.
+           """
+
+    assert {report, 0} = report(found.lost, "Only")
+
+    assert report == """
+           Only the last clause takes this error, and the reason is lost (experimental):
+             Depot.count/1, in the `case` at lib/depot.ex:14
+               {:error, :late}   Depot.fetch/1 returns it at lib/depot.ex:2
+           Nothing to check: no public function has a @spec.
+           """
+
+    assert {output, 0} = found.json
+    objects = for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)
+
+    assert [%{"kind" => "missing_answer", "line" => 7}, %{"kind" => "lost_error"} = lost] =
+             objects
+
+    assert lost["results"] == [
+             %{
+               "result" => "{:error, :late}",
+               "from" => "Depot.fetch/1",
+               "says" => "code",
+               "file" => "lib/depot.ex",
+               "line" => 2
+             }
+           ]
   end
 
   test "checks what is written", %{check: check, check_calm: calm, check_json: json} do

@@ -16,6 +16,7 @@ defmodule Sequent.Current do
   alias Sequent.Spare
   alias Sequent.Store
   alias Sequent.Sweep
+  alias Sequent.Unhandled
 
   @enforce_keys [:project, :options, :store, :index, :program]
   defstruct [:project, :options, :store, :index, :program]
@@ -92,6 +93,25 @@ defmodule Sequent.Current do
     answers(current, {:sweep, modules}, watcher, fn missing, settings ->
       Sweep.run(current.program, Sweep.functions(current.program, missing), settings)
     end)
+  end
+
+  @doc "The calls in these modules whose caller has no clause for something that can come back, and the errors that get lost."
+  @spec unhandled(t(), [module()]) :: {:ok, [Unhandled.t()]} | {:error, term()}
+  def unhandled(current, modules) do
+    settings = [{:store, current.store} | Keyword.take(current.options, [:jobs])]
+
+    ask = fn missing ->
+      with {:ok, places} <- Unhandled.find(current.program, missing, settings) do
+        found = Enum.group_by(places, &elem(&1.function, 0))
+        {:ok, Map.new(missing, &{&1, Map.get(found, &1, [])})}
+      end
+    end
+
+    with {:ok, found} <-
+           Kept.run(current.index, current.store, {:unhandled, modules}, fn _ -> :ok end, ask) do
+      places = found |> Map.values() |> Enum.concat()
+      {:ok, Enum.sort_by(places, &{&1.file, &1.line, &1.function})}
+    end
   end
 
   # What the functions of these modules ensure can help with a proof.

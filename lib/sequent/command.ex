@@ -31,6 +31,7 @@ defmodule Sequent.Command do
     explain: :string,
     watch: :boolean,
     strict: :boolean,
+    lost_errors: :boolean,
     all: :boolean,
     fresh: :boolean,
     runs: :integer,
@@ -115,6 +116,7 @@ defmodule Sequent.Command do
        "Give one of --against REVISION, --sweep and --explain NAME. See `mix help sequent`."},
       {given.([:watch]) == 1 and given.([:against, :explain, :format]) > 0,
        "--watch goes alone or with --sweep. See `mix help sequent`."},
+      {given.([:lost_errors]) == 1 and given.([:sweep]) == 0, "--lost-errors goes with --sweep."},
       {Keyword.get_values(options, :allow) -- allowable != [],
        "--allow takes #{Enum.map_join(allowable, " or ", &"`#{&1}`")} here, each of them once."},
       {options[:format] not in [nil, "json"], "--format takes `json`."},
@@ -255,13 +257,23 @@ defmodule Sequent.Command do
     modules = Current.modules(current, asked.files, fn _ -> true end)
     show = shown(current, asked, before, &(&1.verdict in [:refuted, :aborted]))
 
-    with {:ok, answers} <- Current.sweep(current, modules, watcher(options, show)) do
+    with {:ok, answers} <- Current.sweep(current, modules, watcher(options, show)),
+         {:ok, unhandled} <- Current.unhandled(current, modules) do
       finish(options, answers, show)
+      places = Enum.filter(unhandled, &(&1.kind != :lost or options[:lost_errors]))
+      news = places -- Map.get(before, :unhandled, [])
 
-      if not json?(options),
-        do: write.([as_before(answers, asked, before), Report.summary(answers)])
+      if json?(options),
+        do: Enum.each(places, &write.(Report.json_unhandled(&1))),
+        else:
+          write.([
+            as_before(answers, asked, before),
+            Report.unhandled(news),
+            Report.summary(answers)
+          ])
 
-      {:ok, if(options[:strict], do: code(answers, asked), else: 0), by_claim(answers)}
+      code = if options[:strict], do: code(answers, asked), else: 0
+      {:ok, code, answers |> by_claim() |> Map.put(:unhandled, places)}
     end
   end
 

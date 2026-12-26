@@ -15,6 +15,8 @@ and the kind of claim to check again.
   version from Git, and answers `same`, `same_if`, `different` or `open`. It has exit codes for CI, and `--format json`.
 - `mix sequent --sweep` asks of every public function with a `@spec` whether it can raise, and whether it
   returns what the `@spec` says.
+- The sweep lists calls whose caller has no clause for something that can come back, such as `{:error, :late}`. With `--lost-errors` it also
+  lists each `_ ->` that drops the reason of an error. Both are experimental.
 - A function that calls itself is proved to return when some measure of its arguments gets smaller: the
   size of a list or a tree, the length of a binary, an integer, or the distance between two.
 - `use Sequent` adds contracts and laws to a module: `@requires`, `@ensures`, `@trusted`, `law` and `defghost`. They leave no
