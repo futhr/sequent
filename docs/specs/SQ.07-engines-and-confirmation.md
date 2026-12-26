@@ -95,7 +95,8 @@ flowchart LR
 - **SQ07-R20** The answer counts when the exit code is 0 and the whole output is the word `correct`. Anything
   else does not count, `incomplete` and warnings included.
 - **SQ07-R21** A closed case without an accepted proof counts as open. A rejected proof is also reported
-  as a defect in Sequent, with the files that repeat it.
+  as a defect in Sequent, with the files that repeat it. Where cvc5 says itself that it has no proof for a step,
+  there is no proof, and nothing is rejected.
 
 ### Finding examples
 

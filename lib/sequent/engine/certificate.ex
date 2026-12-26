@@ -78,9 +78,17 @@ defmodule Sequent.Engine.Certificate do
     ]
 
     case Command.run(cvc5, args, guard + 2_000) do
-      {:ok, "unsat\n(\n" <> rest, 0} -> {:ok, without_last_bracket(rest)}
+      {:ok, "unsat\n(\n" <> rest, 0} -> rest |> without_last_bracket() |> unless_trusting()
       {:ok, other, _} -> {:no_proof, other |> String.trim() |> String.slice(0, 200)}
       {:error, :timeout} -> {:failed, :timeout}
+    end
+  end
+
+  # Sometimes cvc5 says itself that it has no proof for one of the steps.
+  defp unless_trusting(proof) do
+    case Regex.run(~r/^; WARNING: add trust step.*/m, proof) do
+      [warning] -> {:no_proof, warning}
+      nil -> {:ok, proof}
     end
   end
 

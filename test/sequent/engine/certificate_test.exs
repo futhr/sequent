@@ -77,6 +77,16 @@ defmodule Sequent.Engine.CertificateTest do
     Session.stop(session)
   end
 
+  test "an engine that has no proof for one of its steps gives no proof" do
+    honest =
+      FakeEngine.script(
+        "printf 'unsat\\n(\\n; WARNING: add trust step for SOMETHING\\n(step @p1 false :rule trust)\\n)\\n'"
+      )
+
+    assert {:no_proof, "; WARNING: add trust step for SOMETHING"} =
+             Certificate.check(@closed, cvc5: honest)
+  end
+
   test "only the exact word of the checker counts" do
     for body <- ["echo incomplete", "echo correct; exit 1", "echo 'not correct'", "exit 0"] do
       assert {:rejected, _} = Certificate.check(@closed, ethos: FakeEngine.script(body))
