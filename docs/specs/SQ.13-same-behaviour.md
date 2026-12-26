@@ -199,7 +199,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T14 | Order and exit code for a project with one of each answer | R22 R23 |
 | SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | R24 |
 | SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | R25 |
-| SQ13-T17 | A changed `compare/2`, reached in six ways; a changed, a new and an unchanged implementation of `String.Chars` | R26 |
+| SQ13-T17 | A changed `compare/2`, reached in seven ways; a changed, a new and an unchanged implementation of `String.Chars`; changed defaults of a struct; a log entry | R26 |
 | SQ13-T18 | Nine harmless and eleven harmful edits of one place, most of them between effects | R27 |
 | SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | R28 R29 |
 | SQ13-T20 | Random edits of random pipelines, compared without a run and then run | R19 R27 R28 R29 |

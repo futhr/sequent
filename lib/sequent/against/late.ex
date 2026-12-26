@@ -17,11 +17,20 @@ defmodule Sequent.Against.Late do
   alias Sequent.Calls
   alias Sequent.Program
 
-  # These are given the name of a function as a value.
-  @by_name [apply: 3, spawn: 3, spawn_link: 3, spawn_monitor: 3, spawn_opt: 4]
+  # Every module can have these, and no code that runs calls them without saying so.
+  @about_modules [__info__: 1, module_info: 0, module_info: 1, behaviour_info: 1]
 
-  # Every module has these. They tell about its code, and are different after any edit.
-  @about_modules [__info__: 1, module_info: 0, module_info: 1]
+  # These ask a module for the defaults of its struct.
+  @structs [
+    {Kernel, :struct, 1},
+    {Kernel, :struct, 2},
+    {Kernel, :struct!, 1},
+    {Kernel, :struct!, 2}
+  ]
+  @defaults [{nil, :__struct__, 0}, {nil, :__struct__, 1}]
+
+  @typedoc "What is known about a call: the module, the name and the number of arguments. `nil` stands for what is not known."
+  @type call :: {module() | nil, atom() | nil, arity() | nil}
 
   @doc "The changed functions that a function can end up in through a call that does not name them."
   @spec changed(Program.t(), mfa()) :: [mfa()]
@@ -52,31 +61,71 @@ defmodule Sequent.Against.Late do
   end
 
   # The functions that are named in the code, and those that a call without a name can lead to.
-  defp calls(program, {_, module, _, _} = function) do
+  defp calls(program, {side, module, _, _} = function) do
     Program.remember(program, {:late, function}, fn ->
-      named = for {_, _, _} = call <- Calls.of(program, function) || [], do: call
+      context = %{
+        program: program,
+        side: side,
+        module: module,
+        library?: not Program.own?(program, module)
+      }
 
-      names =
-        if Enum.any?(named, &by_name?/1),
-          do: :any,
-          else: Calls.unknown(program, function)
+      code =
+        for {_, _, guards, body} <- Program.clauses(program, function) || [], do: [guards, body]
 
-      {named, if(names == [], do: [], else: targets(program, module, names))}
+      {_, late} = Macro.prewalk(code, [], &{&1, without_name(&1, context) ++ &2})
+
+      named =
+        for {_, _, _} = call <- Calls.of(program, function) || [], call not in @structs, do: call
+
+      late = late ++ dynamic(program, function, context)
+      {named, if(late == [], do: [], else: targets(program, module, late))}
     end)
   end
 
-  defp by_name?({:erlang, name, arity}), do: {name, arity} in @by_name
-  defp by_name?(_), do: false
+  # When it is known here which struct is meant, it is among the named calls. That would be forgotten inside of `Kernel.struct/2`.
+  defp without_name({{:., _, [Kernel, name]}, _, [module | _] = arguments}, _)
+       when {Kernel, name, length(arguments)} in @structs,
+       do: if(is_atom(module) or struct?(module), do: [], else: @defaults)
 
-  defp targets(program, caller, names) do
+  defp without_name({:&, _, [{:/, _, [{{:., _, [Kernel, name]}, _, _}, arity]}]}, _)
+       when {Kernel, name, arity} in @structs,
+       do: @defaults
+
+  # What a library does with `apply/3` happens in the outside world: it writes to a log, or starts a process.
+  defp without_name({{:., _, [:erlang, :apply]}, _, [module, name, arguments]}, %{library?: false}),
+       do: [{known(module), known(name), if(proper?(arguments), do: length(arguments))}]
+
+  defp without_name(_, _), do: []
+
+  # A value that is a struct already has its fields.
+  defp struct?({:%, _, [_, _]}), do: true
+  defp struct?(_), do: false
+
+  defp known(name), do: if(is_atom(name), do: name)
+
+  # In code, the last element of a list with a tail is a call of `|`.
+  defp proper?(arguments), do: is_list(arguments) and not match?({:|, _, _}, List.last(arguments))
+
+  defp dynamic(program, function, %{library?: library?}) do
+    case Calls.unknown(program, function) do
+      :any -> if library?, do: [], else: [{nil, nil, nil}]
+      names -> for {name, arity} <- names, do: {nil, name, arity}
+    end
+  end
+
+  defp targets(program, caller, late) do
     protocol = if protocol?(program, caller), do: caller
 
     for {{name, arity}, modules} <- public(program),
-        names == :any or {name, arity} in names,
         module <- modules,
+        Enum.any?(late, &fits?(&1, {module, name, arity})),
         protocol == nil or implements?(module, protocol),
         do: {module, name, arity}
   end
+
+  defp fits?({module, name, arity}, {a_module, a_name, an_arity}),
+    do: module in [nil, a_module] and name in [nil, a_name] and arity in [nil, an_arity]
 
   defp protocol?(program, module), do: Program.defined?(program, {:new, module, :__protocol__, 1})
 
@@ -94,13 +143,16 @@ defmodule Sequent.Against.Late do
             module <- modules,
             counts?(program, {side, module}, new, old),
             name <- Program.exports(program, side, module),
-            name not in @about_modules,
+            name not in @about_modules and not macro?(name),
             uniq: true,
             do: {name, module}
 
       Enum.group_by(pairs, &elem(&1, 0), &elem(&1, 1))
     end)
   end
+
+  # The compiler calls these.
+  defp macro?({name, _}), do: String.starts_with?(Atom.to_string(name), "MACRO-")
 
   defp counts?(program, {side, module}, new, old) do
     if Program.defined?(program, {side, module, :__impl__, 1}),

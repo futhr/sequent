@@ -103,6 +103,36 @@ defmodule Sequent.Against.LateTest do
     end
   end
 
+  describe "the defaults of a struct" do
+    @defaults {"defstruct a: 1", "defstruct a: 2"}
+
+    test "count when nobody knows which struct it is" do
+      assert %{verdict: :proved_if, assumptions: [{:same, {Lately, :__struct__, _}} | _]} =
+               answer(
+                 "def f(x, m), do: [struct(m, x)] ++ []",
+                 "def f(x, m), do: [struct(m, x)]",
+                 @defaults
+               )
+    end
+
+    # On its way, `inspect/2` calls `struct/2` with the options, which are a struct already.
+    test "do not count where the library makes a struct of its own" do
+      assert %{verdict: :proved, assumptions: []} =
+               answer("def f(x), do: [inspect(x)] ++ []", "def f(x), do: [inspect(x)]", @defaults)
+    end
+  end
+
+  test "what the library calls with `apply/3` is the outside world" do
+    log = "require Logger\n"
+
+    assert %{verdict: :proved, assumptions: []} =
+             answer(
+               log <> "def f(x), do: (Logger.info(x); [x] ++ [])",
+               log <> "def f(x), do: (Logger.info(x); [x])",
+               {"def g, do: 1", "def g, do: 2"}
+             )
+  end
+
   test "a helper that took the place of another has to do the same without any condition" do
     helper = &"def #{&1}(x), do: Enum.sort(x, __MODULE__)\n"
 
