@@ -1,0 +1,108 @@
+defmodule Sequent.MixProject do
+  use Mix.Project
+
+  @version "0.1.0-dev"
+
+  @spec project() :: keyword()
+  def project do
+    [
+      app: :sequent,
+      version: @version,
+      elixir: "~> 1.18",
+      elixirc_paths: elixirc_paths(Mix.env()),
+      deps: deps(),
+      name: "Sequent",
+      description: description(),
+      package: package(),
+      docs: docs(),
+      dialyzer: dialyzer(),
+      test_coverage: [summary: [threshold: 90], ignore_modules: [~r/^Sequent\.Test/]],
+      aliases: aliases()
+    ]
+  end
+
+  @spec application() :: keyword()
+  def application do
+    [extra_applications: [:mix, :crypto, :inets, :ssl, :public_key]]
+  end
+
+  @spec cli() :: keyword()
+  def cli, do: [preferred_envs: [check: :test]]
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
+
+  defp deps do
+    [
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
+      {:ex_check, "~> 0.17", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
+    ]
+  end
+
+  defp description do
+    "Automatic formal verification for Elixir: did an edit change behaviour, " <>
+      "can a function raise, does it keep its spec."
+  end
+
+  defp package do
+    [
+      licenses: ["Apache-2.0"],
+      links: %{},
+      files: ~w[lib priv/cpc guides .formatter.exs mix.exs README.md CHANGELOG.md
+                LICENSE NOTICE SECURITY.md]
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      formatters: ["html"],
+      extras:
+        ["README.md": [title: "Overview"]] ++
+          Path.wildcard("guides/*.md") ++
+          documents("docs/specs", "Specs") ++
+          documents("docs/research", "Research notes") ++
+          ["docs/tasks/sequent-tasks.md": [title: "Tasks"]] ++
+          ["CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", LICENSE: [title: "License"]],
+      groups_for_extras: [
+        Guides: ~r/guides/,
+        Specs: ~r"docs/specs",
+        Research: ~r"docs/research"
+      ]
+    ]
+  end
+
+  # Two folders have a README.md, so each needs a page name of its own.
+  defp documents(folder, title) do
+    [index | files] =
+      folder
+      |> Path.join("*.md")
+      |> Path.wildcard()
+      |> Enum.sort_by(&(Path.basename(&1) != "README.md"))
+
+    [
+      {String.to_atom(index),
+       [title: title, filename: String.replace(title, " ", "-") |> String.downcase()]}
+      | files
+    ]
+  end
+
+  defp dialyzer do
+    [
+      plt_add_apps: [:mix, :ex_unit, :inets, :public_key],
+      plt_local_path: "_build/plts",
+      flags: [:error_handling]
+    ]
+  end
+
+  defp aliases do
+    [
+      setup: ["deps.get", "compile", "sequent.setup"],
+      lint: ["format --check-formatted", "credo --strict", "dialyzer"]
+    ]
+  end
+end
