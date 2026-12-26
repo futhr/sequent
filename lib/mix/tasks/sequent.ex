@@ -41,8 +41,8 @@ defmodule Mix.Tasks.Sequent do
     * `--jobs N` - how many functions are checked at the same time. It never changes an answer;
     * `--format json` - one JSON object per line.
 
-  Only pure functions are run, in a second VM. A function that writes a file, sends a message or calls code that may do so
-  is read, but never run.
+  Functions are run in a second VM, and only if that can do no harm. One that writes a file, sends a message or calls code
+  that may do so is read, but never run.
 
   ## Exit codes
 

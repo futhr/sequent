@@ -62,7 +62,12 @@ defmodule Sequent.State do
   A place in the source. When the program is inside library code, this is the place in the project from where it was
   called, and `inside` is the library function.
   """
-  @type position :: %{module: module(), line: non_neg_integer(), inside: mfa() | nil}
+  @type position :: %{
+          side: Program.side(),
+          module: module(),
+          line: non_neg_integer(),
+          inside: mfa() | nil
+        }
   @type unknown :: %{what: term(), at: position()}
 
   @typedoc "A place that may fail, the condition under which it is the first to fail, and what goes wrong."
@@ -72,6 +77,7 @@ defmodule Sequent.State do
   @type frame :: %{
           function: Program.function_id(),
           sizes: [term()],
+          side: Program.side(),
           module: module(),
           line: non_neg_integer()
         }
@@ -145,7 +151,12 @@ defmodule Sequent.State do
   @doc "Where the program is, seen from the project."
   @spec position(t()) :: position()
   def position(state) do
-    outside(state.program, state.stack, %{module: state.module, line: state.line, inside: nil})
+    outside(state.program, state.stack, %{
+      side: state.side,
+      module: state.module,
+      line: state.line,
+      inside: nil
+    })
   end
 
   # The outermost function is the one that is being asked about. It is never left.
@@ -156,6 +167,7 @@ defmodule Sequent.State do
       {_, module, name, arity} = frame.function
 
       outside(program, rest, %{
+        side: frame.side,
         module: frame.module,
         line: frame.line,
         inside: {module, name, arity}

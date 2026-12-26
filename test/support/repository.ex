@@ -8,7 +8,11 @@ defmodule Sequent.Test.Repository do
   @mix """
   defmodule Shop.MixProject do
     use Mix.Project
-    def project, do: [app: :shop, version: "1.0.0", elixir: "~> 1.18", deps: []]
+
+    # Sequent is not listed as a package here, so Mix would take it off the code path.
+    def project,
+      do: [app: :shop, version: "1.0.0", elixir: "~> 1.18", deps: [], prune_code_paths: false]
+
     def application, do: []
   end
   """

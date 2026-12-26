@@ -74,8 +74,7 @@ defmodule Sequent.Message do
   def part({:call, {_, _, _} = function}), do: function(function)
   def part(:function_value), do: "a function that is passed in"
 
-  def part({:module_value, name}),
-    do: "a call to `#{name}` on a module that is chosen at run time"
+  def part({:module_value, name}), do: "`value.#{name}`, when `value` is a module"
 
   def part(:bytes), do: "the bytes in a pattern"
   def part(:rescue), do: "which errors a `rescue` or `catch` handles"

@@ -173,6 +173,7 @@ defmodule Sequent.Eval.Call do
     frame = %{
       function: function,
       sizes: Enum.map(arguments, &size/1),
+      side: state.side,
       module: state.module,
       line: state.line
     }

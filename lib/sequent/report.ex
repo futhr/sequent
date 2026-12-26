@@ -186,6 +186,8 @@ defmodule Sequent.Report do
 
   @doc "The numbers at the end of a sweep, and what stood in the way most often."
   @spec summary([Answer.t()]) :: iodata()
+  def summary([]), do: "Nothing to check: no public function has a @spec.\n"
+
   def summary(answers) do
     tables =
       for {claim, answers} <- Enum.group_by(answers, &elem(&1.claim, 0)) do
@@ -270,7 +272,10 @@ defmodule Sequent.Report do
     reason(answer.kind, parts) ++ cut(parts)
   end
 
-  defp reason(:budget, _), do: ["The proof was not found within its limits."]
+  defp reason(:budget, []), do: ["The proof was not found within its limits."]
+
+  defp reason(:budget, _),
+    do: ["The proof was not found within its limits. It may need to know more about:"]
 
   defp reason(:not_checkable, _),
     do: ["The result type has a part that cannot be checked for this code."]
@@ -288,9 +293,9 @@ defmodule Sequent.Report do
   defp located(_, %{line: nil}), do: ""
 
   defp located(program, at) do
-    case Program.file(program, :new, at.module) || Program.file(program, :old, at.module) do
+    case Program.file(program, at.side, at.module) do
       nil -> ""
-      file -> " at #{file}:#{at.line}"
+      file -> " at #{file}:#{at.line}#{if at.side == :old, do: " before the edit"}"
     end
   end
 
@@ -361,6 +366,6 @@ defmodule Sequent.Report do
   end
 
   defp located_part(program, text, at) do
-    %{text: text, file: Program.file(program, :new, at.module), line: at.line}
+    %{text: text, side: at.side, file: Program.file(program, at.side, at.module), line: at.line}
   end
 end
