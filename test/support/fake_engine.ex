@@ -45,10 +45,8 @@ defmodule Sequent.Test.FakeEngine do
   """
   @spec running?(Path.t(), non_neg_integer()) :: boolean()
   def running?(path, attempts \\ 40) do
-    {output, _} = System.cmd("ps", ["-A", "-o", "command"])
-
     cond do
-      not String.contains?(output, path) ->
+      not String.contains?(processes(), path) ->
         false
 
       attempts == 0 ->
@@ -57,6 +55,18 @@ defmodule Sequent.Test.FakeEngine do
       true ->
         Process.sleep(50)
         running?(path, attempts - 1)
+    end
+  end
+
+  # The command lines of all processes. A small Linux image has no `ps`.
+  defp processes do
+    if File.exists?("/proc/self/cmdline") do
+      for file <- Path.wildcard("/proc/[0-9]*/cmdline"),
+          {:ok, line} <- [File.read(file)],
+          into: "",
+          do: line <> "\n"
+    else
+      "ps" |> System.cmd(["-A", "-o", "command"]) |> elem(0)
     end
   end
 end

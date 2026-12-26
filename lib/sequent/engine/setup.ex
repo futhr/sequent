@@ -58,9 +58,16 @@ defmodule Sequent.Engine.Setup do
   defp fetch(fetch, url) do
     case fetch.(url) do
       {:ok, bytes} -> {:ok, bytes}
-      {:error, reason} -> {:error, "could not download #{url}: #{inspect(reason)}"}
+      {:error, reason} -> {:error, "could not download #{url}: #{reason(reason)}"}
     end
   end
+
+  defp reason(:no_certificates) do
+    "this system has no root certificates, so it cannot tell who it is talking to. " <>
+      "Install them. The package is often called ca-certificates"
+  end
+
+  defp reason(other), do: inspect(other)
 
   defp expect(bytes, digest, what) do
     case Pinned.digest(bytes) do
@@ -91,10 +98,15 @@ defmodule Sequent.Engine.Setup do
   @spec download(String.t()) :: {:ok, binary()} | {:error, term()}
   def download(url) do
     {:ok, _} = Application.ensure_all_started([:inets, :ssl])
+    download(url, :public_key.cacerts_get())
+  rescue
+    ErlangError -> {:error, :no_certificates}
+  end
 
+  defp download(url, certificates) do
     tls = [
       verify: :verify_peer,
-      cacerts: :public_key.cacerts_get(),
+      cacerts: certificates,
       depth: 4,
       customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
     ]

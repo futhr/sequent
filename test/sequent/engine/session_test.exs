@@ -160,7 +160,7 @@ defmodule Sequent.Engine.SessionTest do
   defp gone?(_, 0), do: false
 
   defp gone?(pid, tries) do
-    case System.cmd("ps", ["-p", "#{pid}"]) do
+    case System.cmd("/bin/sh", ["-c", "kill -0 $1", "sh", "#{pid}"], stderr_to_stdout: true) do
       {_, 0} -> Process.sleep(50) && gone?(pid, tries - 1)
       _ -> true
     end

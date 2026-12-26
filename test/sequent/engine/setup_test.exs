@@ -39,6 +39,8 @@ defmodule Sequent.Engine.SetupTest do
     assert message =~ "Nothing was installed"
     assert {:error, message} = Setup.run(fetch: fn _ -> {:error, :nxdomain} end)
     assert message =~ "could not download"
+    assert {:error, message} = Setup.run(fetch: fn _ -> {:error, :no_certificates} end)
+    assert message =~ "ca-certificates"
     assert File.ls!(folder) == []
   end
 

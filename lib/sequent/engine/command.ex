@@ -3,7 +3,7 @@ defmodule Sequent.Engine.Command do
   Starts external programs so that none of them outlives its work.
 
   A program gets an empty environment and an explicit argument list, unless it is told otherwise. No shell is
-  involved. Its output is collected with a time limit, and it is killed when the limit passes.
+  involved in starting it. Its output is collected with a time limit, and it is killed when the limit passes.
   """
 
   @type result :: {:ok, output :: binary(), status :: non_neg_integer()} | {:error, :timeout}
@@ -91,7 +91,11 @@ defmodule Sequent.Engine.Command do
   @spec kill(port()) :: :ok
   def kill(port) do
     pid = with {:os_pid, pid} <- Port.info(port, :os_pid), do: pid
-    if pid, do: System.cmd("kill", ["-9", "#{pid}"], stderr_to_stdout: true)
+
+    # A small Linux image has no program with the name `kill`. Every `sh` has it built in.
+    if pid,
+      do: System.cmd("/bin/sh", ["-c", "kill -9 $1", "sh", "#{pid}"], stderr_to_stdout: true)
+
     if Port.info(port), do: close(port)
     drop_messages(port)
   end
