@@ -133,36 +133,42 @@ defmodule Sequent.Eval.Call do
 
   @doc """
   The condition that each of some functions returns exactly `true` for these arguments. `what` is named when that is not
-  followed.
+  followed. When it matters only under some condition, that is `known` while it is read.
   """
-  @spec all_true(State.t(), [Program.function_id()], [Value.t()], term()) :: {Term.t(), State.t()}
-  def all_true(state, [], _, _), do: {true, state}
+  @spec all_true(State.t(), [Program.function_id()], [Value.t()], term(), Term.t()) ::
+          {Term.t(), State.t()}
+  def all_true(state, functions, arguments, what, known \\ true)
+  def all_true(state, [], _, _, _), do: {true, state}
 
-  def all_true(state, functions, arguments, what) do
-    key = {functions, Enum.map(arguments, & &1.term)}
+  def all_true(state, functions, arguments, what, known) do
+    key = {functions, Enum.map(arguments, & &1.term), known}
 
-    case state.equations.conditions do
-      %{^key => holds} ->
-        {holds, state}
+    {{holds, name}, state} =
+      case state.equations.conditions do
+        %{^key => condition} ->
+          {condition, state}
 
-      _ ->
-        {holds, state} =
-          if Enum.any?(state.stack, &(&1.function in functions)),
-            # A condition that asks for itself.
-            do: State.unknown_condition(state, what),
-            else: read_conditions(state, functions, arguments)
+        _ ->
+          {holds, state} =
+            if Enum.any?(state.stack, &(&1.function in functions)),
+              # A condition that asks for itself.
+              do: State.unknown_condition(state, what),
+              else: read_conditions(state, functions, arguments, known)
 
-        {holds, state} = State.name(state, holds, :Bool)
-        {holds, put_in(state.equations.conditions[key], holds)}
-    end
+          {name, state} = State.name(state, holds, :Bool)
+          {{holds, name}, put_in(state.equations.conditions[key], {holds, name})}
+      end
+
+    # On this way through the code it may have been looked at already. The name would hide that.
+    {if(State.known?(state, holds), do: true, else: name), state}
   end
 
-  defp read_conditions(state, functions, arguments) do
+  defp read_conditions(state, functions, arguments, known) do
     {yes, state} = State.literal(state, true)
 
     {conditions, state} =
       Enum.map_reduce(functions, state, fn function, state ->
-        {value, raised, state} = State.apart(state, &read(&1, function, arguments))
+        {value, raised, state} = State.apart(state, &read(&1, function, arguments), known)
         {Term.all([Term.negate(raised), Value.same(value, yes)]), state}
       end)
 
@@ -673,10 +679,14 @@ defmodule Sequent.Eval.Call do
   # model it is a list, or it was said before.
   defp note_walk(%State{module: Models} = state, _, _, _), do: state
 
-  defp note_walk(state, module, name, [value | _]) when module in [Enum, Map, MapSet, Keyword] do
-    if module == Enum and not walked?(state, value),
-      do: %{state | walks: MapSet.put(state.walks, {{module, name}, State.position(state)})},
-      else: state
+  defp note_walk(state, module, name, [value | _] = arguments)
+       when module in [Enum, Map, MapSet, Keyword] do
+    if module == Enum and not walked?(state, value) do
+      walk = {{module, name, length(arguments)}, State.position(state)}
+      %{state | walks: MapSet.put(state.walks, walk)}
+    else
+      state
+    end
   end
 
   defp note_walk(state, _, _, _), do: state
@@ -822,14 +832,13 @@ defmodule Sequent.Eval.Call do
           arguments_fit(state, types, arguments, scope)
         end)
 
-      arguments = Enum.concat(arguments, [value])
+      signatures = Program.signatures(state.program, function)
+      arguments = Enum.concat(arguments, [shaped(state, function, signatures, value)])
       functions = Enum.map(conditions, & &1.function)
-      {holds, state} = all_true(state, functions, arguments, {:call, mfa(function)})
-
-      State.fact(
-        state,
-        Term.any([Term.negate(allowed), Term.negate(Term.any(fits)), raises, holds])
-      )
+      # It promises something only when all of this is so.
+      due = Term.all([allowed, Term.any(fits), Term.negate(raises)])
+      {holds, state} = all_true(state, functions, arguments, {:call, mfa(function)}, due)
+      State.fact(state, Term.any([Term.negate(due), holds]))
     end
   end
 
@@ -860,24 +869,62 @@ defmodule Sequent.Eval.Call do
   defp spec_facts(state, {side, module, _, _} = function, signatures, arguments, {value, raises}) do
     {allowed, state} = allowed(state, function, arguments)
 
-    {fits, state} =
+    {sure, state} =
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
-        {fits, state} = arguments_fit(state, types, arguments, scope)
-        fits = Term.all([allowed, fits])
+        {fits, sure?, state} = applies(state, Enum.map(types, &{&1, scope}), arguments)
         {returns, state} = Types.assume(state, {result, scope}, value)
-        {fits, State.fact(state, Term.any([raises, Term.negate(fits), returns]))}
+        said = Term.any([raises, Term.negate(allowed), Term.negate(fits), returns])
+        {sure? and State.known?(state, allowed), State.fact(state, said)}
       end)
 
-    with [{_, result, bounds}] <- signatures,
-         true <- State.known?(state, hd(fits)),
-         %{known: {kind, _} = known} when kind in [:list_of, :map_of] <-
-           Types.typed(state.program, {result, Form.scope(side, module, bounds)}, value.term) do
-      {%{value | known: known}, state}
+    # With one signature, it says what comes out. With several, it depends.
+    if sure == [true],
+      do: {shaped(state, function, signatures, value), state},
+      else: {value, state}
+  end
+
+  @doc """
+  The result of a function, with what its `@spec` says about the parts of it that nothing is known about. The `@spec` is then
+  one of those that the answer leans on.
+  """
+  @spec with_spec(State.t(), Program.function_id(), [Value.t()], Value.t()) :: Eval.result()
+  def with_spec(state, function, arguments, value) do
+    signatures = Program.signatures(state.program, function)
+    better = shaped(state, function, signatures, value)
+
+    if better != value and state.settings.trust_specs and
+         function not in state.settings.distrusted_specs do
+      {allowed, state} = allowed(state, function, arguments)
+      [{types, _, bounds}] = signatures
+      {side, module, _, _} = function
+      scope = Form.scope(side, module, bounds)
+      {_, sure?, state} = applies(state, Enum.map(types, &{&1, scope}), arguments)
+
+      if sure? and State.known?(state, allowed),
+        do: {better, %{state | trusted: MapSet.put(state.trusted, function)}},
+        else: {value, state}
     else
-      _ -> {value, state}
+      {value, state}
     end
   end
+
+  # The value, with what the `@spec` says about its shape. For this it has to be known that the `@spec` applies.
+  defp shaped(state, function, signatures, %Value{known: {:either, condition, yes, no}} = value) do
+    [yes, no] = for part <- [yes, no], do: shaped(state, function, signatures, part)
+    %{value | known: {:either, condition, yes, no}}
+  end
+
+  defp shaped(state, {side, module, _, _}, [{_, result, bounds}], %Value{known: nil} = value) do
+    scope = Form.scope(side, module, bounds)
+
+    case Types.typed(state.program, {result, scope}, value.term) do
+      %{known: {kind, _} = known} when kind in [:list_of, :map_of] -> %{value | known: known}
+      _ -> value
+    end
+  end
+
+  defp shaped(_, _, _, value), do: value
 
   @doc "The condition that arguments fit their declared types. It can be false for some that do."
   @spec arguments_fit(State.t(), [Form.type()], [Value.t()], Form.scope()) ::
@@ -888,15 +935,22 @@ defmodule Sequent.Eval.Call do
   @doc "The condition that values have these types. It can be false for some that do."
   @spec fits(State.t(), [Form.typed()], [Value.t()]) :: {Term.t(), State.t()}
   def fits(state, types, values) do
+    {fits, _, state} = applies(state, types, values)
+    {fits, state}
+  end
+
+  # The same condition, and whether it is known to hold.
+  defp applies(state, types, values) do
     {conditions, state} =
       types
       |> Enum.zip(values)
       |> Enum.map_reduce(state, fn {type, value}, state ->
         {condition, _, state} = Types.require(state, type, value)
-        {condition, state}
+        {{condition, Types.sure?(state, type, value) or State.known?(state, condition)}, state}
       end)
 
-    {Term.all(conditions), state}
+    {conditions, sure} = Enum.unzip(conditions)
+    {Term.all(conditions), Enum.all?(sure), state}
   end
 
   # The result of these has only elements of the list, so it has the same declared type.

@@ -231,6 +231,22 @@ defmodule Sequent.Types do
     checked(state, type, value, :goal)
   end
 
+  @doc """
+  Is it known without any question that a value has a type? This is so for a list whose elements have a type that is as
+  narrow. `false` means that it is not known.
+  """
+  @spec sure?(State.t(), Form.typed(), Value.t()) :: boolean()
+  def sure?(_, _, %Value{known: {:list_of, {:form, {:made, _, _, _}}}}), do: false
+
+  def sure?(state, type, %Value{known: {:list_of, known}}) do
+    case Form.of(state.program, type) do
+      {:list, element, false} -> Form.within?(state.program, known, element)
+      _ -> false
+    end
+  end
+
+  def sure?(_, _, _), do: false
+
   defp checked(state, type, value, mode) do
     {condition, inner} =
       read(put_types(state, unchecked: [], parts: @parts), type, value, {mode, 0})

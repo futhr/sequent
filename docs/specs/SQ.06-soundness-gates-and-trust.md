@@ -27,8 +27,9 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   every function, also for one that runs forever, and then it says nothing about a value.
 - **SQ06-R2** Measures are tried from a fixed list: the size of a value, which counts the elements of
   lists, tuples and maps with all that is inside them; the length of a binary; an integer, or the
-  same integer with its sign turned around; the distance between two integers; and the sum of all
-  sizes. One measure is used for all calls of a function to itself. At most eight are tried.
+  same integer with its sign turned around; the distance between two integers; the sum of all
+  sizes; and the same sum in which each integer above zero counts as many as it says, for a counter inside a
+  value. One measure is used for all calls of a function to itself. At most eight are tried.
 - **SQ06-R3** A smaller instance of a claim is given only for values that have the declared types,
   that pass `requires`, and whose measure is smaller than that of the variables and not below zero.
   All instances in one question use the same measure. The engine has to show these conditions. They

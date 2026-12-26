@@ -140,12 +140,14 @@ defmodule Sequent.Goal do
 
   @doc """
   Reads the claim for some values. Nothing that it does is part of what the state goes through. When the reading is used only
-  under a condition, such as that the values have their types, that is known while the claim is read.
+  under a condition, such as that the values have their types, that is known while the claim is read. The same goes for
+  `requires`, because the claim says nothing about values that do not pass it.
   """
   @spec read(State.t(), t(), [Value.t()], Term.t()) :: {reading(), State.t()}
   def read(state, goal, values, condition \\ true) do
     {given, state} = Call.all_true(state, goal.requires, values, :requires)
-    {value, raised, state} = State.apart(state, &body(&1, goal, values), condition)
+    known = Term.all([condition, given])
+    {value, raised, state} = State.apart(state, &body(&1, goal, values), known)
     {yes, state} = State.literal(state, true)
     {%{given: given, returns: Term.negate(raised), holds: Value.same(value, yes)}, state}
   end
@@ -156,9 +158,12 @@ defmodule Sequent.Goal do
   defp body(state, goal, values) do
     {result, state} = Call.named(state, goal.function, values)
 
-    if state.raised == true,
-      do: {result, state},
-      else: Call.read(state, goal.body, Enum.concat(values, [result]), goal.clauses)
+    if state.raised == true do
+      {result, state}
+    else
+      {result, state} = Call.with_spec(state, goal.function, values, result)
+      Call.read(state, goal.body, Enum.concat(values, [result]), goal.clauses)
+    end
   end
 
   @doc "The condition that these values have the types of the variables. It can be false for some that do."

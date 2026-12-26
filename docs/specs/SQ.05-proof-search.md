@@ -85,8 +85,10 @@ are constants in one module. A change to them is a change to this table.
 
 ### Closing cases
 
-- **SQ05-R8** Budgets count engine steps. The ladder is the same for every claim: the small budget;
-  the same with the possible shapes of each variable stated; then the large budget.
+- **SQ05-R8** Budgets count engine steps. The ladder is the same for every claim: the small budget, then the large one.
+  When two unknown numbers are multiplied or divided, a simpler question comes before both. In it, the result is
+  just some number, the same for the same operands. What holds for every such number holds for the right one, so
+  this can lose a proof but never make one.
   The large budget is used until it was in vain once for a function. After three questions about a
   function that ran out of steps, the rest is not asked. The count starts at zero for each
   function, so an answer does not depend on what was asked before.
@@ -111,7 +113,7 @@ are constants in one module. A change to them is a change to this table.
   4. steps 2 and 3 again, with the parts of those values looked at too.
 - **SQ05-R14** When two functions change different variables, the claim is also given with both changes
   made. At most eight instances are given, all in one question, and those that take a variable apart come first. There is one question for each
-  measure of SQ06-R2. When no function calls itself with a smaller value, looking at each shape of
+  measure of SQ06-R2. Measures that are seen to get smaller come first, such as `n` when the next call has `n - 1`. When no function calls itself with a smaller value, looking at each shape of
   the variables can be enough. Then nothing is given, and no measure is needed.
 - **SQ05-R15** A smaller instance says all of the claim: that the calls return, and that the result is
   right. It holds only under the conditions of SQ06-R3.
@@ -179,7 +181,7 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T3 | A function with an effect is never run | R4 |
 | SQ05-T4 | A planted bug is shown with a small input; the counts in the report are right | R5 R6 |
 | SQ05-T5 | An example that the real code does not confirm gives `unknown` | R7 |
-| SQ05-T6 | A tiny budget gives `budget`; a fake engine that hangs gives `guard` | R8 R9 |
+| SQ05-T6 | A tiny budget gives `budget`; a fake engine that hangs gives `guard`; the simpler question never proves what the full one does not | R8 R9 |
 | SQ05-T7 | A function that calls itself with the same arguments does not hang the search | R10 R11 |
 | SQ05-T8 | A verdict that used a contract lists it, and falls when the contract does | R12 |
 | SQ05-T9 | One claim for each kind of induction, and one for each that must not be offered | R13 R14 |

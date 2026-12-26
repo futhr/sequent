@@ -76,7 +76,27 @@ defmodule Sequent.Test.Loops do
   defp add([], sum), do: sum
   defp add([first | rest], sum), do: add(rest, first + sum)
 
+  # A number inside a value goes down.
+  @spec ends_unpack([{atom(), pos_integer()}]) :: [atom()]
+  def ends_unpack([]), do: []
+  def ends_unpack([{item, 1} | rest]), do: [item | ends_unpack(rest)]
+  def ends_unpack([{item, n} | rest]), do: [item | ends_unpack([{item, n - 1} | rest])]
+
   # -- These do not, or raise --------------------------------------------------------------------
+
+  @spec trap_unpack([{atom(), pos_integer()}]) :: [atom()]
+  def trap_unpack([]), do: []
+  def trap_unpack([{item, n} | rest]), do: [item | trap_unpack([{item, n + 1} | rest])]
+
+  # The number goes down, but it has no end: there is no lowest integer.
+  @spec trap_state({integer(), [integer()]}) :: [integer()]
+  def trap_state({0, done}), do: done
+  def trap_state({n, done}), do: trap_state({n - 1, done})
+
+  # The number goes down by as much as the list grows.
+  @spec trap_moves({non_neg_integer(), [integer()]}) :: :done
+  def trap_moves({0, list}), do: trap_moves({length(list), []})
+  def trap_moves({n, list}), do: trap_moves({n - 1, [n | list]})
 
   @spec trap_same(integer()) :: integer()
   def trap_same(n), do: trap_same(n)
@@ -187,6 +207,11 @@ defmodule Sequent.Test.Loops do
   def trap_raises_at_the_end([_ | rest]), do: trap_raises_at_the_end(rest)
 
   # -- Out of reach for now ----------------------------------------------------------------------
+
+  # Only the number counts, and it is one of several things in a value.
+  @spec later_state({non_neg_integer(), [integer()]}) :: [integer()]
+  def later_state({0, done}), do: done
+  def later_state({n, done}), do: later_state({n - 1, [n | done]})
 
   @spec later_two_measures(non_neg_integer(), non_neg_integer()) :: non_neg_integer()
   def later_two_measures(0, n), do: n + 1

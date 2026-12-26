@@ -147,6 +147,7 @@ defmodule Sequent.Termination do
       own ->
         program
         |> Measure.candidates(Enum.map(types, &{&1, scope}), changing(arguments, own))
+        |> Measure.likely(arguments, Enum.map(own, & &1.arguments))
         |> first(
           session,
           &returns(&2, smaller(state, {function, types, scope}, arguments, own, &1))

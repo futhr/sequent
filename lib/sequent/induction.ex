@@ -171,7 +171,12 @@ defmodule Sequent.Induction do
 
     # Without smaller instances it is only a question about the shapes of the variables.
     measures =
-      if instances == [], do: [nil], else: Measure.candidates(program, goal.types, changing)
+      if instances == [],
+        do: [nil],
+        else:
+          program
+          |> Measure.candidates(goal.types, changing)
+          |> Measure.likely(variables, instances)
 
     Enum.reduce_while(measures, {{:open, state}, session}, fn measure, {_, session} ->
       with_instances = if measure, do: given(state, smaller, variables, measure), else: state

@@ -8,16 +8,26 @@ defmodule Sequent.Problem do
   Only what the claim can reach is written down. A fact that is left out can lose a proof but never
   create one, so this needs no trust. Most questions become small enough to answer in a few
   milliseconds.
+
+  ## Products and divisions
+
+  With `a * b` or `div(a, b)`, for two unknown numbers, the engine can lose its way even when the proof does not depend on
+  what comes out. So there is a second, simpler question, in which each of these is just some number that is the same
+  for the same operands. What holds for any such number holds for the right one, so this can lose a proof too, but never
+  create one.
   """
 
   alias Sequent.State
   alias Sequent.Term
 
   @enforce_keys [:text, :reference]
-  defstruct [:text, :reference]
+  defstruct [:text, :reference, :simpler]
 
-  @typedoc "`:text` is for the engine. `:reference` is the same problem without hints, for the checker."
-  @type t :: %__MODULE__{text: iodata(), reference: iodata()}
+  @typedoc """
+  `:text` is for the engine. `:reference` is the same problem without hints, for the checker. `:simpler` is the question
+  that knows nothing about products and divisions of unknown numbers, or `nil` if there are none.
+  """
+  @type t :: %__MODULE__{text: iodata(), reference: iodata(), simpler: iodata() | nil}
 
   # `ueq` and `ult` stand for "equal with ==" and "smaller in term order" where that is not decided here. Values that
   # are not `alike` are never equal. Functions are, because 1 and 1.0 can be among the values they took along.
@@ -44,6 +54,11 @@ defmodule Sequent.Problem do
   (define-fun quot ((x Int) (y Int)) Int (ite (>= x 0) (ite (> y 0) (div x y) (- (div x (- y)))) (ite (> y 0) (- (div (- x) y)) (div (- x) (- y)))))
   """
 
+  @some_numbers """
+  (declare-fun some_quot (Int Int) Int)
+  (declare-fun some_product (Int Int) Int)
+  """
+
   @sorts %{V: "V", Bool: "Bool", Int: "Int", Entry: "Entry", Array: "(Array V Entry)"}
 
   @doc """
@@ -56,15 +71,38 @@ defmodule Sequent.Problem do
     goals = [Term.negate(claim) | Keyword.get(opts, :assuming, [])]
     items = state.items |> Enum.reverse() |> relevant(goals)
 
-    text = [
-      @prelude,
+    text = [@prelude, text(items, goals)]
+    simple = {Enum.map(items, &simpler/1), Enum.map(goals, &some_number/1)}
+
+    simpler =
+      if simple != {items, goals},
+        do: [@prelude, @some_numbers, text(elem(simple, 0), elem(simple, 1))]
+
+    %__MODULE__{text: text, reference: text, simpler: simpler}
+  end
+
+  defp text(items, goals) do
+    [
       Enum.map(items, &line/1),
       Enum.map(goals, &["(assert ", Term.print(&1), ")\n"]),
       "(check-sat)\n"
     ]
-
-    %__MODULE__{text: text, reference: text}
   end
+
+  defp simpler({:define, symbol, sort, term}), do: {:define, symbol, sort, some_number(term)}
+  defp simpler({:fact, owner, term}), do: {:fact, owner, some_number(term)}
+  defp simpler(item), do: item
+
+  defp some_number({:quot, [x, y]}) when not is_integer(y),
+    do: {:some_quot, [some_number(x), some_number(y)]}
+
+  defp some_number({:*, [x, y]}) when not is_integer(x) and not is_integer(y),
+    do: {:some_product, Enum.sort([some_number(x), some_number(y)])}
+
+  defp some_number({operator, arguments}) when is_list(arguments),
+    do: {operator, Enum.map(arguments, &some_number/1)}
+
+  defp some_number(term), do: term
 
   defp line({:declare, symbol, sorts, sort}) do
     sorts = sorts |> Enum.map(&@sorts[&1]) |> Enum.intersperse(" ")

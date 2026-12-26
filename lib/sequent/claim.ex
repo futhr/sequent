@@ -36,11 +36,27 @@ defmodule Sequent.Claim do
       {:budget, session}
     else
       problem = Problem.holds(state, claim)
-      opts = Keyword.merge([reference: problem.reference, retry: session.exhausted == 0], opts)
-      {outcome, after_question} = Engine.prove(session, problem.text, opts)
-      exhausted = if outcome == :proved, do: session.exhausted, else: after_question.exhausted
-      {outcome, %{after_question | exhausted: exhausted}}
+
+      case simpler(session, problem, opts) do
+        {:proved, session} -> {:proved, session}
+        {_, session} -> in_full(session, problem, opts)
+      end
     end
+  end
+
+  # Whatever comes of this, the question in full is asked as if nothing had been asked before.
+  defp simpler(session, %{simpler: nil}, _), do: {:open, session}
+
+  defp simpler(session, %{simpler: text}, opts) do
+    {outcome, asked} = Engine.prove(session, text, Keyword.merge(opts, retry: false))
+    {outcome, %{asked | exhausted: session.exhausted}}
+  end
+
+  defp in_full(session, problem, opts) do
+    opts = Keyword.merge([reference: problem.reference, retry: session.exhausted == 0], opts)
+    {outcome, after_question} = Engine.prove(session, problem.text, opts)
+    exhausted = if outcome == :proved, do: session.exhausted, else: after_question.exhausted
+    {outcome, %{after_question | exhausted: exhausted}}
   end
 
   @doc "Is there an accepted certificate for a claim that `holds/4` found to hold with `certificate: :later`?"
@@ -49,7 +65,9 @@ defmodule Sequent.Claim do
 
   def certified?(state, claim) do
     problem = Problem.holds(state, claim)
-    Engine.certified?(problem.text, reference: problem.reference)
+
+    (problem.simpler != nil and Engine.certified?(problem.simpler)) or
+      Engine.certified?(problem.text, reference: problem.reference)
   end
 
   @doc "Does the code that was read always return?"

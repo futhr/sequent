@@ -27,7 +27,7 @@ defmodule Sequent.LoopsTest do
 
   test "a function that may run forever is never proved to return", %{answers: answers} do
     traps = named(answers, "trap_")
-    assert length(traps) == 18
+    assert length(traps) == 21
     assert [] == for({_, :proved} = trap <- traps, do: trap)
   end
 
@@ -40,6 +40,7 @@ defmodule Sequent.LoopsTest do
   end
 
   test "what is out of reach is not claimed", %{answers: answers} do
-    assert [later_two_measures: :proved_if] = named(answers, "later_")
+    assert [later_state: :proved_if, later_two_measures: :proved_if] =
+             answers |> named("later_") |> Enum.sort()
   end
 end
