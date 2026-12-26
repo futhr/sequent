@@ -54,24 +54,28 @@ experiment settled it: induction works directly on the open form
 A `@spec` is used in two ways, and they have opposite needs. For arguments it is an
 **assumption**. If a part cannot be read, it is left out. That makes the assumption weaker, which
 can cost a proof and cannot create one. For a result it is a **goal**. If a part cannot be read,
-nothing can be claimed about it.
+it counts as not met. That makes the goal stronger, which again can only cost a proof.
 
 - **SQ04-R7** As an assumption, a type may be read as wider than it is, never as narrower.
-- **SQ04-R8** As a goal, a type is read in full. Otherwise the answer is `unknown`, kind
-  `not_checkable`, and it names the part.
+- **SQ04-R8** As a goal, a type may be read as narrower than it is, never as wider. If the proof then
+  fails, the answer is `unknown`, kind `not_checkable`, and it names the parts that were not read. A result
+  `:ok` keeps the type `:ok | hidden()`, whatever `hidden()` is.
 - **SQ04-R9** A type that is narrower than its base, such as `pos_integer()`, `0..5` or a struct
   field, is a condition. Every range and every alternative of a union is kept.
 - **SQ04-R10** A list type of any length is a predicate with one equation for the empty list and one
   for a cell. Induction can use it. Reading it only to a fixed depth is allowed for assumptions,
   not for goals.
-- **SQ04-R11** A map type whose keys are all strings or integers is never a struct. `map()` may be one.
+- **SQ04-R11** A map type whose keys are all strings or integers is never a struct. `map()` may be one. A type
+  with named keys, such as `%{name: String.t()}`, says that these keys are there and that their values fit. Other
+  keys are allowed, as an assumption and as a goal, because Elixir code rarely means to forbid them.
 - **SQ04-R12** All clauses of a `@spec` count. As an assumption, each argument may have the type of any
   clause. As a goal, the result is checked against the clauses that the arguments fit.
-- **SQ04-R13** A type variable without a bound is "anything" as an assumption and `not_checkable` as a
-  goal. With a bound, the bound is used.
+- **SQ04-R13** A type variable without a bound is "anything" as an assumption, and not met as a goal. With a
+  bound, the bound is used.
 - **SQ04-R14** Named types are followed to their definition, also in other modules. A type that is not
   found, that is `@opaque` in another module, or that refers to itself in any way but through a
-  list tail, is "anything" as an assumption and `not_checkable` as a goal.
+  list tail, is "anything" as an assumption, and not met as a goal. A type that refers to itself is still read as
+  deep as a known value goes.
 - **SQ04-R15** `String.t()` and `binary()` are both "a binary". Valid UTF-8 is never assumed.
   `bitstring()` is wider than `binary()`.
 - **SQ04-R16** All types pass through one internal form, filled from `@spec`. The signatures that newer

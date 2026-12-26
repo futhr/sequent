@@ -113,9 +113,10 @@ safe, but left 81% of the pure functions unread
 | Maps | Known key by key. Two maps with the same content are equal. Of a key written twice, the last one counts |
 | Structs | Maps with a `:__struct__` key. A pattern checks the name, never the field types |
 | Binaries | Literal text, length and identity. A pattern on bytes may match. What it binds has the kind and the range of its segment |
-| `for` | Unknown contents, same input, same answer. A list, when there is no `into` or `reduce` |
-| Anonymous functions | Known by content and captured values. Opened when called |
-| `receive`, `try` with `rescue` or `catch` | The body is read. What a handler gives is not known |
+| `for` | Followed when every list in it is known. Otherwise unknown contents, same input, same answer; still a list, when there is no `into` or `reduce` |
+| Anonymous functions | Known by content, captured values and the place where they are written. Opened when called |
+| `try` | The body and the handlers are read. Which kind of failure it was is known for a `throw`, an `exit`, and errors of the VM. `after` always runs |
+| `receive` | A question to the outside world |
 | Default arguments, `super` | The small functions that the compiler makes from them |
 | `raise`, `throw`, `exit` | Does not return. The kind and the text are not compared |
 
@@ -140,6 +141,21 @@ safe, but left 81% of the pure functions unread
   covers every row of the table above and every kind of value: floats, maps, functions, process
   ids and odd bitstrings too.
 
+### Details that are easy to get wrong
+
+Each of these was wrong in a prototype, or was tried on the VM because the documentation does not say.
+
+- **SQ03-R31** Two anonymous functions are equal only if they were made at the same place from equal values.
+  Equal text at two places is not enough. With `==`, a captured `1` and a captured `1.0` count as equal.
+- **SQ03-R32** The order in which a map is walked is known only if the map has at most one key, or if it is small and
+  all its keys are integers or binaries. The order of atoms depends on the running VM.
+- **SQ03-R33** `%{map | key: value}` evaluates the map, then the new values, and only then fails for a missing key or a
+  value that is not a map. `%Struct{value | key: value}` also fails for another struct in Elixir 1.18, and does not
+  in later versions. Both are allowed.
+- **SQ03-R34** All parts of `<<...>>` are evaluated before it fails.
+- **SQ03-R35** `x.name` reads a field of a map and calls a function of a module. `nil`, `true` and `false` are never
+  modules, so there it fails.
+
 Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
 of [SQ.06](SQ.06-soundness-gates-and-trust.md).
 
@@ -147,7 +163,7 @@ of [SQ.06](SQ.06-soundness-gates-and-trust.md).
 
 Floats and `/`, processes, time, randomness, computed module or function names, protocols,
 `Stream`, `Enum` on anything but lists and known maps, `String` functions that work on
-characters, regular expressions, and comparing two functions for equality.
+characters, and regular expressions. When all arguments are known, the real function is run instead.
 
 ## How many primitives
 
@@ -185,6 +201,7 @@ The first release aims at about 120.
 | SQ03-T17 | A primitive that is wrong on purpose stops the run | R29 |
 | SQ03-T18 | The generator: a fixed seed on each change, new seeds each night | R30 |
 | SQ03-T19 | The attack laws of R.07 | R1 R7 R8 R10 R15 R19 R26 |
+| SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
 
 ## Sources
 

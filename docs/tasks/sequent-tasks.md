@@ -46,7 +46,7 @@ of this repository.
 - [x] Every requirement has a test in its spec, and every open design question has an answer.
 - [ ] Mix project: formatter, Credo, Dialyzer, Doctor, dependency audits, ExDoc, `mix check`, changelog.
 - [ ] CI on Linux and macOS, on the oldest and the newest supported Elixir.
-- [ ] A check of the documents: links, requirement numbers, and test coverage of requirements.
+- [x] A check of the documents: links, requirement numbers, and test coverage of requirements.
 - [ ] Traps, attack laws and edits with a known answer in `test/`.
 
 **Exit test:** `mix check` passes, and fails when a false law is marked as proved by hand.
@@ -55,11 +55,11 @@ of this repository.
 
 > Specs: SQ.02 (reading), SQ.03, SQ.04, SQ.05 (running), SQ.06, SQ.07, SQ.09 (sweep).
 
-- [ ] The reader for `:elixir_v1`, with version checks.
-- [ ] The evaluator: any value, any way not to return, effects in order, known values computed, sites.
+- [x] The reader for `:elixir_v1`, with version checks.
+- [x] The evaluator: any value, any way not to return, effects in order, known values computed, sites.
 - [ ] About 120 primitives, each compared with the VM on awkward input.
-- [ ] Purity by allowed lists at every level, with a trap in every position.
-- [ ] cvc5 sessions, `mix sequent.setup`, and the tests with a fake engine.
+- [x] Purity by allowed lists at every level, with a trap in every position.
+- [x] cvc5 sessions, `mix sequent.setup`, and the tests with a fake engine.
 - [ ] A checked proof for every closed answer.
 - [ ] The random generator, on every change and each night.
 - [ ] `mix sequent --sweep`, compared with real runs.
