@@ -950,6 +950,7 @@ defmodule Sequent.Eval.Call do
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
         {fits, sure?, state} = applies(state, Enum.map(types, &{&1, scope}), arguments)
+        {fits, state} = exceptions(state, function, {types, scope}, arguments, fits)
 
         state =
           Enum.reduce(results, state, fn {value, unless}, state ->
@@ -965,6 +966,38 @@ defmodule Sequent.Eval.Call do
       end)
 
     {sure == [true], state}
+  end
+
+  # Where the `@spec` of a library function is wrong, and where it is right for more than it says. A function of `Enum` that goes
+  # through a whole list raises at the end of an improper one. So for its result it is enough to know that there is a list.
+  defp exceptions(state, {_, module, name, arity}, {types, scope}, arguments, fits) do
+    cond do
+      Program.own?(state.program, module) ->
+        {fits, state}
+
+      Library.whole_lists?({module, name, arity}) ->
+        {conditions, state} =
+          types
+          |> Enum.zip(arguments)
+          |> Enum.map_reduce(state, fn {type, value}, state ->
+            {condition, _, state} = Types.require(state, {type, scope}, value)
+
+            if Form.enumerable?(state.program, {type, scope}),
+              do: {Term.any([condition, Value.is(:C, value), Value.is(:N, value)]), state},
+              else: {condition, state}
+          end)
+
+        {Term.all(conditions), state}
+
+      wrong = Library.except({module, name, arity}) ->
+        {position, literal} = wrong
+        {literal, state} = State.literal(state, literal)
+        same = Value.same(Enum.at(arguments, position), literal)
+        {Term.all([fits, Term.negate(same)]), state}
+
+      true ->
+        {fits, state}
+    end
   end
 
   @doc """

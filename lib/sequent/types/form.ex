@@ -23,6 +23,7 @@ defmodule Sequent.Types.Form do
   | `{:function, arity, result}` | both can be `nil` |
   | `{:union, types}` | |
   | `{:partly, type, wider, narrower}` | not understood; it lies between two types that are |
+  | the same with `Enumerable.t()` | what the functions of `Enum` can go through; see `named?/2` |
   | `{:made, how, collection, function}` | not from a `@spec`: what a function returns for each element of a collection, or the elements of the lists that it returns |
   """
 
@@ -67,6 +68,7 @@ defmodule Sequent.Types.Form do
   @longest_chain 50
 
   @binary {:bits, 0, 8}
+  @enumerable {:remote_type, 0, [{:atom, 0, Enumerable}, {:atom, 0, :t}, []]}
   @plain %{
     any: :any,
     term: :any,
@@ -197,6 +199,7 @@ defmodule Sequent.Types.Form do
     inner = &key(program, &1, depth + 1)
 
     case of(program, typed) do
+      {:partly, @enumerable, _, _} -> @enumerable
       {:list, element, nonempty?} -> {:list, inner.(element), nonempty?}
       {:tuple, types} -> {:tuple, Enum.map(types, inner)}
       {:union, types} -> {:union, Enum.map(types, inner)}
@@ -264,6 +267,20 @@ defmodule Sequent.Types.Form do
     end)
   end
 
+  @doc """
+  Is this a type that needs a name, because no condition can say all of it?
+
+  That goes for a type that contains itself, and for `Enumerable.t()`. By the letter that one is `term()`, but the functions of
+  `Enum` keep their `@spec` only for what they can go through: `Enum.drop([1 | 2], 1)` is `2` and no list. A proper list or a map
+  is fine. For a stream it cannot be seen, so there it only counts if a `@spec` says it.
+  """
+  @spec named?(Program.t(), typed()) :: boolean()
+  def named?(program, typed), do: enumerable?(program, typed) or recursive?(program, typed)
+
+  @doc "Is this `Enumerable.t()`, or another name for it?"
+  @spec enumerable?(Program.t(), typed()) :: boolean()
+  def enumerable?(program, typed), do: match?({:partly, @enumerable, _, _}, of(program, typed))
+
   # So many types are looked at.
   @most_types 60
 
@@ -325,6 +342,7 @@ defmodule Sequent.Types.Form do
     case {of(program, small), of(program, large)} do
       {_, :any} -> true
       {:none, _} -> true
+      {{:partly, @enumerable, _, _}, {:partly, @enumerable, _, _}} -> true
       {{:partly, _, wider, _}, _} -> inside?.(wider, large)
       {_, {:partly, _, _, narrower}} -> inside?.(small, narrower)
       {{:union, types}, _} -> Enum.all?(types, &inside?.(&1, large))
@@ -465,6 +483,10 @@ defmodule Sequent.Types.Form do
     do: read(program, {type, scope}, depth + 1)
 
   defp remote(_, {type, _}, {:elixir, _}, _, _), do: unknown(type)
+
+  defp remote(_, _, {Enumerable, :t}, _, _),
+    do:
+      {:partly, @enumerable, {:form, :any}, {:form, union([{:list, {:form, :any}, false}, :map])}}
 
   defp remote(program, {type, scope}, {module, name}, arguments, depth),
     do: named(program, {type, scope}, {scope.side, module, name}, arguments, depth)

@@ -192,10 +192,31 @@ defmodule Sequent.Library do
   ]
   # The second argument of `:lists.reverse/2` can be anything, and then the result is not a proper list. Before Elixir 1.20,
   # `Integer.extended_gcd(-10, 0)` returns -10, although the `@spec` promises a number that is not negative.
+  # `List.myers_difference/3` returns pairs with a `:diff` that is no list.
   @wrong_specs [
     {:lists, :reverse, 2},
     {:binary, :compile_pattern, 1},
-    {Integer, :extended_gcd, 2}
+    {Integer, :extended_gcd, 2},
+    {List, :myers_difference, 3}
+  ]
+  # Right, unless the argument at this position has this value: `String.replace("", "", <<255>>, [])` gives an error.
+  @except %{{String, :replace, 4} => {1, ""}}
+  # Functions of `Enum` that can give back the end of a list without having looked at it. For all others, a list that does not end
+  # in `[]` is an error.
+  @parts_of_lists [
+    concat: 1,
+    concat: 2,
+    drop: 2,
+    drop_every: 2,
+    drop_while: 2,
+    map_every: 3,
+    reverse: 2,
+    slice: 2,
+    slide: 3,
+    split: 2,
+    split_while: 2,
+    take_every: 2,
+    to_list: 1
   ]
 
   @doc """
@@ -255,6 +276,22 @@ defmodule Sequent.Library do
   @doc "The modules whose `@spec`s are believed about results. A test runs their functions and compares."
   @spec trusted_specs() :: [module()]
   def trusted_specs, do: @trusted_specs
+
+  @doc """
+  Does this function of `Enum` go through all of a list, so that it raises for an improper one?
+
+      iex> Sequent.Library.whole_lists?({Enum, :sort, 1})
+      true
+      iex> Sequent.Library.whole_lists?({Enum, :drop, 2})
+      false
+  """
+  @spec whole_lists?(mfa()) :: boolean()
+  def whole_lists?({module, name, arity}),
+    do: module == Enum and {name, arity} not in @parts_of_lists
+
+  @doc "The position and the value of an argument with which the function breaks its own `@spec`, or `nil`."
+  @spec except(mfa()) :: {non_neg_integer(), term()} | nil
+  def except(function), do: @except[function]
 
   @doc """
   Is the `@spec` of this function believed about its result?

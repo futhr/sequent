@@ -100,6 +100,16 @@ A problem is the text of one question to the engine.
 - **SQ04-R20** Each symbol keeps its source name and position on Sequent's side, so that messages can
   use them.
 
+### What the standard library says about itself
+
+- **SQ04-R21** The `@spec` of a library function is believed about its result, for arguments that are known to fit. A list in
+  `Sequent.Library` names the few that are wrong, and those that are wrong for one value: `String.replace("", "", <<255>>, [])`
+  returns an error and no text.
+- **SQ04-R22** By the letter, `Enumerable.t()` is any term. But `Enum.drop([1 | 2], 1)` is `2` and no list, and
+  `Enum.count(fn _, _ -> :a end)` is `:a`. So it is read as what it means: something that the functions of `Enum` can go through. A
+  proper list and a map are that. Anything else, such as a stream, only counts if a `@spec` says so. A function that goes through a
+  whole list raises at the end of an improper one, so there any list will do.
+
 A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
 ```text
@@ -129,6 +139,8 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T11 | Atoms, strings, function and variable names made of engine syntax | R18 |
 | SQ04-T12 | Equal text from two processes and two VMs | R19 |
 | SQ04-T13 | No generated symbol appears in any message | R20 |
+| SQ04-T14 | Every library function on odd arguments that fit its `@spec`: improper lists, `-0.0`, broken texts and structs, functions that return any of these. About 160,000 calls that return | R21 R22 |
+| SQ04-T15 | From a project that uses the library: what is true about 12 results is proved, and what is not about 8 others never is | R21 R22 |
 
 ## Sources
 

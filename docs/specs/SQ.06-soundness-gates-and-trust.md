@@ -112,7 +112,8 @@ No proof covers these. If one of them is wrong, a `proved` can be wrong.
 | Gates, and the step from cases to an induction | Written by us | Traps, attack laws, true and false twins |
 | Allowed lists for purity | Written by us | Traps with an effect in every position |
 | "Walking a value has no effects" | Not true for a stream over a file | Named in the answer |
-| `@spec`s of Elixir's and Erlang's libraries | Written by their authors | Random runs of the real functions |
+| `@spec`s of Elixir's and Erlang's libraries | Written by their authors | Runs of the real functions, with random and with odd arguments (SQ04-R21) |
+| Implementations of `Enumerable`, `Collectable` and `String.Chars` in the project | They are taken to give what the protocol asks for | Nothing yet |
 | Scan of a proof's commands, SQ07-R19 | A few lines, written by us | Proofs with other commands |
 | Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |
 | Elixir compiler and Erlang VM | They run the code | Comparison with the VM. Two places where compiled code does not do what the operator says are known, and are followed (SQ03-R36) |

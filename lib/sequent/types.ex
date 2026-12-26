@@ -22,7 +22,8 @@ defmodule Sequent.Types do
     * a value that has the type has parts that fit;
     * a value with parts that fit has the type.
 
-  Both hold for the real meaning of the type, so nothing wrong can follow from them.
+  Both hold for the real meaning of the type, so nothing wrong can follow from them. `Enumerable.t()` gets a name for another
+  reason, see `Sequent.Types.Form.named?/2`.
   """
 
   alias Sequent.Eval.Call
@@ -281,7 +282,7 @@ defmodule Sequent.Types do
     named? =
       case Form.of(state.program, type) do
         {:list, element, _} -> mode != :assume and not list_known?(state, element, value, mode)
-        _ -> known == nil and Form.recursive?(state.program, type)
+        _ -> known == nil and Form.named?(state.program, type)
       end
 
     if named?, do: member(state, type, value, at), else: read_form(state, type, value, at)
