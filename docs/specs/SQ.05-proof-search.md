@@ -212,7 +212,7 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T10 | A false law whose smaller instance does not return is not proved | R15 |
 | SQ05-T11 | A false fact on the list is never used; two laws that name each other are refused | R16 R17 R18 |
 | SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved`; one that fails for a short list is refuted with it | R19 |
-| SQ05-T13 | The renamed and reordered copy of the claim set gives the same verdicts | R20 |
+| SQ05-T13 | `renamed_test.exs`: the claims, the laws about loops and the edits have the same verdicts with other names and in another order | R20 |
 | SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | R21 |
 | SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | R22 |
 | SQ05-T16 | A value of each kind comes back from the engine; one that contains itself is left out; every one fits its type | R23 |
