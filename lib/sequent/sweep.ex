@@ -14,6 +14,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Answer
   alias Sequent.Claim
   alias Sequent.Engine
+  alias Sequent.Engine.Session
   alias Sequent.Eval.Call
   alias Sequent.Program
   alias Sequent.Specs
@@ -120,7 +121,7 @@ defmodule Sequent.Sweep do
     {answers, session} =
       program
       |> Program.signatures(function)
-      |> Enum.map_reduce(session, fn signature, session ->
+      |> Enum.map_reduce(Session.forgive(session), fn signature, session ->
         failures = real_failures(program, function, signature, opts)
         read(program, function, signature, failures, session)
       end)
@@ -224,7 +225,7 @@ defmodule Sequent.Sweep do
       Claim.result(session, state, fits, %{returns | claim: claim(:keeps_spec, function)})
 
     kept =
-      if kept.kind == :open and unchecked != [],
+      if kept.kind in [:open, :budget] and unchecked != [],
         do: %{kept | kind: :not_checkable, detail: unchecked},
         else: kept
 

@@ -16,13 +16,30 @@ defmodule Sequent.Claim do
 
   @type session :: Session.t()
 
-  @doc "Asks whether a condition always holds, given what the state knows."
-  @spec holds(session(), State.t(), Term.t()) :: {Engine.outcome(), session()}
-  def holds(session, _, true), do: {:proved, session}
+  # After so many questions about one function that ran out of steps, the next ones are not asked.
+  @most_exhausted 3
 
-  def holds(session, state, claim) do
-    problem = Problem.holds(state, claim)
-    Engine.prove(session, problem.text, reference: problem.reference)
+  @doc """
+  Asks whether a condition always holds, given what the state knows. Options are those of `Sequent.Engine.prove/3`.
+
+  A question that runs out of steps gets a second attempt with more of them, but only until one such attempt was in vain.
+  Code that is too large for one question is mostly too large for the next. The caller starts the count again for each
+  function, with `Sequent.Engine.Session.forgive/1`, so no answer depends on what was asked before.
+  """
+  @spec holds(session(), State.t(), Term.t(), keyword()) :: {Engine.outcome(), session()}
+  def holds(session, state, claim, opts \\ [])
+  def holds(session, _, true, _), do: {:proved, session}
+
+  def holds(session, state, claim, opts) do
+    if session.exhausted >= @most_exhausted do
+      {:budget, session}
+    else
+      problem = Problem.holds(state, claim)
+      opts = Keyword.merge([reference: problem.reference, retry: session.exhausted == 0], opts)
+      {outcome, after_question} = Engine.prove(session, problem.text, opts)
+      exhausted = if outcome == :proved, do: session.exhausted, else: after_question.exhausted
+      {outcome, %{after_question | exhausted: exhausted}}
+    end
   end
 
   @doc "Does the code that was read always return?"

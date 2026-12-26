@@ -79,6 +79,9 @@ are constants in one module. A change to them is a change to this table.
 
 - **SQ05-R8** Budgets count engine steps. The ladder is the same for every claim: the small budget;
   the same with the possible shapes of each variable stated; then the large budget.
+  The large budget is used until it was in vain once for a function. After three questions about a
+  function that ran out of steps, the rest is not asked. The count starts at zero for each
+  function, so an answer does not depend on what was asked before.
 - **SQ05-R9** When the counted budget runs out, the case is open and the kind is `budget`. When the
   time guard fires, the answer is `aborted`, kind `guard`. The two are never mixed.
 - **SQ05-R10** A recursive function is given to the engine as one equation for each clause shape. An
