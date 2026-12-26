@@ -101,6 +101,11 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 - **SQ06-R22** The `@spec` of a function whose code was read counts as well, when something in that code was not understood. It speaks
   only about the parts of the result that nothing is known about, and only where the function returns. Otherwise it would hide inputs
   for which the function raises, or visibly breaks its own `@spec`.
+- **SQ06-R23** What the engine is told about a call holds in every branch of the code, wherever it was found out. So it never leans on
+  what only one branch knows, such as that the `@requires` of the callee holds there. A condition of one branch is used for one thing
+  only: to leave out a place at which nothing can go wrong while it holds.
+- **SQ06-R24** A call that breaks a `@requires` does not raise, and nobody promised anything about its result. A claim about the result
+  of the caller is then `unknown`, and not `proved_if_returns`.
 
 ## Trusted parts
 
@@ -168,6 +173,7 @@ to break it, and what they find joins the set.
 | SQ06-T10 | All attack laws of R.07 | R4 R6 R7 R12 |
 | SQ06-T11 | Callers that break a `@requires`, one of them inside a `rescue`; contracts that call themselves or each other; claims about a function outside of its `@requires` | R7 R19 R20 |
 | SQ06-T12 | A claim that holds without the `@spec` of a callee does not name it; one that needs it does. A function that raises for a value outside of its own `@spec` can still raise | R21 R22 |
+| SQ06-T13 | A function that is called in two branches, where only one of them keeps its `@requires`; its result breaks its `@spec` in the other one. The twin that keeps it is proved | R23 R24 |
 
 ## Sources
 

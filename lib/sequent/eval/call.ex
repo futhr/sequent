@@ -102,15 +102,25 @@ defmodule Sequent.Eval.Call do
 
   def named(state, {side, module, name, arity}, arguments) do
     function = {Program.side_of(state.program, side, module), module, name, arity}
-    {allowed, state} = allowed(state, function, arguments)
-    reason = {:callee_requires, {module, name, arity}}
-    state = State.raise_if(state, Term.negate(allowed), reason)
+    state = broken_contract(state, function, arguments)
 
     cond do
       state.raised == true -> {State.nothing(), state}
       model = model(state, function) -> by_model(state, function, model, arguments)
       true -> call(state, function, arguments)
     end
+  end
+
+  # Where a condition on the way here says that the `@requires` holds, there is nothing to report. What is known about "raised"
+  # stays complete all the same, because facts about this call count in every branch.
+  defp broken_contract(state, {_, module, name, arity} = function, arguments) do
+    {holds, name_of_it, state} = required(state, function, arguments)
+    broken = Term.negate(name_of_it)
+    after_call = State.raise_if(state, broken, {:callee_requires, {module, name, arity}})
+
+    if State.known_here?(state, holds) or State.known_here?(state, name_of_it),
+      do: %{after_call | sites: state.sites},
+      else: after_call
   end
 
   # The project says what this function gives, see `Sequent.Modelled`. Inside of the model it is the real one, and so it is while
@@ -156,18 +166,17 @@ defmodule Sequent.Eval.Call do
 
   @doc "The condition that a function's `@requires` holds for these arguments."
   @spec allowed(State.t(), Program.function_id(), [Value.t()]) :: {Term.t(), State.t()}
-  def allowed(state, {_, module, name, arity} = function, arguments) do
+  def allowed(state, function, arguments),
+    do: state |> required(function, arguments) |> unless_known()
+
+  defp required(state, {_, module, name, arity} = function, arguments) do
     conditions =
       if Program.own?(state.program, module),
         do: Contract.of(state.program, function, :requires),
         else: []
 
-    all_true(
-      state,
-      Enum.map(conditions, & &1.function),
-      arguments,
-      {:call, {module, name, arity}}
-    )
+    functions = Enum.map(conditions, & &1.function)
+    condition(state, functions, arguments, {:call, {module, name, arity}}, true)
   end
 
   @doc """
@@ -176,30 +185,33 @@ defmodule Sequent.Eval.Call do
   """
   @spec all_true(State.t(), [Program.function_id()], [Value.t()], term(), Term.t()) ::
           {Term.t(), State.t()}
-  def all_true(state, functions, arguments, what, known \\ true)
-  def all_true(state, [], _, _, _), do: {true, state}
+  def all_true(state, functions, arguments, what, known \\ true),
+    do: state |> condition(functions, arguments, what, known) |> unless_known()
 
-  def all_true(state, functions, arguments, what, known) do
+  # It may have been said already. The name would hide that.
+  defp unless_known({holds, name, state}),
+    do: {if(State.known?(state, holds), do: true, else: name), state}
+
+  # The condition as it was read, and its name.
+  defp condition(state, [], _, _, _), do: {true, true, state}
+
+  defp condition(state, functions, arguments, what, known) do
     key = {functions, Enum.map(arguments, & &1.term), known}
 
-    {{holds, name}, state} =
-      case state.equations.conditions do
-        %{^key => condition} ->
-          {condition, state}
+    case state.equations.conditions do
+      %{^key => {holds, name}} ->
+        {holds, name, state}
 
-        _ ->
-          {holds, state} =
-            if Enum.any?(state.stack, &(&1.function in functions)),
-              # A condition that asks for itself.
-              do: State.unknown_condition(state, what),
-              else: read_conditions(state, functions, arguments, known)
+      _ ->
+        {holds, state} =
+          if Enum.any?(state.stack, &(&1.function in functions)),
+            # A condition that asks for itself.
+            do: State.unknown_condition(state, what),
+            else: read_conditions(state, functions, arguments, known)
 
-          {name, state} = State.name(state, holds, :Bool)
-          {{holds, name}, put_in(state.equations.conditions[key], {holds, name})}
-      end
-
-    # On this way through the code it may have been looked at already. The name would hide that.
-    {if(State.known?(state, holds), do: true, else: name), state}
+        {name, state} = State.name(state, holds, :Bool)
+        {holds, name, put_in(state.equations.conditions[key], {holds, name})}
+    end
   end
 
   defp read_conditions(state, functions, arguments, known) do
@@ -757,7 +769,7 @@ defmodule Sequent.Eval.Call do
     do: (walked?(state, yes) and walked?(state, no)) or list?(state, value)
 
   defp walked?(state, value), do: Value.kind(value) != nil or list?(state, value)
-  defp list?(state, value), do: State.known?(state, Primitives.list?(value))
+  defp list?(state, value), do: State.known_here?(state, Primitives.list?(value))
 
   # -- What is known about the result ------------------------------------------------------------
 

@@ -138,8 +138,12 @@ defmodule Sequent.Claim do
         {own, foreign} =
           Enum.split_with(more ++ returns.sites, &(not State.unknown_reason?(&1.reason)))
 
-        {%{answer | verdict: :proved_if_returns, sites: in_order(own) ++ in_order(foreign)},
-         session}
+        answer = %{answer | sites: in_order(own) ++ in_order(foreign)}
+
+        # A broken `@requires` raises nothing. The code goes on, and nobody promised anything about what it returns.
+        if Enum.any?(own, &State.broken_contract?(&1.reason)),
+          do: {%{answer | verdict: :unknown, kind: :callee_requires}, session},
+          else: {%{answer | verdict: :proved_if_returns}, session}
 
       {:open, session} ->
         {%{answer | verdict: :unknown, kind: :open, unknowns: unknowns(state)}, session}

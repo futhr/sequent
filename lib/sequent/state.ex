@@ -302,13 +302,24 @@ defmodule Sequent.State do
 
   defp add(state, item), do: %{state | items: [item | state.items]}
 
-  @doc "Was this said before, as a fact or as a condition for being here? `false` means that it is not known."
+  @doc """
+  Was this said before, as something that holds for every run? `false` means that it is not known.
+
+  A fact counts in all branches, wherever it was found. So a fact, and what is noted about a value, may lean on this but
+  never on `known_here?/2`.
+  """
   @spec known?(t(), Term.t()) :: boolean()
   def known?(_, condition) when is_boolean(condition), do: condition
   def known?(state, {:and, conditions}), do: Enum.all?(conditions, &known?(state, &1))
+  def known?(state, condition), do: MapSet.member?(state.facts, {nil, condition})
 
-  def known?(state, condition) do
-    MapSet.member?(state.facts, {nil, condition}) or condition in state.path or
+  @doc "Is this known at this place, because it holds for every run or because the program only comes here when it does?"
+  @spec known_here?(t(), Term.t()) :: boolean()
+  def known_here?(_, condition) when is_boolean(condition), do: condition
+  def known_here?(state, {:and, conditions}), do: Enum.all?(conditions, &known_here?(state, &1))
+
+  def known_here?(state, condition) do
+    known?(state, condition) or condition in state.path or
       Enum.any?(
         state.path,
         &(match?({:and, conditions} when conditions != [], &1) and condition in elem(&1, 1))

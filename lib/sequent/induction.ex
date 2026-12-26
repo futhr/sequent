@@ -73,7 +73,7 @@ defmodule Sequent.Induction do
   @spec never_returns?(Program.t(), Goal.t(), Claim.session()) :: {boolean(), Claim.session()}
   def never_returns?(program, goal, session) do
     {variables, state} = start(program, goal, [])
-    {reading, state} = Goal.read(state, goal, variables)
+    {reading, state} = Goal.question(state, goal, variables)
     never = Term.any([Term.negate(reading.given), Term.negate(reading.returns)])
     {outcome, session} = Claim.holds(session, state, never)
     {outcome == :proved, session}
@@ -89,7 +89,7 @@ defmodule Sequent.Induction do
           {[[term()]], Claim.session()}
   def candidates(program, goal, session, which, count) do
     {variables, state} = start(program, goal, [])
-    {reading, state} = Goal.read(state, goal, variables)
+    {reading, state} = Goal.question(state, goal, variables)
 
     condition =
       if which == :allowed,
@@ -108,7 +108,7 @@ defmodule Sequent.Induction do
   # it decides what to do. That gives small questions. In the end all variables are taken apart together.
   defp ways(program, goal, opts) do
     {variables, state} = start(program, goal, opts)
-    {_, state} = Goal.read(state, goal, variables)
+    {_, state} = Goal.question(state, goal, variables)
     terms = Enum.map(variables, & &1.term)
 
     single =
@@ -151,7 +151,7 @@ defmodule Sequent.Induction do
 
   defp direct(program, goal, session, opts) do
     {variables, state} = start(program, goal, opts)
-    {reading, state} = Goal.read(state, goal, variables)
+    {reading, state} = Goal.question(state, goal, variables)
     {empty?, session} = Claim.empty?(session, state, reading.given)
 
     if empty?,
@@ -165,7 +165,7 @@ defmodule Sequent.Induction do
     {variables, state} = start(program, goal, opts)
     apart = Enum.map(way, &Enum.at(variables, &1))
     state = split(state, apart)
-    {reading, state} = Goal.read(state, goal, variables)
+    {reading, state} = Goal.question(state, goal, variables)
     instances = instances(state.equations.unfolded, variables, apart)
 
     {reading, state} =
@@ -174,7 +174,7 @@ defmodule Sequent.Induction do
       else
         parts = for instance <- instances, at <- way, do: Enum.at(instance, at)
         {variables, state} = start(program, goal, opts)
-        state |> split(apart ++ parts) |> Goal.read(goal, variables)
+        state |> split(apart ++ parts) |> Goal.question(goal, variables)
       end
 
     {smaller, state} =

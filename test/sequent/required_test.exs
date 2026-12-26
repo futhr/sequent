@@ -17,11 +17,12 @@ defmodule Sequent.RequiredTest do
     {:ok, %{answers: written}} =
       Laws.run(program, Laws.goals(program, [Required]), jobs: 4, runs: 0)
 
-    raises =
-      for %{claim: {:never_raises, {_, name, _}}} = answer <- swept, do: {"#{name}", answer}
+    [raises, kept] =
+      for kind <- [:never_raises, :keeps_spec],
+          do: for(%{claim: {^kind, {_, name, _}}} = answer <- swept, do: {"#{name}", answer})
 
     written = for %{claim: {_, {_, name, _}}} = answer <- written, do: {"#{name}", answer}
-    %{raises: Map.new(raises), written: Map.new(written)}
+    %{raises: Map.new(raises), kept: Map.new(kept), written: Map.new(written)}
   end
 
   defp starting(answers, start),
@@ -39,10 +40,23 @@ defmodule Sequent.RequiredTest do
              "false_pay" => {:unknown, :callee_requires},
              "false_rescued" => {:unknown, :callee_requires},
              "false_count" => {:unknown, :callee_requires},
+             "false_both" => {:unknown, :callee_requires},
+             "false_later" => {:unknown, :callee_requires},
              "false_nothing" => {:unknown, :empty_requires}
            } = kinds
 
     assert [%{reason: {:callee_requires, {Required, :pay, 1}}}] = answers["false_pay"].sites
+  end
+
+  # Both return `:none` for an empty list, although their `@spec` says `integer()`. `last/1` may do that, because it is called
+  # with something that it does not allow.
+  test "what a function returns after a broken condition is not said to fit", context do
+    for name <- ["false_both", "false_later"] do
+      assert %{verdict: :unknown, kind: :callee_requires, sites: [site | _]} = context.kept[name]
+      assert site.reason == {:callee_requires, {Required, :last, 1}}
+    end
+
+    assert context.kept["true_last"].verdict == :proved
   end
 
   test "a function is asked about only for what its condition allows", context do
@@ -50,7 +64,8 @@ defmodule Sequent.RequiredTest do
              "share" => :proved,
              "true_half" => :proved,
              "true_checked" => :proved,
-             "true_count" => :proved
+             "true_count" => :proved,
+             "true_last" => :proved
            } = verdicts(context.raises)
   end
 

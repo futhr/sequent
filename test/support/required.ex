@@ -61,6 +61,28 @@ defmodule Sequent.Test.Required do
   @spec false_twice(integer()) :: integer()
   def false_twice(n), do: 2 * n
 
+  # -- What one branch knows and another does not ------------------------------------------------
+
+  @requires list != []
+  @spec last([integer()]) :: integer()
+  def last(list)
+  def last([]), do: :none
+  def last([one]), do: one
+  def last([_ | rest]), do: last(rest)
+
+  @spec true_last([integer()]) :: integer()
+  def true_last(list), do: if(list != [], do: last(list), else: 0)
+
+  # What is promised in the first branch says nothing about the second one.
+  @spec false_both([integer()]) :: integer()
+  def false_both(list), do: if(list != [], do: last(list), else: last(list))
+
+  @spec false_later([integer()]) :: integer()
+  def false_later(list) do
+    found = if list != [], do: last(list), else: 0
+    if list != [], do: found, else: last(list)
+  end
+
   # -- One contract that leans on another --------------------------------------------------------
 
   @ensures result >= 0 and result >= n

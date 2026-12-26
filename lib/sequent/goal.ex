@@ -139,12 +139,22 @@ defmodule Sequent.Goal do
   end
 
   @doc """
-  Reads the claim for some values. Nothing that it does is part of what the state goes through. When the reading is used only
-  under a condition, such as that the values have their types, that is known while the claim is read. The same goes for
-  `requires`, because the claim says nothing about values that do not pass it.
+  Reads the claim for the variables that a question is about. The question is only about those that pass `requires`, so from
+  here on that is a fact.
+  """
+  @spec question(State.t(), t(), [Value.t()]) :: {reading(), State.t()}
+  def question(state, goal, variables) do
+    {given, state} = Call.all_true(state, goal.requires, variables, :requires)
+    {reading, state} = state |> State.fact(given) |> read(goal, variables, true)
+    {%{reading | given: given}, state}
+  end
+
+  @doc """
+  Reads the claim for any values. Nothing that it does is part of what the state goes through. The reading is used only under
+  a condition, such as that the values have their types, and where they pass `requires`. Both are known while it is read.
   """
   @spec read(State.t(), t(), [Value.t()], Term.t()) :: {reading(), State.t()}
-  def read(state, goal, values, condition \\ true) do
+  def read(state, goal, values, condition) do
     {given, state} = Call.all_true(state, goal.requires, values, :requires)
     known = Term.all([condition, given])
     {value, raised, state} = State.apart(state, &body(&1, goal, values), known)
