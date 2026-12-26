@@ -16,6 +16,7 @@ defmodule Sequent.Report do
   alias Sequent.Modelled
   alias Sequent.Program
   alias Sequent.Settings
+  alias Sequent.State
   alias Sequent.Types.Generic
   alias Sequent.Unhandled
 
@@ -333,6 +334,19 @@ defmodule Sequent.Report do
 
   defp claim_lines(program, :proved_if_returns, answer),
     do: ["It holds whenever the call returns" <> if_what(answer, @most) | sites(program, answer)]
+
+  # What to look at comes first. The rest is there because of it, or did not help.
+  defp claim_lines(program, :unknown, %{kind: :callee_requires} = answer) do
+    {broken, others} = Enum.split_with(answer.sites, &State.broken_contract?(&1.reason))
+
+    calls =
+      for %{reason: {_, function}} = site <- broken,
+          uniq: true,
+          do: "  #{Message.function(function)}#{located(program, site.at)}"
+
+    ["A call may break a @requires:" | cut(calls, @most)] ++
+      claim_lines(program, :unknown, %{answer | kind: :open, sites: others})
+  end
 
   defp claim_lines(program, :unknown, answer) do
     runs(answer) ++
