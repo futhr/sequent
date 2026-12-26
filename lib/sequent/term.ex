@@ -43,13 +43,7 @@ defmodule Sequent.Term do
       false
   """
   @spec all([t()]) :: t()
-  def all(terms) do
-    case terms |> flat(:and) |> Enum.reject(&(&1 == true)) |> Enum.uniq() do
-      [] -> true
-      [term] -> term
-      terms -> if false in terms, do: false, else: {:and, terms}
-    end
-  end
+  def all(terms), do: join(terms, :and, true, false)
 
   @doc """
   At least one of these holds.
@@ -58,19 +52,37 @@ defmodule Sequent.Term do
       {:x, 1}
   """
   @spec any([t()]) :: t()
-  def any(terms) do
-    case terms |> flat(:or) |> Enum.reject(&(&1 == false)) |> Enum.uniq() do
-      [] -> false
+  def any(terms), do: join(terms, :or, false, true)
+
+  # Most of the time a long list gets one more term, so this takes care to look at each term as seldom as it can.
+  defp join(terms, operator, neutral, final) do
+    case join(terms, operator, neutral, final, []) do
+      :final -> final
+      [] -> neutral
       [term] -> term
-      terms -> if true in terms, do: true, else: {:or, terms}
+      terms -> {operator, :lists.reverse(terms)}
     end
   end
 
-  defp flat(terms, operator) do
-    Enum.flat_map(terms, fn
-      {^operator, inner} -> inner
-      term -> [term]
-    end)
+  defp join(_, _, _, _, :final), do: :final
+  defp join([], _, _, _, found), do: found
+
+  defp join([neutral | rest], operator, neutral, final, found),
+    do: join(rest, operator, neutral, final, found)
+
+  defp join([final | _], _, _, final, _), do: :final
+
+  # What was joined before has neither duplicates nor `true` or `false` in it.
+  defp join([{operator, inner} | rest], operator, neutral, final, []),
+    do: join(rest, operator, neutral, final, :lists.reverse(inner))
+
+  defp join([{operator, inner} | rest], operator, neutral, final, found),
+    do: join(rest, operator, neutral, final, join(inner, operator, neutral, final, found))
+
+  defp join([term | rest], operator, neutral, final, found) do
+    if :lists.member(term, found),
+      do: join(rest, operator, neutral, final, found),
+      else: join(rest, operator, neutral, final, [term | found])
   end
 
   @doc """
