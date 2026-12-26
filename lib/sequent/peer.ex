@@ -50,7 +50,11 @@ defmodule Sequent.Peer do
 
   defp vm(paths, modules) do
     # Logs would go to standard output, which carries the answers.
-    options = %{connection: :standard_io, args: [~c"-kernel", ~c"logger_level", ~c"none"]}
+    options = %{
+      connection: :standard_io,
+      args: [~c"-kernel", ~c"logger_level", ~c"none"],
+      wait_boot: @loading
+    }
 
     with {:ok, node, _} <- :peer.start(options) do
       # Elixir's own applications, such as Logger and Mix, lie next to each other.
@@ -61,8 +65,8 @@ defmodule Sequent.Peer do
         |> Enum.map(&Path.expand/1)
 
       paths = Enum.uniq([folder(__MODULE__) | elixir ++ paths])
-      :ok = :peer.call(node, :code, :add_paths, [Enum.map(paths, &to_charlist/1)])
-      :ok = :peer.call(node, __MODULE__, :prepare, [])
+      :ok = :peer.call(node, :code, :add_paths, [Enum.map(paths, &to_charlist/1)], @loading)
+      :ok = :peer.call(node, __MODULE__, :prepare, [], @loading)
       :ok = :peer.call(node, __MODULE__, :load, [modules], @loading)
       {:ok, node}
     end

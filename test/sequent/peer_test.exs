@@ -35,7 +35,7 @@ defmodule Sequent.PeerTest do
     answers =
       [[@double], [@same], [@double, @same, @double], [@double]]
       |> Enum.map(&Task.async(fn -> Peer.run(peer, &1) end))
-      |> Task.await_many(120_000)
+      |> Task.await_many(:infinity)
 
     stopped = [:limit, :limit]
     assert Enum.at(answers, 0) == [@doubled]

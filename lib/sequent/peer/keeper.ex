@@ -112,15 +112,16 @@ defmodule Sequent.Peer.Keeper do
   def handle_call({:add, modules}, _, state) do
     added = Map.merge(state.added, Map.new(modules))
 
-    case load(state.vm, modules) do
-      {:ok, names} ->
-        {:reply, names, %{state | added: added}}
+    state = %{state | added: added}
 
-      # Another call has blocked it. The new one gets all of them.
-      :blocked ->
-        state = replaced(%{state | added: added}, state.vm.number)
-        {:ok, names} = load(state.vm, modules)
+    case ask(state.vm, {Sequent.Twin, :load, [modules]}) do
+      {:ok, {names, _}} ->
         {:reply, names, state}
+
+      # Another call has blocked it. The new one has got all of them, and says so once more for these.
+      :blocked ->
+        state = replaced(state, state.vm.number)
+        {:reply, :peer.call(state.vm.node, Sequent.Twin, :load, [modules], @longest), state}
     end
   end
 
@@ -146,17 +147,16 @@ defmodule Sequent.Peer.Keeper do
       vm = %{
         node: node,
         number: number,
-        os_pid: node |> :peer.call(:os, :getpid, []) |> List.to_integer(),
+        os_pid: node |> :peer.call(:os, :getpid, [], @longest) |> List.to_integer(),
         patience: state.patience
       }
 
-      if state.added != %{}, do: {:ok, _} = load(vm, Map.to_list(state.added))
+      # Nothing has been called in it that could block it. So there is no reason to be impatient, however busy the machine is.
+      if state.added != %{},
+        do: :peer.call(node, Sequent.Twin, :load, [Map.to_list(state.added)], @longest)
+
       {:ok, %{state | vm: vm}}
     end
-  end
-
-  defp load(vm, modules) do
-    with {:ok, {names, _}} <- ask(vm, {Sequent.Twin, :load, [modules]}), do: {:ok, names}
   end
 
   # It is not asked to stop. A blocked VM would not, and one that still answers can hang on the way out. There is nothing in it
