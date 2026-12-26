@@ -197,7 +197,7 @@ defmodule Sequent.Eval.Call do
 
   def value(state, %Value{known: {:function, {:fn, clauses, env, written_in}}}, arguments) do
     {side, module, name, arity} = written_in
-    [{patterns, _, _} | _] = clauses = Eval.arrows(clauses)
+    [{_, patterns, _, _} | _] = clauses = Eval.arrows(clauses)
 
     if length(patterns) == length(arguments) do
       here = %{state | env: env, side: side, module: module, function: {name, arity}}
@@ -282,8 +282,6 @@ defmodule Sequent.Eval.Call do
   @spec read(State.t(), Program.function_id(), [Value.t()], [Sequent.Reader.clause()]) ::
           Eval.result()
   def read(state, {side, module, name, arity} = function, arguments, clauses) do
-    clauses = for {_, patterns, guards, body} <- clauses, do: {patterns, guards, body}
-
     frame = %{
       function: function,
       arguments: Enum.map(arguments, & &1.term),

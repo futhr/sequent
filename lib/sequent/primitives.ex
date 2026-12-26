@@ -338,7 +338,7 @@ defmodule Sequent.Primitives do
   defp kind(:float, value), do: Types.other?(value, 0)
   defp kind(kind, value), do: Value.is(kind, value)
 
-  defp arity({:fn, clauses, _, _}), do: clauses |> Eval.arrows() |> hd() |> elem(0) |> length()
+  defp arity({:fn, clauses, _, _}), do: clauses |> Eval.arrows() |> hd() |> elem(1) |> length()
   defp arity({:capture, {_, _, _, arity}}), do: arity
   defp arity({:given, types, _}), do: length(types)
 

@@ -117,10 +117,10 @@ defmodule Sequent.Eval.Try do
   end
 
   defp handle(state, [{:catch, clause} | rest], failure) do
-    [{patterns, guards, body}] = Eval.arrows([clause])
+    [{meta, patterns, guards, body}] = Eval.arrows([clause])
     patterns = if length(patterns) == 1, do: [:throw | patterns], else: patterns
     values = [failure.kind, failure.reason]
-    Eval.clauses(state, [{patterns, guards, body}], values, &handle(&1, rest, failure))
+    Eval.clauses(state, [{meta, patterns, guards, body}], values, &handle(&1, rest, failure))
   end
 
   # `rescue name`, `rescue Module` or `rescue name in [Module]`.

@@ -16,6 +16,7 @@ defmodule Sequent.Eval do
   alias Sequent.Eval.Try
   alias Sequent.Identity
   alias Sequent.Purity
+  alias Sequent.Reader
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Value
@@ -39,14 +40,13 @@ defmodule Sequent.Eval do
   @doc """
   Finds the first clause that fits the values and reads its body.
 
-  Clauses have the shape `{patterns, guards, body}`. When none fits, `otherwise` is called.
+  Clauses have the shape of `t:Sequent.Reader.clause/0`. When none fits, `otherwise` is called.
   """
-  @spec clauses(State.t(), [clause], [Value.t()], (State.t() -> result())) :: result()
-        when clause: {[Macro.t()], [Macro.t()], Macro.t()}
+  @spec clauses(State.t(), [Reader.clause()], [Value.t()], (State.t() -> result())) :: result()
   def clauses(state, [], _, otherwise), do: otherwise.(state)
 
-  def clauses(state, [{patterns, guards, body} | rest], values, otherwise) do
-    {condition, variables, state} = Pattern.match_all(state, patterns, values)
+  def clauses(state, [{meta, patterns, guards, body} | rest], values, otherwise) do
+    {condition, variables, state} = state |> State.at(meta) |> Pattern.match_all(patterns, values)
     {guard, state} = guards(state, guards, variables, condition)
 
     State.branch(
@@ -58,12 +58,12 @@ defmodule Sequent.Eval do
   end
 
   @doc "Turns `patterns -> body` clauses into the shape that `clauses/4` takes."
-  @spec arrows([Macro.t()]) :: [{[Macro.t()], [Macro.t()], Macro.t()}]
+  @spec arrows([Macro.t()]) :: [Reader.clause()]
   def arrows(clauses) do
-    for {:->, _, [head, body]} <- clauses do
+    for {:->, meta, [head, body]} <- clauses do
       case head do
-        [{:when, _, parts}] -> {Enum.drop(parts, -1), [List.last(parts)], body}
-        patterns -> {patterns, [], body}
+        [{:when, _, parts}] -> {meta, Enum.drop(parts, -1), [List.last(parts)], body}
+        patterns -> {meta, patterns, [], body}
       end
     end
   end
