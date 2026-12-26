@@ -10,25 +10,18 @@ defmodule Sequent.Test.Versions do
   """
   @spec compile(String.t()) :: [binary()]
   def compile(source) do
-    :global.trans({__MODULE__, self()}, fn ->
-      # `mix test` switches this off, and without it the code cannot be read back.
-      before = Code.get_compiler_option(:debug_info)
-      Code.put_compiler_option(:debug_info, true)
-
-      try do
-        {bytes, _} = ExUnit.CaptureIO.with_io(:stderr, fn -> compile_all(source) end)
-        bytes
-      after
-        Code.put_compiler_option(:debug_info, before)
-      end
-    end)
+    # `mix test` switches this off, and without it the code cannot be read back. It stays on, so that tests that run at
+    # the same time do not get in each other's way.
+    Code.put_compiler_option(:debug_info, true)
+    {binaries, _} = ExUnit.CaptureIO.with_io(:stderr, fn -> compile_all(source) end)
+    binaries
   end
 
   defp compile_all(source) do
-    for {module, bytes} <- Code.compile_string(source, "lib/example.ex") do
+    for {module, binary} <- Code.compile_string(source, "lib/example.ex") do
       :code.purge(module)
       :code.delete(module)
-      bytes
+      binary
     end
   end
 
