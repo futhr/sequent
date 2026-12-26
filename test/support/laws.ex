@@ -97,6 +97,9 @@ defmodule Sequent.Test.Laws do
   def trap_loose_is_strict(x, y), do: x != y or x === y
   def trap_loose_in_list(x, y), do: [x] != [y] or [x] === [y]
   def trap_loose_in_tuple(x, y), do: {x, 1} != {y, 1} or {x, 1} === {y, 1}
+  def trap_loose_literal_list(x, _), do: x != [1] or x === [1]
+  def trap_loose_literal_map(x, _), do: x != %{a: 1} or x === %{a: 1}
+  def sure_loose_map_of_atoms(x, _), do: x != %{a: :b} or x === %{a: :b}
   def trap_loose_in_map(x, y), do: %{a: x} != %{a: y} or %{a: x} === %{a: y}
 
   def trap_float_key(x, _),
@@ -202,6 +205,15 @@ defmodule Sequent.Test.Laws do
   # -- Structs -------------------------------------------------------------------------------------
 
   def sure_struct(x, _), do: %Point{x: x}.x === x and %Point{x: x}.y === nil
+
+  def sure_struct_is_a_map(x, y),
+    do: %Point{x: x, y: y} === %{__struct__: Point, x: x, y: y}
+
+  def sure_struct_and_map(x, y), do: identity(%Point{x: x, y: y}) !== %{x: x, y: y}
+  def sure_struct_and_map_loosely(x, y), do: identity(%Point{x: x, y: y}) != %{x: x, y: y}
+  def sure_same_fields(x, y), do: %{b: y, a: x} === %{a: x, b: y}
+  def trap_same_fields(x, y), do: %{b: y, a: x} !== %{a: y, b: x}
+  def trap_struct_and_map(x, _), do: not is_map(x) or x !== %{__struct__: Point, x: 0, y: nil}
   def trap_struct_name(x, _), do: not is_map(x) or not is_map_key(x, :__struct__) or is_struct(x)
   def trap_struct_pattern(x, _), do: not match?(%_{}, x) or match?(%Point{}, x)
 
@@ -341,6 +353,164 @@ defmodule Sequent.Test.Laws do
        rescue
          _ in ArgumentError -> true
        end)
+
+  # A part that nobody uses can fail as well, wherever it stands.
+  def trap_unused_in_a_list(x, _),
+    do:
+      (
+        _ = [:a, 1 + x]
+        true
+      )
+
+  def trap_unused_argument(x, _),
+    do:
+      (
+        _ = make(1 + x)
+        true
+      )
+
+  def trap_unused_call(x, _),
+    do:
+      (
+        _ = successor(x)
+        true
+      )
+
+  defp successor(x), do: x + 1
+
+  def sure_exit(x, _),
+    do:
+      (try do
+         exit(x)
+       catch
+         :exit, y -> y === x
+       end)
+
+  # `rescue` is for errors only.
+  def trap_exit(x, _),
+    do:
+      (try do
+         if(x == 1, do: exit(:done))
+         true
+       rescue
+         _ -> true
+       end)
+
+  # -- Choosing ------------------------------------------------------------------------------------
+
+  def sure_with(x, _) do
+    with {:ok, a} <- x do
+      {:ok, a} === x
+    else
+      other -> other === x and not ok?(x)
+    end
+  end
+
+  # Without an `else`, a value that does not match is the result.
+  def trap_with(x, _), do: with({:ok, _} <- x, do: true) === true
+  def sure_with_result(x, _), do: ok?(x) or with({:ok, _} <- x, do: true) === x
+  defp ok?(x), do: match?({:ok, _}, x)
+
+  def sure_cond(x, _) do
+    cond do
+      is_integer(x) -> true
+      x -> identity(x) !== nil
+      :else -> x in [nil, false]
+    end
+  end
+
+  defp identity(x), do: x
+
+  def trap_cond(x, _) do
+    cond do
+      is_integer(x) -> true
+      is_atom(x) -> true
+    end
+  end
+
+  def sure_first_clause(x, _) do
+    case x do
+      {_, _} -> is_tuple(x)
+      _ -> not ok?(x)
+    end
+  end
+
+  def trap_no_clause(x, _) do
+    case x do
+      1 -> true
+      nil -> true
+    end
+  end
+
+  def sure_for(x, y), do: for(a <- [x, y], do: {a, x}) === [{x, x}, {y, x}]
+  # What does not match the pattern, or does not pass the filter, is left out.
+  def trap_for_pattern(x, y), do: length(for {_, _} = a <- [x, y], do: a) == 2
+  def trap_for_filter(x, y), do: for(a <- [x, y], a, do: a) === [x, y]
+
+  # -- Names ---------------------------------------------------------------------------------------
+
+  def sure_same_variable(x, y) do
+    a = x
+    a = {a, y}
+    a === {x, y}
+  end
+
+  # What is bound inside of a branch is gone after it.
+  def sure_inner_variable(x, y) do
+    a = x
+
+    if y do
+      a = 1
+      make(a)
+    end
+
+    a === x
+  end
+
+  def trap_inner_variable(x, y) do
+    a = x
+
+    b =
+      if y do
+        a = make(a)
+        a
+      else
+        a
+      end
+
+    a === b
+  end
+
+  def sure_text_of_a_function(x, _),
+    do: x !== (&String.length/1) or x !== :"&String.length/1"
+
+  # Names with the characters that quote and end things for the solver.
+  def unquote(:"sure_|odd\\ (;\"")(x, _), do: x !== :"(assert false)" or is_atom(x)
+  def unquote(:"trap_|odd) (assert false")(x, _), do: x !== :"|)(assert false)|"
+
+  # -- Functions that the compiler makes -------------------------------------------------------------
+
+  defp with_default(x, y \\ :b), do: {x, y}
+  def sure_default(x, y), do: with_default(x) === {x, :b} and with_default(x, y) === {x, y}
+  def trap_default(x, y), do: with_default(x) === with_default(x, y)
+
+  @doc false
+  def wrapped(x), do: {:first, x}
+  defoverridable wrapped: 1
+  def wrapped(x), do: {:second, super(x)}
+
+  def sure_super(x, _), do: wrapped(x) === {:second, {:first, x}}
+  def trap_super(x, _), do: wrapped(x) === {:second, x} or is_atom(x)
+
+  # -- Messages --------------------------------------------------------------------------------------
+
+  def trap_receive(x, _) do
+    send(self(), {__MODULE__, x})
+
+    receive do
+      {__MODULE__, y} -> y !== nil
+    end
+  end
 
   # -- Limits of what is read ----------------------------------------------------------------------
 

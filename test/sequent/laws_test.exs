@@ -60,7 +60,10 @@ defmodule Sequent.LawsTest do
     %Laws.Point{},
     %{__struct__: 1},
     1..3,
-    :fail
+    :fail,
+    :"|)(assert false)|",
+    [1.0],
+    %{a: 1.0}
   ]
 
   setup_all do
