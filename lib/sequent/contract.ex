@@ -16,15 +16,16 @@ defmodule Sequent.Contract do
   # credo:disable-for-this-file Credo.Check.Warning.UnsafeToAtom
 
   alias Sequent.Program
+  alias Sequent.Reader
 
   @enforce_keys [:kind, :module, :name, :arity, :index, :function, :line]
-  defstruct [:kind, :module, :name, :arity, :index, :function, :line]
+  defstruct [:kind, :module, :name, :arity, :index, :function, :line, :text]
 
   @type kind :: :requires | :ensures | :trusted | :law | :law_requires
 
   @typedoc """
-  Something that was written. `name` and `arity` are those of the function or the law, and `function` is where its
-  expression is kept.
+  Something that was written. `name` and `arity` are those of the function or the law, `function` is where its expression is
+  kept, and `text` is that expression as source.
   """
   @type t :: %__MODULE__{
           kind: kind(),
@@ -33,7 +34,8 @@ defmodule Sequent.Contract do
           arity: arity(),
           index: non_neg_integer(),
           function: Program.function_id(),
-          line: non_neg_integer()
+          line: non_neg_integer(),
+          text: String.t() | nil
         }
 
   @prefix "sequent "
@@ -49,7 +51,7 @@ defmodule Sequent.Contract do
   @spec options(Program.t(), module()) :: keyword() | nil
   def options(program, module) do
     case Program.clauses(program, {:new, module, @options, 0}) do
-      [{_, [], [], options}] -> options
+      [{_, [], [], {:__block__, _, [options]}}] -> options
       nil -> nil
     end
   end
@@ -60,7 +62,8 @@ defmodule Sequent.Contract do
     found =
       for {name, arity} <- Program.written(program, module), name != @options do
         [{meta, _, _, _} | _] = Program.clauses(program, {:new, module, name, arity})
-        parse(module, {name, arity}, meta[:line] || 0)
+        contract = parse(module, {name, arity}, meta[:line] || 0)
+        %{contract | text: Program.text(program, module, {name, arity})}
       end
 
     Enum.sort_by(found, &{&1.line, &1.kind, &1.index})
@@ -82,6 +85,18 @@ defmodule Sequent.Contract do
 
     Map.get(by_function, {name, arity, kind}, [])
   end
+
+  @doc """
+  Takes the text of an expression out of the function in which it is kept. The rest is what it means.
+  """
+  @spec unpack([Reader.clause()]) :: {String.t() | nil, [Reader.clause()]}
+  def unpack([
+        {meta, arguments, guards, {:__block__, block, [{:=, _, [{:_, _, _}, text]} | rest]}}
+      ])
+      when is_binary(text),
+      do: {text, [{meta, arguments, guards, {:__block__, block, rest}}]}
+
+  def unpack(clauses), do: {nil, clauses}
 
   # "sequent ensures pick/2 0"
   defp parse(module, {kept, arity}, line) do
@@ -235,7 +250,7 @@ defmodule Sequent.Contract do
     quote line: line do
       Kernel.@(typedoc(false))
       Kernel.@(type(unquote({kept, [], []}) :: (unquote_splicing(law.types) -> boolean())))
-      unquote(keep(kept, law.variables, meaning(expression), line))
+      unquote(keep(kept, law.variables, expression, line))
     end
   end
 
@@ -270,6 +285,8 @@ defmodule Sequent.Contract do
     do: {name, Keyword.put(meta, :context, __MODULE__), arguments}
 
   defp keep(kept, variables, expression, line) do
+    text = Macro.to_string(expression)
+
     # A name with an underscore is not reported when it is unused, but it is when it is used.
     used =
       for {name, _, _} = variable <- variables,
@@ -280,8 +297,9 @@ defmodule Sequent.Contract do
 
     quote line: line do
       defp unquote(head) do
+        _ = unquote(text)
         unquote_splicing(used)
-        unquote(expression)
+        unquote(meaning(expression))
       end
     end
   end
@@ -354,7 +372,7 @@ defmodule Sequent.Contract do
       check_spec(env, contract)
       names = names(env, contract, clauses)
       result = if contract.kind == :ensures, do: [{:result, [line: line], nil}], else: []
-      keep(kept, Enum.map(names, &{&1, [line: line], nil}) ++ result, meaning(expression), line)
+      keep(kept, Enum.map(names, &{&1, [line: line], nil}) ++ result, expression, line)
     end
   end
 

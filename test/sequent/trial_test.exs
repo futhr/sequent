@@ -47,7 +47,8 @@ defmodule Sequent.TrialTest do
     assert %{arguments: [0], outcome: {:returned, 0}, judged: {:returned, false}} =
              examples.false_ensures
 
-    assert %{arguments: [a, a]} = examples.false_equal
+    assert %{arguments: [0, zero]} = examples.false_equal
+    assert zero == 0
     assert %{arguments: [[_], function]} = examples.false_function
     assert is_function(function, 1)
   end

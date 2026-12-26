@@ -19,11 +19,23 @@ defmodule Sequent.Goal do
   alias Sequent.Value
 
   @enforce_keys [:claim, :module, :types, :requires, :body, :clauses]
-  defstruct [:claim, :module, :types, :requires, :body, :clauses, :function, :file, :line]
+  defstruct [
+    :claim,
+    :module,
+    :types,
+    :requires,
+    :body,
+    :clauses,
+    :function,
+    :file,
+    :line,
+    :text,
+    names: []
+  ]
 
   @typedoc """
   `requires` and `body` are the functions that hold the expressions, and `clauses` is the code of the body. `function` is
-  the one that an `@ensures` belongs to.
+  the one that an `@ensures` belongs to. `text` is the expression as source, and `names` are those of the variables.
   """
   @type t :: %__MODULE__{
           claim: Sequent.Answer.claim(),
@@ -34,7 +46,9 @@ defmodule Sequent.Goal do
           clauses: [Sequent.Reader.clause()],
           function: Program.function_id() | nil,
           file: String.t() | nil,
-          line: non_neg_integer() | nil
+          line: non_neg_integer() | nil,
+          text: String.t() | nil,
+          names: [String.t()]
         }
 
   @typedoc """
@@ -62,9 +76,16 @@ defmodule Sequent.Goal do
         clauses: Program.clauses(program, contract.function),
         function: function,
         file: Program.file(program, :new, contract.module),
-        line: contract.line
+        line: contract.line,
+        text: contract.text,
+        names: names(program, contract)
       }
     end
+  end
+
+  defp names(program, contract) do
+    [{_, variables, _, _} | _] = Program.clauses(program, contract.function)
+    for {name, _, _} <- variables, do: Atom.to_string(name)
   end
 
   @doc """

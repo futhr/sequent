@@ -47,6 +47,34 @@ defmodule Sequent.CommandTest do
   @calm "defmodule Calm do\n  @spec twice(integer()) :: integer()\n  def twice(x), do: x * 2\nend\n"
   @calm_too "defmodule Calm do\n  @spec twice(integer()) :: integer()\n  def twice(x) do\n    y = x * 2\n    y\n  end\nend\n"
 
+  @card """
+  defmodule Card do
+    use Sequent
+
+    @ensures Enum.sum(result) <= limit
+    @spec pick([pos_integer()], non_neg_integer()) :: [pos_integer()]
+    def pick(sizes, limit)
+    def pick([], _), do: []
+    def pick([size | rest], limit) when size <= limit, do: [size | pick(rest, limit)]
+    def pick([_ | rest], limit), do: pick(rest, limit)
+
+    @requires part != 0
+    @ensures result * part == amount
+    @spec share(integer(), integer()) :: integer()
+    def share(amount, part), do: div(amount, part)
+
+    law joining_adds_up(a :: [integer()], b :: [integer()]) do
+      Enum.sum(a ++ b) == Enum.sum(a) + Enum.sum(b)
+    end
+
+    law order_does_not_matter(a :: list(), b :: list()), do: a ++ b == b ++ a
+
+    law clock(name :: String.t()), do: System.get_env(name) == nil
+  end
+  """
+
+  @careless "defmodule Careless do\n  def half(x), do: Card.share(x, 2)\nend\n"
+
   # One project for all tests. Each `mix sequent` runs as a user would run it, in a VM of its own.
   setup_all do
     folder = Path.join(System.tmp_dir!(), "sequent-command-#{System.unique_integer([:positive])}")
@@ -62,6 +90,10 @@ defmodule Sequent.CommandTest do
     File.write!(Path.join(folder, "lib/shop.ex"), @new)
     File.write!(Path.join(folder, "lib/calm.ex"), @calm_too)
 
+    # This module is new, so it does not matter for the comparison.
+    File.write!(Path.join(folder, "lib/card.ex"), @card)
+    File.write!(Path.join(folder, "lib/careless.ex"), @careless)
+
     # The first run compiles both versions. The others only read them.
     calls = %{
       json: ["--against", "main", "--format", "json"],
@@ -70,6 +102,9 @@ defmodule Sequent.CommandTest do
       broken: ["--against", "broken", "--exact"],
       sweep: ["--sweep", "--all", "--strict", "lib/calm.ex"],
       empty: ["--sweep", "lib/shop.ex"],
+      check: [],
+      check_calm: ["lib/calm.ex"],
+      check_json: ["--format", "json", "--all"],
       typo: ["--agianst", "main"]
     }
 
@@ -117,9 +152,9 @@ defmodule Sequent.CommandTest do
              no longer exists
 
            different  Shop.label/1                                       lib/shop.ex:4
-             Shop.label(:<<>>)
-               before  returned "<<>> EUR"
-               now     returned "EUR <<>>"
+             Shop.label(0)
+               before  returned "0 EUR"
+               now     returned "EUR 0"
 
            open       Shop.log/1                                         lib/shop.ex:13
              It was not run, because it has effects, or calls something that may have them.
@@ -135,7 +170,7 @@ defmodule Sequent.CommandTest do
            same_if    Shop.bill/1                                        lib/shop.ex:11
              if Shop.sum/1 behaves as before
 
-           Added: Shop.fresh/1
+           Added: Card.pick/2, Card.share/2, Careless.half/1, Shop.fresh/1
            """
   end
 
@@ -157,9 +192,9 @@ defmodule Sequent.CommandTest do
     label = Enum.find(lines, &(&1["function"] == "Shop.label/1"))
 
     assert label["example"] == %{
-             "call" => "Shop.label(:<<>>)",
-             "before" => "returned \"<<>> EUR\"",
-             "outcome" => "returned \"EUR <<>>\""
+             "call" => "Shop.label(0)",
+             "before" => "returned \"0 EUR\"",
+             "outcome" => "returned \"EUR 0\""
            }
 
     assert %{"file" => "lib/shop.ex", "line" => 4, "claim" => "same"} = label
@@ -193,9 +228,57 @@ defmodule Sequent.CommandTest do
     assert {"Nothing to check: no public function has a @spec.\n", 0} = report(empty, "Nothing")
   end
 
+  test "checks what is written", %{check: check, check_calm: calm, check_json: json} do
+    assert {report, 1} = report(check, "refuted")
+
+    assert report == """
+           refuted    Card.pick/2 keeps its @ensures                     lib/card.ex:4
+               Enum.sum(result) <= limit
+             is false for
+               Card.pick([1, 1], 1)
+                 returned [1, 1]
+
+           refuted    Card.share/2 keeps its @ensures                    lib/card.ex:12
+               result * part == amount
+             is false for
+               Card.share(1, 2)
+                 returned 0
+
+           refuted    law order_does_not_matter in Card                  lib/card.ex:20
+               a ++ b == b ++ a
+             is false for
+               a = [0]
+               b = [1]
+
+           unknown    law clock in Card                                  lib/card.ex:22
+               System.get_env(name) == nil
+             It was not run and not proved, because it uses System.get_env/1.
+             A contract or a law can only use pure functions.
+
+           keeps its @ensures  2 refuted
+           laws                1 proved, 1 refuted, 1 unknown
+           never raises        2 proved
+           keeps its @spec     2 proved
+
+           Not checked: whether these calls keep a @requires.
+             Card.share/2 from Careless.half/1
+           """
+
+    assert {"Nothing is written yet" <> _, 0} = report(calm, "Nothing")
+
+    {output, 1} = json
+    lines = for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)
+    assert length(lines) == 9
+
+    assert %{"verdict" => "proved", "text" => "Enum.sum(a ++ b) == Enum.sum(a) + Enum.sum(b)"} =
+             Enum.find(lines, &(&1["function"] == "Card.joining_adds_up/2"))
+  end
+
   test "leaves the project as it was", %{folder: folder} do
     changed = Repository.git(folder, ["status", "--porcelain"]) |> String.split("\n")
-    assert Enum.map(changed, &String.trim/1) == ["M lib/calm.ex", "M lib/shop.ex"]
+
+    assert Enum.map(changed, &String.trim/1) ==
+             ["M lib/calm.ex", "M lib/shop.ex", "?? lib/card.ex", "?? lib/careless.ex"]
   end
 
   test "exit codes can be relaxed, but never for a difference" do

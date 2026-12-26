@@ -1,7 +1,26 @@
 defmodule Mix.Tasks.Sequent do
-  @shortdoc "Checks what an edit changed, or what holds with nothing written"
+  @shortdoc "Checks contracts and laws, what an edit changed, or what holds with nothing written"
   @moduledoc """
   Checks the code of a project.
+
+  ## Does it do what is written?
+
+      $ mix sequent
+
+  Checks every module that says `use Sequent`: its laws, what its functions ensure, and for each public function with a
+  `@spec` whether it can raise and whether it keeps that `@spec`. Each claim is tried with random arguments first and then
+  proved. The answer is one of:
+
+    * `proved` - it holds for every allowed input;
+    * `proved_if` - it holds if what is listed holds;
+    * `proved_if_returns` - it holds whenever the call returns;
+    * `refuted` - with a call for which it really failed;
+    * `unknown` - no answer, and what stood in the way.
+
+  Options:
+
+    * `--all` - show what is proved too;
+    * `--allow proved_if`, `--allow unknown` - do not fail because of such answers. Both can be given.
 
   ## Did an edit change behaviour?
 
@@ -34,10 +53,10 @@ defmodule Mix.Tasks.Sequent do
     * `--all` - show every answer, not only failures;
     * `--strict` - set the exit code by the answers.
 
-  ## Options for both
+  ## Options for all three
 
     * files, such as `lib/card.ex` - only what these define;
-    * `--runs N` - how often each function is run with random arguments, 400 by default for `--against`;
+    * `--runs N` - how often each function is run with random arguments, 400 by default;
     * `--jobs N` - how many functions are checked at the same time. It never changes an answer;
     * `--format json` - one JSON object per line.
 
@@ -46,12 +65,14 @@ defmodule Mix.Tasks.Sequent do
 
   ## Exit codes
 
-  | Code | `--against` | `--sweep --strict` |
-  |-----:|-------------|--------------------|
-  | 0 | all are `same`, or allowed | all are `proved` |
+  | Code | `--against` | otherwise |
+  |-----:|-------------|-----------|
+  | 0 | all are `same`, or allowed | all are `proved`, or allowed |
   | 1 | something is `different` | something is `refuted` |
   | 2 | something is `open` or `same_if` | something is not proved |
   | 3 | the check could not be done | the check could not be done |
+
+  `--sweep` ends with 0 unless `--strict` is given.
 
   Run `mix sequent.setup` once before the first check.
   """

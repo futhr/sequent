@@ -59,6 +59,8 @@ defmodule Sequent.Generate do
   ]
   # Values nest at most this deep. Below that, only the simplest alternative of a type is taken.
   @deepest 5
+  # When an input is made smaller, so many different numbers are looked at.
+  @most_numbers 8
 
   @doc """
   A list of argument lists for a signature.
@@ -509,13 +511,13 @@ defmodule Sequent.Generate do
     do: shrink_with(program, types, arguments, first_failing, 500)
 
   defp shrink_with(program, types, arguments, first_failing, attempts) do
-    candidates =
+    one_changed =
       for {argument, position} <- Enum.with_index(arguments),
           smaller <- smaller(argument),
-          is_function(smaller) or Member.of?(program, smaller, Enum.at(types, position)) == true,
+          fits?(program, {smaller, Enum.at(types, position)}),
           do: List.replace_at(arguments, position, smaller)
 
-    candidates = Enum.take(candidates, attempts)
+    candidates = Enum.take(one_changed ++ numbers_changed(program, types, arguments), attempts)
 
     case first_failing.(candidates) do
       nil ->
@@ -531,6 +533,32 @@ defmodule Sequent.Generate do
         )
     end
   end
+
+  # The same number in several places is made smaller in all of them. Alone, none of them could change.
+  defp numbers_changed(program, types, arguments) do
+    for number <- arguments |> numbers([]) |> Enum.uniq() |> Enum.take(@most_numbers),
+        smaller <- smaller(number),
+        changed = replace(arguments, number, smaller),
+        changed |> Enum.zip(types) |> Enum.all?(&fits?(program, &1)),
+        do: changed
+  end
+
+  defp fits?(program, {value, type}),
+    do: is_function(value) or Member.of?(program, value, type) == true
+
+  defp numbers(value, found) when is_integer(value), do: [value | found]
+  defp numbers([head | tail], found), do: numbers(tail, numbers(head, found))
+  defp numbers(value, found) when is_tuple(value), do: value |> Tuple.to_list() |> numbers(found)
+  defp numbers(_, found), do: found
+
+  defp replace(number, number, new), do: new
+  defp replace(value, number, new) when is_float(value) and value == number, do: new / 1
+  defp replace([head | tail], old, new), do: [replace(head, old, new) | replace(tail, old, new)]
+
+  defp replace(value, old, new) when is_tuple(value),
+    do: value |> Tuple.to_list() |> replace(old, new) |> List.to_tuple()
+
+  defp replace(value, _, _), do: value
 
   @doc """
   The position of the first failing candidate, when `first_failing` is asked about at most `size` of them at a time.
@@ -551,7 +579,10 @@ defmodule Sequent.Generate do
     end)
   end
 
-  # Smaller values, the smallest first.
+  # Simpler values, the simplest first. Where anything is allowed, a number is simpler than an atom or a text.
+  defp smaller(value) when is_atom(value) or (is_bitstring(value) and not is_binary(value)),
+    do: [0, 1]
+
   defp smaller(0), do: []
 
   defp smaller(value) when is_integer(value) do
@@ -562,7 +593,7 @@ defmodule Sequent.Generate do
   defp smaller(value) when is_float(value),
     do: Enum.reject([0.0, 1.0, Float.round(value)], &(abs(&1) >= abs(value)))
 
-  defp smaller(""), do: []
+  defp smaller(""), do: [0, 1]
 
   defp smaller(value) when is_binary(value) do
     half = div(byte_size(value), 2)
@@ -570,6 +601,7 @@ defmodule Sequent.Generate do
     size = byte_size(value) - 1
 
     Enum.uniq([
+      0,
       "",
       binary_part(value, 0, half),
       rest,
@@ -661,6 +693,10 @@ defmodule Sequent.Generate do
 
   defp collect({{:., _, [_, name]}, _, arguments}, found)
        when is_atom(name) and is_list(arguments), do: collect(arguments, found)
+
+  # `:case` and `:<<>>` are names of the form, and nothing that the author wrote.
+  defp collect({form, _, arguments}, found) when is_atom(form) and is_list(arguments),
+    do: collect(arguments, found)
 
   defp collect({form, _, arguments}, found) when is_list(arguments),
     do: collect(arguments, collect(form, found))

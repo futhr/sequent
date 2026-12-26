@@ -7,6 +7,7 @@ defmodule Sequent.Command do
 
   alias Sequent.Against
   alias Sequent.Against.Changes
+  alias Sequent.Check
   alias Sequent.Engine
   alias Sequent.Peer
   alias Sequent.Program
@@ -28,6 +29,8 @@ defmodule Sequent.Command do
     format: :string
   ]
 
+  @allowable ["proved_if", "proved_if_returns", "unknown"]
+
   @type output :: (iodata() -> term())
   @type code :: 0..3
 
@@ -44,6 +47,7 @@ defmodule Sequent.Command do
       cond do
         options[:against] -> against(project, options, files, write)
         options[:sweep] -> sweep(project, options, files, write)
+        true -> check(project, options, files, write)
       end
     end
     |> case do
@@ -70,27 +74,34 @@ defmodule Sequent.Command do
   @spec parse([String.t()]) :: {:ok, keyword(), [String.t()]} | {:error, String.t()}
   def parse(arguments) do
     {options, files, invalid} = OptionParser.parse(arguments, strict: @switches)
-    allowed = Keyword.get_values(options, :allow)
+
+    case mistake(options, invalid) do
+      nil -> {:ok, options, files}
+      message -> {:error, message}
+    end
+  end
+
+  defp mistake(_, [{option, _} | _]),
+    do: "Unknown or incomplete option #{option}. See `mix help sequent`."
+
+  defp mistake(options, []) do
+    allowable = if options[:against], do: ["open", "same_if"], else: @allowable
 
     cond do
-      invalid != [] ->
-        {:error,
-         "Unknown or incomplete option #{invalid |> hd() |> elem(0)}. See `mix help sequent`."}
+      options[:against] != nil and options[:sweep] == true ->
+        "Give either --against REVISION or --sweep, and not both. See `mix help sequent`."
 
-      allowed -- ["open", "same_if"] != [] ->
-        {:error, "--allow takes `open` or `same_if`."}
+      Keyword.get_values(options, :allow) -- allowable != [] ->
+        "--allow takes #{Enum.map_join(allowable, " or ", &"`#{&1}`")} here, each of them once."
 
       options[:format] not in [nil, "json"] ->
-        {:error, "--format takes `json`."}
+        "--format takes `json`."
 
       Enum.any?([:runs, :jobs], &(is_integer(options[&1]) and options[&1] < 1)) ->
-        {:error, "--runs and --jobs take a number above 0."}
-
-      options[:against] != nil == (options[:sweep] == true) ->
-        {:error, "Give either --against REVISION or --sweep. See `mix help sequent`."}
+        "--runs and --jobs take a number above 0."
 
       true ->
-        {:ok, options, files}
+        nil
     end
   end
 
@@ -257,68 +268,96 @@ defmodule Sequent.Command do
     lines |> Enum.drop(start) |> Enum.take(20) |> Enum.map_intersperse("\n", &("  " <> &1))
   end
 
-  # -- Sweep -------------------------------------------------------------------------------------
+  # -- One version -------------------------------------------------------------------------------
 
   defp sweep(project, options, files, write) do
+    {program, modules} = current(project, files)
+    functions = Sweep.functions(program, modules)
+
+    run = fn opts ->
+      with {:ok, answers} <- Sweep.run(program, functions, opts),
+           do: {:ok, %{answers: answers, unchecked: []}}
+    end
+
+    shown? = &(options[:all] == true or &1.verdict in [:refuted, :aborted])
+
+    with {:ok, answers} <- one_version(project, program, options, {shown?, run}, write),
+         do: if(options[:strict], do: strict_code(answers, []), else: 0)
+  end
+
+  defp check(project, options, files, write) do
+    {program, modules} = current(project, files)
+
+    case Check.modules(program, modules) do
+      [] ->
+        write.([
+          "Nothing is written yet: no module says `use Sequent`.\n",
+          "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
+        ])
+
+        0
+
+      modules ->
+        run = &Check.run(program, modules, &1)
+        shown? = &(options[:all] == true or &1.verdict != :proved)
+
+        with {:ok, answers} <- one_version(project, program, options, {shown?, run}, write),
+             do: strict_code(answers, Keyword.get_values(options, :allow))
+    end
+  end
+
+  defp current(project, files) do
     new = Revision.read(project.beams)
     program = Program.new(new: new, own: names(new))
     modules = Program.modules(program, :new)
 
-    modules =
-      if files == [],
-        do: modules,
-        else: Enum.filter(modules, &(Program.file(program, :new, &1) in files))
+    if files == [],
+      do: {program, modules},
+      else: {program, Enum.filter(modules, &(Program.file(program, :new, &1) in files))}
+  end
 
-    functions = Sweep.functions(program, modules)
+  # In a terminal, results show as they arrive. Elsewhere they keep the order of the source.
+  defp one_version(project, program, options, {shown?, run}, write) do
     paths = project.beams |> Enum.map(&Path.dirname/1) |> Enum.uniq()
-
-    # In a terminal, results show as they arrive. Elsewhere they keep the order of the source.
     json? = options[:format] == "json"
     live? = IO.ANSI.enabled?() and not json?
-    show = fn answer -> if shown?(answer, options), do: write.(Report.claim(program, answer)) end
+    show = fn answer -> if shown?.(answer), do: write.(Report.claim(program, answer)) end
 
     result =
       with_peer(paths ++ project.libraries, [], fn peer ->
         extra = if live?, do: [on_answer: show], else: []
-
-        Sweep.run(
-          program,
-          functions,
-          [peer: peer] ++ extra ++ Keyword.take(options, [:runs, :jobs])
-        )
+        run.([peer: peer] ++ extra ++ Keyword.take(options, [:runs, :jobs]))
       end)
 
-    with {:ok, answers} <- result do
+    with {:ok, %{answers: answers, unchecked: unchecked}} <- result do
       ordered = Enum.sort_by(answers, &{&1.file, &1.line, &1.claim})
 
-      cond do
-        json? ->
-          Enum.each(ordered, &write.(Report.json(program, &1)))
-
-        live? ->
-          write.(Report.summary(answers))
-
-        true ->
-          write.([
-            ordered |> Enum.filter(&shown?(&1, options)) |> Enum.map(&Report.claim(program, &1)),
-            Report.summary(answers)
-          ])
+      if json? do
+        Enum.each(ordered, &write.(Report.json(program, &1)))
+      else
+        if not live?, do: Enum.each(ordered, show)
+        write.([Report.summary(answers), Report.unchecked(unchecked)])
       end
 
-      if options[:strict], do: strict_code(answers), else: 0
+      {:ok, answers}
     end
   end
 
-  defp shown?(answer, options),
-    do: options[:all] == true or answer.verdict in [:refuted, :aborted]
+  @doc """
+  The exit code for answers about one version.
 
-  defp strict_code(answers) do
+      iex> answers = for verdict <- [:proved, :proved_if], do: %Sequent.Answer{claim: {:law, {A, :b, 0}}, verdict: verdict}
+      iex> {Sequent.Command.strict_code(answers, []), Sequent.Command.strict_code(answers, ["proved_if"])}
+      {2, 0}
+  """
+  @spec strict_code([Sequent.Answer.t()], [String.t()]) :: code()
+  def strict_code(answers, allowed) do
     verdicts = Enum.map(answers, & &1.verdict)
 
     cond do
       :refuted in verdicts -> 1
       :aborted in verdicts -> 3
-      Enum.any?(verdicts, &(&1 != :proved)) -> 2
+      Enum.any?(verdicts, &(&1 != :proved and Atom.to_string(&1) not in allowed)) -> 2
       true -> 0
     end
   end

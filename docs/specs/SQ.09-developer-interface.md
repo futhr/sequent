@@ -38,10 +38,11 @@ mix sequent --format json      one JSON object per line
 | `--exact` | `--against` | Compare with the named revision, not with the last commit in common |
 | `--current-packages` | `--against` | Compare although `mix.lock` changed, with the packages of today on both sides |
 | `--allow open`, `--allow same_if` | `--against` | Do not fail because of such answers |
-| `--all` | `--sweep` | Show every answer, not only failures |
+| `--allow proved_if`, `--allow unknown` | neither | Do not fail because of such answers |
+| `--all` | without `--against` | Show every answer, also what is proved |
 | `--strict` | `--sweep` | Set the exit code by the answers |
-| `--runs N` | both | How often each function is run |
-| `--jobs N` | both | How many functions are checked at the same time. It changes no answer |
+| `--runs N` | all | How often each function is run |
+| `--jobs N` | all | How many functions are checked at the same time. It changes no answer |
 
 `--mutate`, `--receipt` and `--check` follow in M7.
 
@@ -57,12 +58,11 @@ The highest code that applies wins, except that 1 always wins.
 ## Messages
 
 ```text
-refuted  Knapsack.pick/2 breaks its promise                   lib/knapsack.ex:5
-
-  @ensures Enum.sum(result) <= limit
-
-  Knapsack.pick([4, 2], 4) returned [4, 2]
-  Enum.sum([4, 2]) is 6, and limit is 4
+refuted    Knapsack.pick/2 keeps its @ensures                lib/knapsack.ex:5
+    Enum.sum(result) <= limit
+  is false for
+    Knapsack.pick([1, 1], 1)
+      returned [1, 1]
 
 unknown  Grants.total/1 keeps its spec                        lib/grants.ex:21
 

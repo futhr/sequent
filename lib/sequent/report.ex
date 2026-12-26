@@ -18,6 +18,8 @@ defmodule Sequent.Report do
   # Entries are cut after this many parts or places.
   @most 3
   @width 61
+  # A law with more lines than this is not shown in full.
+  @longest_law 6
 
   # -- Two versions ------------------------------------------------------------------------------
 
@@ -149,22 +151,71 @@ defmodule Sequent.Report do
   defp listed(title, functions),
     do: ["\n", title, Enum.map_join(functions, ", ", &Message.function/1), "\n"]
 
-  # -- Sweep -------------------------------------------------------------------------------------
+  # -- Claims about one version -------------------------------------------------------------------
 
-  @doc "One answer of a sweep."
+  @doc "One answer about a law, a contract, or a claim that comes without being written."
   @spec claim(Program.t(), Answer.t()) :: iodata()
   def claim(program, answer) do
-    title = "#{answer |> function() |> Message.function()} #{words(elem(answer.claim, 0))}"
-    entry(answer.verdict, title, place(answer), claim_lines(program, answer.verdict, answer))
+    lines = written(answer) ++ claim_lines(program, answer.verdict, answer)
+    entry(answer.verdict, title(answer), place(answer), lines)
   end
+
+  defp title(%{claim: {:law, {module, name, _}}}), do: "law #{name} in #{inspect(module)}"
+
+  defp title(%{claim: {kind, function}}), do: "#{Message.function(function)} #{words(kind)}"
 
   defp words(:never_raises), do: "never raises"
   defp words(:keeps_spec), do: "keeps its @spec"
+  defp words(:ensures), do: "keeps its @ensures"
+  defp words(:law), do: "laws"
+
+  # What was written, so that nobody has to look it up. The body of a long law is cut.
+  defp written(%{verdict: :proved}), do: []
+
+  defp written(%{about: %{text: text}}) when is_binary(text) do
+    case text |> String.split("\n") |> Enum.split(@longest_law) do
+      {lines, []} -> lines
+      {lines, _} -> Enum.concat(lines, ["..."])
+    end
+    |> Enum.map(&("  " <> &1))
+  end
+
+  defp written(_), do: []
+
+  defp claim_lines(_, :refuted, %{claim: {:law, _}} = answer) do
+    %{arguments: arguments, outcome: outcome} = answer.example
+
+    values =
+      for {name, value} <- Enum.zip(answer.about.names, arguments),
+          do: "  #{name} = #{Message.value(value)}"
+
+    if values == [], do: [gives(outcome)], else: ["#{gives(outcome)} for" | values]
+  end
+
+  defp claim_lines(program, :refuted, %{example: %{judged: judged}} = answer),
+    do: [
+      "#{gives(judged)} for",
+      "  " <> call(program, answer, answer.example.arguments),
+      "    " <> Message.outcome(answer.example.outcome)
+    ]
 
   defp claim_lines(program, :refuted, answer),
     do: [
       call(program, answer, answer.example.arguments),
       "  " <> Message.outcome(answer.example.outcome)
+    ]
+
+  defp claim_lines(_, :unknown, %{kind: :empty_requires} = answer) do
+    case answer.runs do
+      %{tried: 0} -> ["No input was found that passes the condition. Is there one?"]
+      _ -> ["No input can pass the condition, so this says nothing."]
+    end
+  end
+
+  defp claim_lines(_, :unknown, %{kind: :unsupported, detail: effect}),
+    do: [
+      "It was not run and not proved, because it uses #{part(effect)}.",
+      "A contract or a law can only use pure functions."
     ]
 
   defp claim_lines(_, :proved, _), do: []
@@ -184,7 +235,33 @@ defmodule Sequent.Report do
     runs ++ missing(program, answer) ++ sites(program, answer)
   end
 
-  @doc "The numbers at the end of a sweep, and what stood in the way most often."
+  defp part({_, _, _} = function), do: Message.function(function)
+  defp part(:function), do: "a function whose code is not known"
+  defp part(other), do: Message.part(other)
+
+  defp gives({:returned, value}) when is_boolean(value), do: "is #{value}"
+  defp gives({:returned, value}), do: "is not true but #{Message.value(value)}"
+  defp gives({:raised, text}), do: "raises #{text}"
+  defp gives({:raised, :error, text}) when is_binary(text), do: "raises #{text}"
+  defp gives(outcome), do: Message.outcome(outcome)
+
+  @doc "Callers of functions with `@requires` that nothing was asked about."
+  @spec unchecked([{mfa(), mfa()}]) :: iodata()
+  def unchecked([]), do: []
+
+  def unchecked(calls) do
+    lines =
+      for {callee, callers} <- Enum.group_by(calls, &elem(&1, 1), &elem(&1, 0)) do
+        names =
+          callers |> Enum.map(&Message.function/1) |> cut() |> Enum.map_join(", ", &String.trim/1)
+
+        ["  ", Message.function(callee), " from ", names, "\n"]
+      end
+
+    ["\nNot checked: whether these calls keep a @requires.\n", lines]
+  end
+
+  @doc "The numbers at the end, and what stood in the way most often."
   @spec summary([Answer.t()]) :: iodata()
   def summary([]), do: "Nothing to check: no public function has a @spec.\n"
 
@@ -198,7 +275,7 @@ defmodule Sequent.Report do
               count = counts[verdict],
               do: "#{count} #{verdict}"
 
-        [String.pad_trailing(words(claim), 17), Enum.join(shown, ", "), "\n"]
+        [String.pad_trailing(words(claim), 20), Enum.join(shown, ", "), "\n"]
       end
 
     parts =
@@ -319,6 +396,7 @@ defmodule Sequent.Report do
     fields = %{
       claim: claim,
       function: Message.function(function),
+      text: if(answer.about, do: answer.about.text),
       verdict: answer.verdict,
       kind: answer.kind,
       file: answer.file,

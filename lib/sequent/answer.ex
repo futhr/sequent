@@ -11,7 +11,7 @@ defmodule Sequent.Answer do
   | `:unknown` | No answer, with a kind of reason |
   | `:aborted` | The check did not finish, with a kind of reason |
 
-  `time` is what it took to look for a proof, in milliseconds.
+  For something that was written, `about` has its text as source and the names of its variables. `time` is what it took to look for a proof, in milliseconds.
 
   An answer names every part of the program that the claim can reach and that was not understood.
   """
@@ -26,6 +26,7 @@ defmodule Sequent.Answer do
     :detail,
     :file,
     :line,
+    :about,
     :example,
     sites: [],
     unknowns: [],
@@ -94,6 +95,7 @@ defmodule Sequent.Answer do
           detail: term(),
           file: String.t() | nil,
           line: non_neg_integer() | nil,
+          about: %{text: String.t() | nil, names: [String.t()]} | nil,
           example: example() | nil,
           sites: [State.site()],
           unknowns: [State.unknown()],

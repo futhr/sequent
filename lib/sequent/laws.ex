@@ -236,6 +236,7 @@ defmodule Sequent.Laws do
       kind: :open,
       file: goal.file,
       line: goal.line,
+      about: %{text: goal.text, names: goal.names},
       runs: runs
     }
 

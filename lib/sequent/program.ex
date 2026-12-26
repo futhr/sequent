@@ -116,6 +116,13 @@ defmodule Sequent.Program do
   @spec written(t(), module()) :: [Reader.name()]
   def written(program, module), do: info(program, :new, module).written
 
+  @doc "What was written for one of these names, as source."
+  @spec text(t(), module(), Reader.name()) :: String.t() | nil
+  def text(program, module, name) do
+    ensure_read(program, :new, module)
+    lookup(program, {:text, module, name})
+  end
+
   @doc "The names of the public functions in a module."
   @spec exports(t(), side(), module()) :: MapSet.t(Reader.name())
   def exports(program, side, module), do: info(program, side, module).exports
@@ -216,13 +223,17 @@ defmodule Sequent.Program do
   end
 
   defp store(program, side, module, read) do
-    rows =
-      for({name, clauses} <- read.clauses, do: {{:clauses, side, module, name}, clauses}) ++
-        for({name, spec} <- read.specs, do: {{:spec, side, module, name}, spec}) ++
-        for {name, type} <- read.types, do: {{:type, side, module, name}, type}
-
     {written, functions} =
       read.clauses |> Map.keys() |> Enum.sort() |> Enum.split_with(&Contract.kept?(elem(&1, 0)))
+
+    kept = for name <- written, do: {name, Contract.unpack(read.clauses[name])}
+
+    rows =
+      for(name <- functions, do: {{:clauses, side, module, name}, read.clauses[name]}) ++
+        for({name, {_, clauses}} <- kept, do: {{:clauses, side, module, name}, clauses}) ++
+        for({name, {text, _}} <- kept, side == :new, do: {{:text, module, name}, text}) ++
+        for({name, spec} <- read.specs, do: {{:spec, side, module, name}, spec}) ++
+        for {name, type} <- read.types, do: {{:type, side, module, name}, type}
 
     info = %{
       functions: functions,
