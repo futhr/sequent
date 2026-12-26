@@ -30,9 +30,14 @@ The next lines name what stood in the way:
 | *The function never returns* | It raised or ran on for every input | A promise about its result says nothing. Look at the function |
 | *Not understood:* a function that is written in C or Rust, or one of a package | There is no code that Sequent can follow | [Say what it gives](#say-what-a-function-gives-that-cannot-be-read) |
 | *It was not run and not proved, because it uses* a call | A contract may only read values | Pass the value in as an argument |
+| *This part of the result type cannot be checked* | The `@spec` promises something that Sequent cannot read in full, such as `iodata()` | Write that part of the type in more detail |
+| *The compiled module does not hold its code* | It was compiled without debug information, so there is nothing to read | Compile it with `debug_info: true` |
 
 One line is easy to misread. *3 calls were stopped* means that they took more than a million steps or too much memory. That is not a failure. Often
 the random numbers were just very large. A smaller type in the `@spec`, such as `0..1000`, gives more useful runs.
+
+`aborted` is something else: the prover was stopped by the clock, or it failed. This says nothing about your code, and it is not kept. Run
+`mix sequent` again when the machine has less to do. If the same claim is aborted twice, please report it.
 
 ## Say what a helper returns
 

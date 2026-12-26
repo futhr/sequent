@@ -75,7 +75,9 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   trusted parts.
 - **SQ06-R15** `@trusted`, models, and callee `@spec`s that are `unknown` make the result `proved_if` at
   best. A contract or `@spec` that is `refuted` is never assumed.
-- **SQ06-R16** Every result can name the trusted parts that it relied on.
+- **SQ06-R16** Every report names the engine and the checker with their versions. The JSON output adds those of Sequent, Elixir and
+  Erlang/OTP. An assumption that belongs to one answer is listed with that answer. The other trusted parts are the same for all
+  answers, and the table above names them.
 
 ### Weak claims
 

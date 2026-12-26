@@ -64,9 +64,9 @@ A proof is about the compiled code that was checked, and it has limits:
 
 | Verdict | Meaning | Must show |
 |---------|---------|-----------|
-| `proved` | Holds for every allowed input, and every engine answer has a checked proof | Engine and checker versions |
+| `proved` | Holds for every allowed input, and every engine answer has a checked proof | Once for each report: the versions of the engine and the checker |
 | `proved_if` | Holds if the listed assumptions hold | Each assumption |
-| `proved_if_returns` | Holds whenever the call returns. It may also not return | The sites, and the unknown parts among them |
+| `proved_if_returns` | Holds whenever the call returns. It may also not return | The sites, the unknown parts among them, and each assumption |
 | `refuted` | An allowed input fails on the real VM | The input, ready to paste |
 | `unknown` | No answer | The kind of reason, and the case that is open |
 | `aborted` | The check did not finish | What stopped it |
@@ -77,20 +77,28 @@ An `unknown` has one of these kinds:
 |------|---------|
 | `open` | The engine did not close a case |
 | `budget` | The counted budget ran out, while reading or while proving |
-| `may_not_end` | No measure was found for a function that the claim can reach |
 | `never_returns` | No allowed input returns, so the claim says nothing |
 | `callee_requires` | A call may break the `@requires` of what it calls |
 | `empty_requires` | No input passes, or the assumptions contradict each other |
 | `refuted_assumption` | A proof was found, but it takes something for granted that failed for a real input |
 | `not_checkable` | The `@spec` to be proved has a part that Sequent cannot read in full |
 | `wrong_example` | The function does not accept its own `@example` |
-| `unsupported` | The module cannot be read |
+| `unsupported` | The module cannot be read, or a contract or a law uses something that is not pure |
 | `stale_hint` | A stored hint no longer fits the code, [SQ.10](SQ.10-model-assisted-hints.md) |
 
-An `aborted` has one of these: `setup` (engine missing or wrong version, unsupported Elixir),
-`guard` (the time guard fired), `engine` (it crashed or gave a reply that makes no sense),
-`compile` (a version did not compile), `deps_changed` ([SQ.13](SQ.13-same-behaviour.md)),
-`translation` (model and VM disagreed, [SQ.03](SQ.03-program-meaning.md)) and `internal`.
+That a call may not end is not a kind. It is a site, "it may run forever", in the list below the answer.
+
+An `aborted` has one of these kinds. The first three belong to one claim, and the others end the whole run:
+
+| Kind | Meaning |
+|------|---------|
+| `guard` | The time guard fired. On a machine with less to do there may be an answer |
+| `engine` | The engine crashed or gave a reply that makes no sense, or the checker rejected a proof |
+| `setup` | An engine is missing or is not the pinned build, or this Elixir, Erlang/OTP or system is not supported |
+| `usage` | The question makes no sense: an unknown option, revision or name, or a mistake in `.sequent.exs` |
+| `compile` | The project or its earlier version does not compile |
+| `deps_changed` | The two versions have other packages, [SQ.13](SQ.13-same-behaviour.md) |
+| `internal` | Sequent itself failed. That says nothing about the code |
 
 `estimated` joins the list with [SQ.11](SQ.11-statistical-estimates.md).
 
@@ -107,8 +115,8 @@ An `aborted` has one of these: `setup` (engine missing or wrong version, unsuppo
 - **SQ01-R5** The tool never prints "verified", "safe", "guaranteed" or a score.
 - **SQ01-R6** A missing engine, or one of another version, gives `aborted`. A cached answer does
   not hide that when `--fresh` is given.
-- **SQ01-R7** Every answer names the unknown parts that the claim can reach. In an `unknown`, the
-  part that blocked the proof comes first.
+- **SQ01-R7** Every answer names the unknown parts that the claim can reach, those with the most places first. Which of them
+  stands in the way is not said, because the engine does not know either.
 - **SQ01-R8** A call that is not followed may raise and may run forever. Both count as "does not
   return", so `proved` never depends on an assumption that something ends.
 - **SQ01-R9** The package has no runtime dependencies, no application callback and no runtime

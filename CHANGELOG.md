@@ -63,4 +63,11 @@ and the kind of claim to check again.
 - `mix sequent --explain NAME` shows everything about one function, law or module: what the answer means, what is missing, a case on
   which the proof is stuck, and what to do next.
 - `mix sequent --watch` checks again each time that a source file is saved, and says what is new. It works with `--sweep` too.
-- `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.
+- A module that was compiled without its code, for example with `debug_info: false`, is listed as `unknown`. The contracts in it are not
+  seen, and nobody would notice otherwise.
+- An answer that was not found because the prover ran out of time, failed or gave a wrong proof is `aborted` and says so. It is never kept
+  for the next run.
+- `--explain` lists the contracts that a proof uses, and each part of a result type that could not be checked.
+- With `--format json` the last object says what was asked, the exit code, the counts, and the versions of everything that took part. Standard
+  output has nothing but objects, also when a run is aborted.
+- `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest, and lets both answer a small question.

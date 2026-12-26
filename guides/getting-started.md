@@ -145,8 +145,8 @@ The exit code is 0 when all is proved, 1 when something is refuted, 2 when somet
 not be done. `--allow unknown` and `--allow proved_if` turn a 2 into a 0. Nothing turns a 1 into a 0.
 To let single claims pass, [list them with a reason](when-it-says-unknown.md#leave-it).
 
-Answers do not depend on how fast the machine is, or on how much else it is doing. What passes on your machine passes in CI, with
-the same versions of Elixir and Erlang/OTP.
+Limits are counted in steps and not in seconds. So what passes on your machine passes in CI, with the same versions of Elixir and
+Erlang/OTP. Only a machine that is busy far beyond its means can miss an answer. It then says `aborted`, and never something else.
 
 ## Or run it with your tests
 

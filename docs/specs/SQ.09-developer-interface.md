@@ -85,20 +85,23 @@ unknown  Card.screen/1 never raises                           lib/card.ex:48
 - **SQ09-R2** Messages use names and syntax from the user's source. Internal names never appear.
 - **SQ09-R3** The position is that of the contract. For an unknown part or a site it is that of the
   construct.
-- **SQ09-R4** A failing input is printed as a call that can be pasted into IEx. If it holds a value that
-  cannot be written, such as a process id, the message says how to build it.
-- **SQ09-R5** An `unknown` gives its kind and the open case, and one next step if there is one.
+- **SQ09-R4** A failing input is printed as a call that can be pasted into IEx. A value without a notation of its own, such as a process
+  id, is printed as the call that makes it.
+- **SQ09-R5** An `unknown` says what stood in the way, and gives a case on which the proof is stuck if the engine has one. `--explain` adds
+  what the answer means, everything that is missing, and the next step.
 - **SQ09-R6** Unknown parts are counted in the summary, most frequent first. That list says what to model
   next.
 - **SQ09-R7** `proved_if_returns` is shown as "holds whenever it returns", with the sites. It is never
   shortened to "proved".
 - **SQ09-R8** Functions without any claim are never shown as a problem.
 - **SQ09-R9** Results appear as they arrive when a terminal is attached, and in source order otherwise.
-- **SQ09-R10** `--format json` writes one object per claim, with the fields of a receipt
-  ([SQ.08](SQ.08-incremental-checking-and-receipts.md)). Nothing else goes to standard output.
+- **SQ09-R10** `--format json` writes one object per claim, and one per module that cannot be read. The last object has `"claim": "run"`. It
+  says what was asked, the exit code and how often each verdict was given, and with what: the versions of Sequent, Elixir, Erlang/OTP, the
+  engine and the checker, the environment, and the number of runs. When a run is `aborted`, it is the only one. Nothing else goes to standard output. What
+  Mix and the compiler say goes to standard error.
 - **SQ09-R11** Exit codes are those in the table above.
-- **SQ09-R12** In an umbrella project the task runs in each application. A project inside a larger Git
-  repository works from its own folder.
+- **SQ09-R12** In an umbrella project the task runs once, for all applications together, because a claim about one can need the code of
+  another. A project inside a larger Git repository works from its own folder.
 
 ## The sweep
 
@@ -146,7 +149,7 @@ always matches. The fourth is right about the callee, but the caller filters its
 - **SQ09-R19** Checking runs the project's pure code with random arguments. The first page of the guide
   says so.
 - **SQ09-R20** Accepted answers are listed in `.sequent.exs`, one claim each, with a reason. The number of
-  them is part of every report. Something `refuted` cannot be accepted. An entry that became `proved`,
+  them is part of every report about one version. Something `refuted` cannot be accepted. An entry that became `proved`,
   or that names something that no longer exists, is reported and gives exit code 2.
 
 ```elixir

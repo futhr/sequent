@@ -62,8 +62,8 @@ sequenceDiagram
 | Facts: counted steps for each question, questions for each claim | 50,000, then 600 |
 | Facts: limit for one call, and how often a function may reach it | 5,000 reductions, 3 times |
 
-These values are part of every key ([SQ.08](SQ.08-incremental-checking-and-receipts.md)). They
-are constants in one module. A change to them is a change to this table.
+These values are part of every key ([SQ.08](SQ.08-incremental-checking-and-receipts.md)). Each
+is a constant in the module that uses it. A change to one is a change to this table.
 
 ## Requirements
 
@@ -105,8 +105,8 @@ are constants in one module. A change to them is a change to this table.
   smaller call, because the condition has to hold there too.
 - **SQ05-R11** Functions that do not recurse are opened before the search starts.
 - **SQ05-R12** A call is opened to the callee's body. Its contract is used instead only when the callee
-  is `@trusted`, or when the contract is `proved` and the body alone was not enough. The verdict
-  lists each contract that it used.
+  is `@trusted`, or when the contract is `proved` and the body alone was not enough. The answer keeps a list of all
+  contracts that it used. `--explain` and the JSON output show it.
 
 ### Inductions
 

@@ -52,9 +52,9 @@ flowchart LR
 - **SQ07-R5** The proof rules of cvc5 (CPC, BSD-3-Clause) are part of the package, in `priv/cpc`,
   without the folder of expert rules and with cvc5's own licence file next to them. A test compares
   them with the digest of the original files.
-- **SQ07-R6** Each run starts by asking both programs a question with a known answer. If one is
-  missing, does not start or answers wrongly, the run ends with `aborted`, kind `setup`, before any
-  claim is tried.
+- **SQ07-R6** Each run starts by comparing both programs with their digests. If one is missing or is another build, the run ends with
+  `aborted`, kind `setup`, before any claim is tried. `mix sequent.setup` also asks both a question with a known answer, because a
+  program can be the right one and still not start on this machine.
 - **SQ07-R7** A program gets an empty environment. Its files are in a private folder that is removed
   afterwards. It is started directly, never through a shell. It never gets a file name or an option made
   from user code.
@@ -73,7 +73,8 @@ flowchart LR
 - **SQ07-R12** A question whose deadline has already passed is not sent.
 - **SQ07-R13** Sessions run in parallel, up to half of the CPU cores. Neither their number nor the order
   of the claims changes a verdict.
-- **SQ07-R14** Every random choice of the engine is seeded with a constant. The seed is part of the key.
+- **SQ07-R14** Every random choice of the engine starts from its fixed default seed. A pinned build always has the same one, so the digest of
+  the build in the key covers it.
 - **SQ07-R15** No engine process outlives its run. On stop, a busy one is ended by its process id. If
   the VM itself is killed, the end of the pipe ends an idle engine, and the wall-clock limit ends a
   busy one.
@@ -94,8 +95,9 @@ flowchart LR
   This scan is our code and is on the trusted list.
 - **SQ07-R20** The answer counts when the exit code is 0 and the whole output is the word `correct`. Anything
   else does not count, `incomplete` and warnings included.
-- **SQ07-R21** A closed case without an accepted proof counts as open. A rejected proof is also reported
-  as a defect in Sequent, with the files that repeat it. Where cvc5 says itself that it has no proof for a step,
+- **SQ07-R21** A closed case without an accepted proof counts as open. When the checker rejects a proof, the answer is `aborted`, kind
+  `engine`, unless another way leads to a proof. The message calls it a defect in Sequent or in the engine, and names the folder with
+  the files that repeat it. Where cvc5 says itself that it has no proof for a step,
   there is no proof, and nothing is rejected.
 
 ### Finding examples
@@ -122,7 +124,8 @@ flowchart LR
 - **SQ07-R25** A question that uses up its counted limit is asked once more, with ten times the limit, by the program that writes the
   proof. So a success needs no further step. If this attempt finds that the question is open, it counts as open and not as too long. After
   one attempt in vain the other questions about the same function get none, because code that is too large for one question is mostly too
-  large for the next.
+  large for the next. An attempt that is stopped by the clock counts as too long and not as `guard`: the counted limit of the first
+  one was used up already.
 
 ## Defaults
 
@@ -163,10 +166,11 @@ change `proved`. The requirements are written when M7 starts. In the first proto
 
 | Failure | Response |
 |---------|----------|
-| Program missing or wrong version | `aborted`, with the setup command |
+| Program missing or wrong version | `aborted`, kind `setup`, with the command that installs it |
 | Digest differs | Nothing is unpacked or run |
-| Proof rejected | Case open, defect report |
-| Too many open files or no memory | `aborted`, with the option that lowers the number of sessions |
+| Proof rejected | `aborted`, kind `engine`, with the folder of the files that repeat it |
+| Too many open files, or no room for another program | `aborted`, kind `engine`, with the option that lowers the number of sessions |
+| A failure of Sequent itself | `aborted`, kind `internal`. Exit code 3, and never the 1 of a refuted claim |
 
 ## Testing strategy
 

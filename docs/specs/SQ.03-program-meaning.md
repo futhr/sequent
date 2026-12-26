@@ -73,8 +73,8 @@ safe, but left 81% of the pure functions unread
   callee's own `@spec` check is `proved`. If that check is `unknown`, the `@spec` becomes a listed
   assumption. If it is `refuted`, it is not used.
 - **SQ03-R17** Elixir's library functions are read from their own compiled code, in the version that is
-  installed. If that Elixir was installed without debug information they are unknown, and the
-  report says so once.
+  installed. If that Elixir was installed without debug information, each of them is an unknown part, and
+  the answer names it.
 - **SQ03-R18** Erlang's library has another compiled form and is not read. Its functions and the VM's
   built-in ones are the **primitives**. Each is modelled by hand, with one definition, or is unknown.
   A model of an Elixir library function may be added for speed or for a sharper answer.
@@ -135,8 +135,9 @@ safe, but left 81% of the pure functions unread
   exact, both return the same value, or both do not return. Where it has an unknown part, what the
   real function did must be something that the model allows. Calls that raise are compared too, and
   are counted apart.
-- **SQ03-R29** One difference stops the run. Every claim that can reach the function becomes
-  `aborted`, kind `translation`, cached ones too.
+- **SQ03-R29** A difference between the model and the VM is a mistake in Sequent. It is looked for by the tests, with random programs each
+  night, and never during a check. One that is found is repaired before anything else, and the release notes name the answers that
+  could have been wrong.
 - **SQ03-R30** A generator writes random functions and laws, and compares model and VM on each. It
   covers the rows of the table above and values of every kind that code can write down. Most of its claims
   compare an expression with a changed copy of it, so that the false ones are nearly true. The prover gets

@@ -100,13 +100,13 @@ key of a question.
 - **SQ08-R12** A receipt is not signed. Signing belongs to the release process of the project that uses
   it.
 
-Receipts come with M7. The JSON output of [SQ.09](SQ.09-developer-interface.md) has the same
-fields from M2 on.
+Receipts come with M7. Until then the JSON output of [SQ.09](SQ.09-developer-interface.md) says what was found and with what, but not
+the key of each claim.
 
 ### Limits and failing inputs
 
-- **SQ08-R13** A limit that comes from the clock is no answer. "No proof" from the checker is kept only when it took under two
-  seconds, which is far from any time limit.
+- **SQ08-R13** A limit that comes from the clock is no answer, and a program that fails is none either. When one of these had a say while an
+  answer was looked for, the answer is kept only if it is a proof or a failure on the VM, because these stand by themselves.
 - **SQ08-R14** The input with which a claim failed is kept, and tried first in the next run. It is only tried: it has to fit the
   `@spec`, pass `@requires` and fail again. Functions among the arguments are not kept, because they belong to the code that
   made them. It is not counted among the inputs of the report, because a run without kept answers would say another number.

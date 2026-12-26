@@ -103,8 +103,9 @@ Two forms come with M7. Until then the compiler does not know them.
 ### Reading
 
 - **SQ02-R1** The reader accepts only `:elixir_v1` debug information in a version that it knows.
-  Anything else gives `unknown`, kind `unsupported`, for that module, and names the compiler option
-  that is missing.
+  Any other module that was written in Elixir gives `unknown`, kind `unsupported`, and the report names the compiler option
+  that is missing. A contract in such a module would go unnoticed otherwise, so this counts for the exit code also when no other
+  module has one.
 - **SQ02-R2** Where the source is not what runs, it is not read. A function that a native library can
   replace has only a stand-in in the source. Such a function is an unknown part, counts as impure, and
   is never run. `@nifs` says which functions these are. A module that names `load_nif` or `nif_error`
@@ -124,7 +125,7 @@ Two forms come with M7. Until then the compiler does not know them.
   kind, the function, its arity and an index. A line number is never part of an identity. Its first line holds the expression as it was written, for
   messages. The argument types of a law are kept as a hidden type of the same name, because the compiler drops the `@spec` of a function that nothing
   calls.
-- **SQ02-R7** A mistake in a contract is a compile error at the contract's own line and column.
+- **SQ02-R7** A mistake in a contract is a compile error at the contract's own line. Where Elixir itself finds it, there is a column too.
 - **SQ02-R8** Argument names come from the function head, or from the clauses when they all agree
   after dropping a leading underscore. If the contract mentions an argument that has no single name, the compile error asks
   for a head. One that it does not mention needs no name.
@@ -203,7 +204,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 |---------|----------|
 | Unknown name in a contract | Elixir's own compile error |
 | `@requires` with no function after it | Compile error naming the attribute |
-| No `@spec` on a function with a contract | Compile error, with the inferred type as a hint if there is one |
+| No `@spec` on a function with a contract | Compile error at the function |
 | Debug information missing | `unsupported`, with the compiler option to set |
 
 ## Testing strategy
