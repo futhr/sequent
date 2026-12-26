@@ -102,6 +102,13 @@ flowchart LR
 - **SQ07-R22** Z3 may be used to find examples, because it gives them for maps where cvc5 does not. It is
   optional. Nothing that it says is reported unless a run of the real code confirms it.
 
+### Certificates that nobody needs
+
+- **SQ07-R23** When a claim is looked at place by place, a certificate for a place is asked for only if the claim is proved in the
+  end, or if it is `proved_if_returns` and the list of places is taken for complete. If one is missing, the place counts as open again.
+  For an `unknown`, the engine alone says which places are left out. Nothing is claimed about them, and half of the time that such
+  claims took went into certificates that nobody needed.
+
 ## Defaults
 
 | Setting | First value |
@@ -165,6 +172,7 @@ misbehaves on command.
 | SQ07-T12 | Changed goal, removed assertion, extra assumption, proof of another problem, a proof with `include` or a declaration, one with a `trust` step, one marked `incomplete` | R18 R19 R20 |
 | SQ07-T13 | Verdicts are the same with and without Z3 installed, except that more may be refuted | R22 |
 | SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | R9 R11 R13 |
+| SQ07-T15 | A claim with a place that can fail asks for no certificate; one that is proved has one for each place that was left out; an engine that lies about a place proves nothing | R16 R23 |
 
 ## Sources
 

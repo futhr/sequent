@@ -103,10 +103,12 @@ defmodule Sequent.Claim do
   @doc """
   Does the claim hold whenever the code returns?
 
-  `returns` is the answer to `returns/3`. Together they decide between `:proved` and `:proved_if_returns`.
+  `returns` is the answer to `returns/4` with the same `allowed?`. Together they decide between `:proved` and
+  `:proved_if_returns`.
   """
-  @spec result(session(), State.t(), Term.t(), Answer.t()) :: {Answer.t(), session()}
-  def result(session, state, condition, returns) do
+  @spec result(session(), State.t(), Term.t(), Answer.t(), (State.site() -> boolean())) ::
+          {Answer.t(), session()}
+  def result(session, state, condition, returns, allowed? \\ fn _ -> false end) do
     answer = %{
       returns
       | verdict: :proved,
@@ -117,16 +119,24 @@ defmodule Sequent.Claim do
     }
 
     case holds(session, state, Term.any([state.raised, condition])) do
+      {:proved, session} when returns.verdict in [:proved, :proved_if] ->
+        {%{
+           answer
+           | verdict: returns.verdict,
+             sites: returns.sites,
+             assumptions: returns.assumptions
+         }, session}
+
       {:proved, session} ->
-        verdict =
-          if returns.verdict in [:proved, :proved_if],
-            do: returns.verdict,
-            else: :proved_if_returns
+        # This answer says where the call may fail to return, and a reader takes the list for complete.
+        others = state.sites |> Enum.reject(allowed?) |> grouped()
+        more = uncertain(session, state, others -- returns.sites)
 
-        assumptions =
-          if verdict == :proved_if_returns, do: answer.assumptions, else: returns.assumptions
+        {own, foreign} =
+          Enum.split_with(more ++ returns.sites, &(not State.unknown_reason?(&1.reason)))
 
-        {%{answer | verdict: verdict, sites: returns.sites, assumptions: assumptions}, session}
+        {%{answer | verdict: :proved_if_returns, sites: in_order(own) ++ in_order(foreign)},
+         session}
 
       {:open, session} ->
         {%{answer | verdict: :unknown, kind: :open, unknowns: unknowns(state)}, session}
@@ -146,40 +156,59 @@ defmodule Sequent.Claim do
 
   # -- Place by place ----------------------------------------------------------------------------
 
+  # Most places are only left out because the engine says so. Whether there is a proof for each of them matters only when the
+  # claim is proved in the end, so the certificates wait until then.
   defp by_site(session, state, answer, outcome) do
+    sites = grouped(state.sites)
+
     {remaining, session} =
-      state.sites
-      |> grouped()
-      |> Enum.flat_map_reduce(session, fn site, session ->
-        case holds(session, state, Term.negate(site.when)) do
+      Enum.flat_map_reduce(sites, session, fn site, session ->
+        case holds(session, state, Term.negate(site.when), certificate: :later) do
           {:proved, session} -> {[], session}
           {_, session} -> {[site], session}
         end
       end)
 
+    case decided(state, answer, outcome, remaining) do
+      %{verdict: :unknown} = answer ->
+        {answer, session}
+
+      proved ->
+        case uncertain(session, state, sites -- remaining) do
+          [] -> {proved, session}
+          more -> {decided(state, answer, outcome, in_order(more ++ remaining)), session}
+        end
+    end
+  end
+
+  defp decided(state, answer, outcome, remaining) do
     {foreign, own} = Enum.split_with(remaining, &State.unknown_reason?(&1.reason))
     answer = %{answer | sites: own ++ foreign, unknowns: unknowns(state)}
 
     cond do
       remaining == [] ->
-        {conditional(answer), session}
+        conditional(answer)
 
       own == [] ->
-        {conditional(%{
-           answer
-           | assumptions: Enum.map(foreign, &returning/1) ++ answer.assumptions
-         }), session}
+        conditional(%{
+          answer
+          | assumptions: Enum.map(foreign, &returning/1) ++ answer.assumptions
+        })
 
       outcome == :budget ->
-        {%{answer | verdict: :unknown, kind: :budget}, session}
+        %{answer | verdict: :unknown, kind: :budget}
 
       Enum.all?(own, &State.broken_contract?(&1.reason)) ->
-        {%{answer | verdict: :unknown, kind: :callee_requires}, session}
+        %{answer | verdict: :unknown, kind: :callee_requires}
 
       true ->
-        {%{answer | verdict: :unknown, kind: :open}, session}
+        %{answer | verdict: :unknown, kind: :open}
     end
   end
+
+  # The places among these for which there is no certificate that they cannot be reached.
+  defp uncertain(session, state, sites),
+    do: Enum.reject(sites, &certified?(session, state, Term.negate(&1.when)))
 
   @doc """
   Can it be shown that no input passes a condition? Then a claim about those that do says nothing.
@@ -200,8 +229,10 @@ defmodule Sequent.Claim do
     |> Enum.map(fn {_, [site | _] = same} ->
       %{site | when: Term.any(Enum.map(same, & &1.when))}
     end)
-    |> Enum.sort_by(&{&1.at.module, &1.at.line, &1.reason})
+    |> in_order()
   end
+
+  defp in_order(sites), do: Enum.sort_by(sites, &{&1.at.module, &1.at.line, &1.reason})
 
   defp returning(%{reason: {_, what}, at: at}), do: {:returns, what, at}
 

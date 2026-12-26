@@ -405,7 +405,13 @@ defmodule Sequent.Sweep do
     {fits, unchecked, state} = Types.goal(state, {result, scope}, value)
 
     {kept, session} =
-      Claim.result(session, state, fits, %{returns | claim: claim(:keeps_spec, function)})
+      Claim.result(
+        session,
+        state,
+        fits,
+        %{returns | claim: claim(:keeps_spec, function)},
+        asked.on_purpose
+      )
 
     kept =
       if kept.kind in [:open, :budget] and unchecked != [],
