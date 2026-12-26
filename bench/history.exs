@@ -250,6 +250,7 @@ defmodule Sequent.Bench.History do
           commit_ms: div(microseconds, 1000),
           runs: answer.runs,
           up_to: answer.up_to,
+          if: Enum.map(answer.assumptions, &inspect/1),
           example: example(answer)
         }
       end
