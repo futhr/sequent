@@ -177,7 +177,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 - A public function is judged for every input, also when nothing in the project calls it that way.
 - A loop that collects its result in an argument is only compared for short lists when it was written in another way
   ([R.20](../research/R.20-loops-written-in-another-way.md)).
-- In the refactoring commits of five public libraries, 22% of the edited functions were proved `same`
+- In the refactoring commits of five public libraries, 23% of the edited functions were proved `same`
   ([R.14](../research/R.14-comparing-versions-on-public-history.md)).
 
 ## Testing strategy
@@ -191,7 +191,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T5 | The guide has the warning; no old module is loaded after a run | R6 R7 |
 | SQ13-T6 | A commit without edits lists nothing; moving lines lists nothing; an edit deep down lists one function | R8 R9 |
 | SQ13-T7 | A changed attribute, struct default and `@spec`; an added and a removed function | R10 R11 |
-| SQ13-T8 | The 72 edits: no wrong `same`, all 33 harmless ones found, the 2 that are out of reach say so | R9 R12 R15 R16 R19 |
+| SQ13-T8 | The 76 edits: no wrong `same`, all 33 harmless ones found, the 2 that are out of reach say so | R9 R12 R15 R16 R19 |
 | SQ13-T9 | A chain of assumptions with one false link gives no `same`, in any order | R13 R14 |
 | SQ13-T10 | An edit that is harmless only if a `@spec` holds: with a provable one, an unproved one and a false one | R17 R18 |
 | SQ13-T11 | The history set: `same` functions agree when both versions run | R13 R20 |

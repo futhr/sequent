@@ -9,7 +9,10 @@
 # functional programs. This script writes each of them down the way an Elixir developer would: data types become atoms and
 # tagged tuples, lists become lists, and functions get a `@spec`. Everything is written below _build/bench.
 
+Code.require_file("score.exs", __DIR__)
+
 defmodule Sequent.Bench.Tip do
+  alias Sequent.Bench.Score
   alias Sequent.Contract
   alias Sequent.Goal
   alias Sequent.Laws
@@ -44,13 +47,24 @@ defmodule Sequent.Bench.Tip do
         ]
       )
 
+    # One line for each problem, to compare two runs.
+    if options[:tsv], do: File.write!(options[:tsv], "")
     for set <- sets, do: run(set, options)
   end
 
   defp git(arguments), do: {_, 0} = System.cmd("git", arguments)
 
+  # Problems from another commit would give another score.
+  defp commit(path) do
+    case System.cmd("git", ["-C", path, "rev-parse", "HEAD"], stderr_to_stdout: true) do
+      {@commit <> _, 0} -> @commit
+      _ -> raise "#{path} is not commit #{@commit}. Run `mix run bench/tip.exs fetch`"
+    end
+  end
+
   defp run(set, options) do
     path = Path.join(options[:path] || @root <> "/problems/benchmarks", set)
+    IO.puts(Score.heading("TIP #{set}", "commit #{String.slice(commit(path), 0, 12)}", options))
     only = options[:only] && String.split(options[:only], ",")
 
     files =
@@ -96,7 +110,9 @@ defmodule Sequent.Bench.Tip do
         "#{name}\t#{inspect(answer)}"
       end
 
-    if options[:tsv], do: File.write!(options[:tsv], Enum.map(lines, &[&1, "\n"]))
+    if options[:tsv],
+      do: File.write!(options[:tsv], Enum.map(lines, &[set, "\t", &1, "\n"]), [:append])
+
     Enum.each(lines, &IO.puts/1)
     count = fn verdict -> Enum.count(answers, &(&1.verdict == verdict)) end
 
@@ -107,10 +123,9 @@ defmodule Sequent.Bench.Tip do
 
     wrong = for {name, %{verdict: :proved}} <- results, false?(set, name), do: name
 
-    if wrong != [] do
-      IO.puts("These are false, and were proved: #{Enum.join(wrong, ", ")}")
-      System.halt(1)
-    end
+    # The floor is for the whole set, with the usual limits.
+    whole? = Keyword.drop(options, [:path, :jobs, :tsv, :show]) == []
+    Score.finish(if(whole?, do: set, else: "a part of #{set}"), count.(:proved), wrong)
   end
 
   defp false?("false", name), do: name not in @true_in_false

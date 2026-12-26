@@ -30,14 +30,14 @@ repeat them.
 |-----|---------|------|
 | Traps | False laws, each with a true twin, without random runs | No false one proved. Every twin proved |
 | Attack | 234 false laws from two attempts to break the prototype, each with an input that shows it: `test/fixtures/attack` ([R.07](../research/R.07-attack-on-the-prototype.md)) | 0 proved without random runs. A `proved_if` has to name an assumption that is false |
-| Edits | 72 small edits with a known answer: 33 harmless, 37 that change something, 2 harmless ones out of reach | No real change is `same`. All 33 harmless ones are |
+| Edits | 76 small edits with a known answer: 33 harmless, 41 that change something, 2 harmless ones out of reach | No real change is `same`. All 33 harmless ones are |
 | Claims | 32 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, options. Each has a false twin | No twin proved, every twin refuted. All 32 true ones proved ([R.16](../research/R.16-claims-about-ordinary-code.md)) |
 | Planted bugs | Those functions with one small change | Refuted, or reported as not covered |
 | Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
 | Generator | Random claims about expressions, about loops, and about functions with a `@requires`: `bench/generated.exs`, new seeds each night ([R.19](../research/R.19-random-claims.md)) | 0 false ones proved, 0 read differently from the VM |
 | Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds each night ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
 | Reading | Every public function of `elixir`, `ex_unit`, `mix`, `decimal`, `jason` and `plug` | 99% read. No answer contradicted by a run |
-| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 54 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
+| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 56 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured once: 574 of 845, but 4 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
@@ -84,30 +84,32 @@ share of all functions together is given too, but nothing is decided by it. One 
 - **SQ12-R2** Every published score names the set, its commit, the version of Sequent, the budgets and
   the machine.
 - **SQ12-R3** Whatever does not load counts as not proved, and is counted.
-- **SQ12-R4** Third-party code and TIP files are fetched at a fixed commit and digest. They are not
-  copied into this repository.
-- **SQ12-R5** A set is run twice, in two processes. Different verdicts fail the job.
-- **SQ12-R6** A renamed and reordered copy of the traps, edits and claims gives the same verdicts.
-- **SQ12-R7** Speed is reported as median, ninth decile and slowest. It is compared with the last release
-  on the same machine only.
-- **SQ12-R8** The sets run on Linux and macOS before a release. Verdicts are equal.
-- **SQ12-R9** A comparison with real runs reports how many calls returned a value. A function that
-  returned fewer than 30 times counts as hardly tested, one that never did as not tested.
-- **SQ12-R10** The job fails when a soundness set is not perfect or when a floor drops. A floor is
-  lowered only by a commit that gives the reason.
-- **SQ12-R11** The history set follows the rule above. A test selects it again and compares.
+- **SQ12-R4** Third-party code and TIP files are fetched at a fixed commit, whose name is a digest of all it
+  contains. A tag that was moved to another commit ends the fetch. Nothing is copied into this repository.
+- **SQ12-R5** The nightly job runs the TIP sets twice, in two processes. Different verdicts fail it.
+- **SQ12-R6** A copy of the edits, the claims and the laws about loops, with other names and in another order, gives the same
+  verdicts.
+- **SQ12-R7** The history set reports its times as median, ninth decile and slowest. They are compared with the last release on
+  the same machine only.
+- **SQ12-R8** The TIP sets run on Linux and on macOS, and have to reach the same floors on both.
+- **SQ12-R9** The history set reports how many functions returned a value in their random runs. One that returned
+  fewer than 30 times counts as hardly tested, one that never did as not tested.
+- **SQ12-R10** The job fails when something false was proved or when a score is below its floor. The floors stand in
+  `bench/score.exs`. One is lowered only by a commit that changes this document and gives the reason.
+- **SQ12-R11** The history set follows the rule above. The commits that it chose are kept as a digest. When it is
+  fetched again and the rule chooses other ones, the job ends with an error.
 
 ## Testing strategy
 
 | Test | Verifies | Covers |
 |------|----------|--------|
-| SQ12-T1 | The job fails when a trap is marked as proved by hand, and when a floor drops | R10 |
-| SQ12-T2 | A problem that cannot be loaded lowers the score | R3 |
-| SQ12-T3 | A changed digest stops the fetch | R4 |
-| SQ12-T4 | A report without a commit, budget or machine is refused; the call counts are in it | R2 R7 R9 |
-| SQ12-T5 | Two runs, and the renamed copy | R5 R6 |
-| SQ12-T6 | The same sets in the Linux job and the macOS job | R8 |
-| SQ12-T7 | The history set is selected again, and the list of held-out problems is unchanged | R1 R11 |
+| SQ12-T1 | `test/bench/score_test.exs`: something false that was proved is a failure, and so is a score below its floor. The floors in the code are the ones in this document | R10 |
+| SQ12-T2 | `bench/tip.exs` divides by the number of files, so a problem that cannot be written down or compiled lowers the score. One of the 86 in `isaplanner` is such a problem | R3 |
+| SQ12-T3 | Both scripts compare the commit before they use anything | R4 |
+| SQ12-T4 | `test/bench/score_test.exs`: a score begins with the set, its commit, all versions, the limits and the machine. The history set ends with times and with the number of functions that returned | R2 R7 R9 |
+| SQ12-T5 | The nightly job compares two runs of TIP. `test/sequent/renamed_test.exs` has the copy with other names. Its false laws run at night, because they take a minute | R5 R6 |
+| SQ12-T6 | The nightly job for TIP, on both systems | R8 |
+| SQ12-T7 | `bench/history.exs` compares the digest of what it selected. No test can show that nobody looked at a held-out problem, so this stays a rule for people | R1 R11 |
 
 ## Sources
 

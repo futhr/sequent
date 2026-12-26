@@ -12,6 +12,74 @@ env:
   MIX_ENV: test
 
 jobs:
+  slow:
+    name: False laws with other names
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      # `mix test` leaves these out, because the prover tries everything before it gives up on a false law.
+      - run: mix test --only slow
+
+  # Public problems. Fails if a score falls below its floor in bench/score.exs, or if something false was proved.
+  induction:
+    name: TIP (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 110
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      - run: mix run bench/tip.exs fetch
+      - run: mix run bench/tip.exs isaplanner prod --tsv first.tsv
+      # The same questions have to get the same answers.
+      - run: mix run bench/tip.exs isaplanner prod --tsv second.tsv
+      - run: diff first.tsv second.tsv
+      - run: mix run bench/tip.exs false
+
+  # Refactoring commits of public libraries.
+  history:
+    name: History
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    env:
+      MIX_ENV: dev
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      - run: mix run bench/history.exs fetch
+      - run: mix run bench/history.exs
+
   generated:
     name: New random claims
     runs-on: ubuntu-latest
