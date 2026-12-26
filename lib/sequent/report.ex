@@ -6,7 +6,8 @@ defmodule Sequent.Report do
   what a reader needs: the call that shows a failure, what an answer leans on, or what was not understood.
   """
 
-  alias Sequent.Against
+  alias Sequent.Against.Callers
+  alias Sequent.Against.Changes
   alias Sequent.Answer
   alias Sequent.Message
   alias Sequent.Program
@@ -19,6 +20,8 @@ defmodule Sequent.Report do
   @width 61
 
   # -- Two versions ------------------------------------------------------------------------------
+
+  @private_example "It is private. Perhaps nothing in its module calls it like this."
 
   @doc """
   The word for an answer about two versions.
@@ -34,7 +37,7 @@ defmodule Sequent.Report do
   def name(_), do: :open
 
   @doc "The report on two versions: what differs first, then what is open, then what is the same under a condition."
-  @spec against(Program.t(), Against.changes(), [Answer.t()]) :: iodata()
+  @spec against(Program.t(), Changes.t(), [Answer.t()]) :: iodata()
   def against(program, changes, answers) do
     named = Enum.group_by(answers, &name/1)
 
@@ -102,7 +105,7 @@ defmodule Sequent.Report do
       call(program, answer, arguments),
       "  before  " <> Message.outcome(before),
       "  now     " <> Message.outcome(now)
-    ]
+    ] ++ if(Callers.private?(program, function(answer)), do: [@private_example], else: [])
   end
 
   defp against_lines(_, :same_if, answer), do: conditions(answer)
@@ -123,10 +126,17 @@ defmodule Sequent.Report do
 
   defp footer(changes, same) do
     limited = Enum.count(same, &match?(%{detail: %{inputs: :spec}}, &1))
+    by_callers = Enum.count(same, &match?(%{detail: %{inputs: :callers}}, &1))
 
     [
       if(limited > 0,
         do: ["\nFor #{limited} of the same, only inputs that both @specs allow were compared.\n"],
+        else: []
+      ),
+      if(by_callers > 0,
+        do: [
+          "\n#{by_callers} of the same are private and were judged by the functions that call them.\n"
+        ],
         else: []
       ),
       listed("The @spec changed: ", changes.specs),
@@ -322,7 +332,7 @@ defmodule Sequent.Report do
   end
 
   @doc "What changed besides edited functions, as JSON objects in the form of answers."
-  @spec json_changes(Program.t(), Against.changes()) :: iodata()
+  @spec json_changes(Program.t(), Changes.t()) :: iodata()
   def json_changes(program, changes) do
     removed =
       for {module, _, _} = function <- changes.removed,

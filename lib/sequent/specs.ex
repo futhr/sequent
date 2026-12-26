@@ -10,6 +10,7 @@ defmodule Sequent.Specs do
 
   alias Sequent.Answer
   alias Sequent.Program
+  alias Sequent.Types.Form
 
   @typedoc "What was found out about functions: a set that keeps its `@spec`s."
   @type kept :: MapSet.t(Program.function_id())
@@ -89,5 +90,21 @@ defmodule Sequent.Specs do
       if answer.verdict == :proved_if and assumptions == [], do: :proved, else: answer.verdict
 
     %{answer | assumptions: assumptions, verdict: verdict}
+  end
+
+  @doc "Does the function have one `@spec` in each of the two versions?"
+  @spec in_both?(Program.t(), mfa()) :: boolean()
+  def in_both?(program, {module, name, arity}),
+    do:
+      Enum.all?(
+        [:new, :old],
+        &match?([_], Program.signatures(program, {&1, module, name, arity}))
+      )
+
+  @doc "The declared types of the arguments of a function with one `@spec`."
+  @spec arguments(Program.t(), Program.function_id()) :: [Form.typed()]
+  def arguments(program, {side, module, _, _} = function) do
+    [{types, _, bounds}] = Program.signatures(program, function)
+    Enum.map(types, &{&1, Form.scope(side, module, bounds)})
   end
 end

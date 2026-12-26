@@ -279,7 +279,7 @@ defmodule Sequent.Eval.Call do
 
   defp assumed(state, {_, module, name, arity} = function, arguments) do
     whole? =
-      state.settings.assume == :edited and
+      not match?({:only, _}, state.settings.assume) and
         Identity.shared?(state.program, Identity.of(state.program, function))
 
     if whole? or assumed?(state, {module, name, arity}),
@@ -291,7 +291,12 @@ defmodule Sequent.Eval.Call do
   defp assumed?(%State{settings: %{assume: {:only, function}}}, function), do: true
   defp assumed?(%State{settings: %{assume: {:only, _}}}, _), do: false
 
-  defp assumed?(%State{settings: %{assume: :edited}, program: program}, {module, name, arity}) do
+  defp assumed?(%State{settings: %{assume: {:except, open}}} = state, function),
+    do: function not in open and in_both?(state.program, function)
+
+  defp assumed?(state, function), do: in_both?(state.program, function)
+
+  defp in_both?(program, {module, name, arity}) do
     Program.two_versions?(program, module) and
       Program.defined?(program, {:new, module, name, arity}) and
       Program.defined?(program, {:old, module, name, arity})

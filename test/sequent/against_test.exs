@@ -2,6 +2,7 @@ defmodule Sequent.AgainstTest do
   use ExUnit.Case, async: true
 
   alias Sequent.Against
+  alias Sequent.Against.Changes
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Test.Edits
@@ -19,10 +20,10 @@ defmodule Sequent.AgainstTest do
       program = Program.new([unread: [Outside]] ++ Map.to_list(versions))
 
       {:ok, peer} =
-        Peer.start([], [changed: Against.changed_modules(program)] ++ Map.to_list(versions))
+        Peer.start([], [changed: Changes.modules(program)] ++ Map.to_list(versions))
 
       {:ok, answers} =
-        Against.run(program, Against.changes(program).edited, jobs: 4, peer: peer)
+        Against.run(program, Changes.list(program).edited, jobs: 4, peer: peer)
 
       Peer.stop(peer)
       {name, Map.new(answers, &{&1.claim, &1})}
@@ -120,13 +121,13 @@ defmodule Sequent.AgainstTest do
 
     program = Versions.program(old, new)
     names = fn functions -> Enum.map(functions, &elem(&1, 1)) end
-    changes = Against.changes(program)
+    changes = Changes.list(program)
     assert names.(changes.edited) == [:__struct__, :builds, :deep, :edited]
     assert names.(changes.added) == [:fresh]
     assert names.(changes.removed) == [:gone]
     assert names.(changes.specs) == [:kept]
 
-    assert Against.changes(Versions.program(old, String.replace(old, "\n", "\n\n"))) == %{
+    assert Changes.list(Versions.program(old, String.replace(old, "\n", "\n\n"))) == %{
              edited: [],
              added: [],
              removed: [],
@@ -137,7 +138,7 @@ defmodule Sequent.AgainstTest do
 
   defp verdicts(old, new, unread \\ []) do
     program = Versions.program(old, new, unread: unread)
-    {:ok, answers} = Against.run(program, Against.changes(program).edited, jobs: 2)
+    {:ok, answers} = Against.run(program, Changes.list(program).edited, jobs: 2)
 
     for answer <- answers,
         do: {elem(elem(answer.claim, 1), 1), answer.verdict, answer.assumptions}
@@ -192,7 +193,7 @@ defmodule Sequent.AgainstTest do
           new: [erlang(second) | Versions.compile(new)]
         )
 
-      changes = Against.changes(program)
+      changes = Changes.list(program)
       {:ok, [answer]} = Against.run(program, changes.edited)
       {changes.unreadable, answer.verdict}
     end
@@ -205,5 +206,69 @@ defmodule Sequent.AgainstTest do
     old = "defmodule Written do def __schema__(:fields), do: [:a] end"
     new = "defmodule Written do def __schema__(:fields), do: [:a, :b] end"
     assert [{:__schema__, :unknown, _}] = verdicts(old, new)
+  end
+
+  describe "a private function is judged by its callers" do
+    defp judged(old, new) do
+      program = Versions.program(old, new)
+      {:ok, answers} = Against.run(program, Changes.list(program).edited, jobs: 2)
+      Map.new(answers, &{elem(elem(&1.claim, 1), 1), {&1.verdict, &1.detail[:inputs]}})
+    end
+
+    test "when no caller gives it an input that is treated differently" do
+      old = """
+      defmodule Narrow do
+        def run(x) when is_integer(x), do: size(x)
+        def run(_), do: :error
+        defp size(x) when is_integer(x), do: x * 2
+        defp size(_), do: 0
+      end
+      """
+
+      new = String.replace(old, "  defp size(_), do: 0\n", "")
+      assert judged(old, new) == %{size: {:proved, :callers}}
+
+      # Now the clause that is gone can be reached.
+      open = &String.replace(&1, "def run(_), do: :error", "def run(x), do: size(x)")
+      assert %{size: {:unknown, _}} = judged(open.(old), open.(new))
+    end
+
+    test "through other private functions" do
+      old = """
+      defmodule Chain do
+        def run(x), do: x |> wrap() |> hd()
+        defp wrap(x), do: [x, made(x)]
+        defp made(x), do: {x}
+      end
+      """
+
+      new = String.replace(old, "do: {x}", "do: {x, x}")
+      assert judged(old, new) == %{made: {:proved, :callers}}
+      assert %{made: {:unknown, _}} = judged(old, new |> String.replace("|> hd()", "|> tl()"))
+    end
+
+    test "but not when one of two callers shows the difference" do
+      old = """
+      defmodule Two do
+        def one(x), do: hd(made(x))
+        def two(x), do: made(x)
+        defp made(x), do: [x, 1]
+      end
+      """
+
+      assert %{made: {:unknown, _}} = judged(old, String.replace(old, "[x, 1]", "[x, 2]"))
+    end
+
+    test "but not when it leaves the module as a value" do
+      old = """
+      defmodule Handed do
+        def run(x) when is_integer(x), do: {made(x), &made/1}
+        defp made(x) when is_integer(x), do: x
+        defp made(_), do: 0
+      end
+      """
+
+      assert %{made: {:unknown, _}} = judged(old, String.replace(old, "do: 0", "do: 1"))
+    end
   end
 end

@@ -6,6 +6,7 @@ defmodule Sequent.Command do
   """
 
   alias Sequent.Against
+  alias Sequent.Against.Changes
   alias Sequent.Engine
   alias Sequent.Peer
   alias Sequent.Program
@@ -161,7 +162,7 @@ defmodule Sequent.Command do
            ) do
       new = Revision.read(project.beams)
       program = Program.new(new: new, old: old, own: names(new ++ old))
-      changes = program |> Against.changes() |> only(program, files)
+      changes = program |> Changes.list() |> only(program, files)
 
       with {:ok, answers} <- compared(program, project, changes, new, old, options) do
         if options[:format] == "json",
@@ -180,7 +181,7 @@ defmodule Sequent.Command do
   defp compared(_, _, %{edited: []}, _, _, _), do: {:ok, []}
 
   defp compared(program, project, changes, new, old, options) do
-    peer_options = [new: new, old: old, changed: Against.changed_modules(program)]
+    peer_options = [new: new, old: old, changed: Changes.modules(program)]
 
     with_peer(project.libraries, peer_options, fn peer ->
       Against.run(program, changes.edited, [peer: peer] ++ Keyword.take(options, [:runs, :jobs]))
@@ -211,7 +212,7 @@ defmodule Sequent.Command do
       iex> Sequent.Command.against_code(%{nothing | unreadable: [:a]}, [], ["open"])
       0
   """
-  @spec against_code(Against.changes(), [Sequent.Answer.t()], [String.t()]) :: code()
+  @spec against_code(Changes.t(), [Sequent.Answer.t()], [String.t()]) :: code()
   def against_code(changes, answers, allowed) do
     names = Enum.map(answers, &Report.name/1)
     names = if changes.removed == [], do: names, else: [:different | names]
