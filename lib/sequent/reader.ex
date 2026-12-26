@@ -5,10 +5,16 @@ defmodule Sequent.Reader do
   Everything comes from the debug information in the `.beam` file. The Elixir compiler puts the program
   there after all macros are expanded, so what is read here is what was compiled. The module is not loaded
   and none of its code runs.
+
+  Each anonymous function in the code gets a number, under `:sequent` in its metadata. The VM treats two
+  functions that were written in different places as different, even when their text is equal, so the
+  place has to be known.
+
+  A module that was not written in Elixir has no clauses here, but its `@spec`s and types are read.
   """
 
   @enforce_keys [:module, :file, :clauses, :exports, :specs, :types]
-  defstruct [:module, :file, :clauses, :exports, :specs, :types]
+  defstruct [:module, :file, :clauses, :exports, :specs, :types, :problem]
 
   @typedoc "One clause: metadata, argument patterns, guards and body, as the compiler stores them."
   @type clause :: {keyword(), [Macro.t()], [Macro.t()], Macro.t()}
@@ -26,8 +32,12 @@ defmodule Sequent.Reader do
           clauses: %{name() => [clause()]},
           exports: MapSet.t(name()),
           specs: %{name() => [signature()]},
-          types: %{name() => {tuple(), [atom()]}}
+          types: %{name() => type()},
+          problem: problem() | nil
         }
+
+  @typedoc "A named type: its definition, its parameters, and whether it is `:opaque` to other modules."
+  @type type :: {tuple(), [atom()], :type | :opaque | :typep}
 
   @type problem :: :no_beam | :no_debug_info | {:unknown_debug_info, term()} | :not_elixir
 
@@ -49,10 +59,22 @@ defmodule Sequent.Reader do
   @doc "Reads a module from the contents of a `.beam` file."
   @spec beam(binary()) :: {:ok, t()} | {:error, problem()}
   def beam(binary) do
-    with {:ok, module, backend, data} <- debug_info(binary),
-         {:ok, definitions} <- definitions(module, backend, data) do
-      {:ok, build(module, binary, definitions)}
+    with {:ok, module, backend, data} <- debug_info(binary) do
+      case definitions(module, backend, data) do
+        {:ok, definitions} -> {:ok, build(module, binary, definitions, nil)}
+        {:error, problem} -> {:ok, build(module, binary, %{definitions: []}, problem)}
+      end
     end
+  end
+
+  @doc """
+  What identifies a variable inside one function: its name and its version.
+
+  The compiler gives each new binding its own version, so `x = 1` and a later `x = 2` are two variables.
+  """
+  @spec variable({atom(), keyword(), atom()}) :: {atom(), term()}
+  def variable({name, meta, context}) do
+    {name, meta[:version] || {meta[:counter], context}}
   end
 
   defp debug_info(binary) do
@@ -78,13 +100,13 @@ defmodule Sequent.Reader do
     end
   end
 
-  defp build(module, binary, map) do
+  defp build(module, binary, map, problem) do
     {:ok, {_, [exports: exports]}} = :beam_lib.chunks(binary, [:exports])
 
     # A definition without clauses is a head that only names the arguments.
     clauses =
       for {name, _, _, clauses} <- map.definitions, clauses != [], into: %{} do
-        {name, Enum.map(clauses, &without_log_positions/1)}
+        {name, clauses |> Enum.map(&without_log_positions/1) |> number_functions()}
       end
 
     %__MODULE__{
@@ -93,7 +115,8 @@ defmodule Sequent.Reader do
       clauses: clauses,
       exports: MapSet.new(exports),
       specs: specs(binary),
-      types: types(binary)
+      types: types(binary),
+      problem: problem
     }
   end
 
@@ -125,14 +148,32 @@ defmodule Sequent.Reader do
   defp types(binary) do
     case Code.Typespec.fetch_types(binary) do
       {:ok, types} ->
-        for {_, {name, type, variables}} <- types, into: %{} do
-          {{name, length(variables)}, {type, for({:var, _, variable} <- variables, do: variable)}}
+        for {kind, {name, type, variables}} <- types, into: %{} do
+          parameters = for {:var, _, variable} <- variables, do: variable
+          {{name, length(variables)}, {type, parameters, kind}}
         end
 
       :error ->
         %{}
     end
   end
+
+  defp number_functions(clauses) do
+    {clauses, _} =
+      Enum.map_reduce(clauses, 0, fn {meta, arguments, guards, body}, number ->
+        {body, number} = Macro.prewalk(body, number, &number_function/2)
+        {{meta, arguments, guards, body}, number}
+      end)
+
+    clauses
+  end
+
+  defp number_function({form, meta, arguments}, number)
+       when form in [:fn, :&] and is_list(arguments) do
+    {{form, [{:sequent, number} | meta], arguments}, number + 1}
+  end
+
+  defp number_function(node, number), do: {node, number}
 
   # The file and line that a log call carries are not behaviour. Moving a line must not count as
   # an edit.

@@ -6,16 +6,19 @@ defmodule Sequent.Program do
   what it uses.
 
   A program has two sides. Side `:new` is the code on the code path. Side `:old` exists only when two
-  versions are compared, and holds the modules of the earlier version. A module that is not among
-  them, such as one from the standard library, is the same on both sides.
+  versions are compared, and holds the modules of the earlier version. A module that belongs to
+  neither, such as one from the standard library, is the same on both sides.
+
+  A module that only one of the versions has does not exist on the other side. It is not looked for on the
+  code path either, where a leftover from another build could be found.
   """
 
   alias Sequent.Reader
 
   @enforce_keys [:table]
-  defstruct [:table]
+  defstruct [:table, versions: %{new: [], old: []}]
 
-  @type t :: %__MODULE__{table: :ets.table()}
+  @type t :: %__MODULE__{table: :ets.table(), versions: %{side() => [module()]}}
   @type side :: :new | :old
 
   @typedoc "A function of one side."
@@ -24,17 +27,36 @@ defmodule Sequent.Program do
   @doc """
   Starts a program. It belongs to the calling process and goes away with it.
 
-  `:new` and `:old` are lists of `.beam` file contents that take the place of the code path.
+  `:new` and `:old` are lists of `.beam` file contents that take the place of the code path. `:unread` is a list
+  of modules whose code is not looked at. A call into one of them is an unknown.
   """
   @spec new(keyword()) :: t()
   def new(opts \\ []) do
     program = %__MODULE__{table: :ets.new(__MODULE__, [:public, :set, read_concurrency: true])}
 
-    for side <- [:new, :old], binary <- Keyword.get(opts, side, []) do
-      with {:ok, module} <- Reader.beam(binary), do: store(program, side, module.module, module)
+    for module <- Keyword.get(opts, :unread, []),
+        do: store_problem(program, :new, module, :unread)
+
+    versions =
+      for side <- [:new, :old], into: %{} do
+        modules =
+          for binary <- Keyword.get(opts, side, []), {:ok, module} <- [Reader.beam(binary)] do
+            store(program, side, module.module, module)
+            module.module
+          end
+
+        {side, Enum.sort(modules)}
+      end
+
+    if versions.old != [] do
+      for module <- versions.new -- versions.old,
+          do: store_problem(program, :old, module, :not_in_version)
+
+      for module <- versions.old -- versions.new,
+          do: store_problem(program, :new, module, :not_in_version)
     end
 
-    program
+    %{program | versions: versions}
   end
 
   @doc "The clauses of a function, or `nil` when there is no code for it."
@@ -45,6 +67,14 @@ defmodule Sequent.Program do
     lookup(program, {:clauses, side, module, {name, arity}})
   end
 
+  @doc "Is there code for this function?"
+  @spec defined?(t(), function_id()) :: boolean()
+  def defined?(program, {side, module, name, arity}) do
+    side = side_of(program, side, module)
+    ensure_read(program, side, module)
+    :ets.member(program.table, {:clauses, side, module, {name, arity}})
+  end
+
   @doc "The declared signatures of a function. Most functions have none or one."
   @spec signatures(t(), function_id()) :: [Reader.signature()]
   def signatures(program, {side, module, name, arity}) do
@@ -53,8 +83,8 @@ defmodule Sequent.Program do
     lookup(program, {:spec, side, module, {name, arity}}) || []
   end
 
-  @doc "The definition of a named type and the names of its parameters."
-  @spec type(t(), side(), module(), Reader.name()) :: {tuple(), [atom()]} | nil
+  @doc "The definition of a named type."
+  @spec type(t(), side(), module(), Reader.name()) :: Reader.type() | nil
   def type(program, side, module, name) do
     side = side_of(program, side, module)
     ensure_read(program, side, module)
@@ -74,7 +104,7 @@ defmodule Sequent.Program do
   def file(program, side, module), do: info(program, side, module).file
 
   @doc "Why a module could not be read, or `nil`."
-  @spec problem(t(), side(), module()) :: Reader.problem() | nil
+  @spec problem(t(), side(), module()) :: Reader.problem() | :not_in_version | :unread | nil
   def problem(program, side, module), do: info(program, side, module).problem
 
   @doc """
@@ -89,15 +119,13 @@ defmodule Sequent.Program do
 
   def side_of(_, :new, _), do: :new
 
-  @doc "Does the earlier version have this module?"
+  @doc "Is this one of the modules that are compared?"
   @spec two_versions?(t(), module()) :: boolean()
   def two_versions?(program, module), do: :ets.member(program.table, {:module, :old, module})
 
   @doc "The modules that were given for a side."
   @spec modules(t(), side()) :: [module()]
-  def modules(program, side) do
-    program.table |> :ets.match({{:module, side, :"$1"}, :_}) |> Enum.map(&hd/1) |> Enum.sort()
-  end
+  def modules(program, side), do: Map.fetch!(program.versions, side)
 
   @doc """
   Computes something once and remembers it for all workers.
@@ -115,6 +143,19 @@ defmodule Sequent.Program do
         value = fun.()
         :ets.insert(program.table, {{:memo, key}, value})
         value
+    end
+  end
+
+  @doc "Stores a row that all workers can read with `recall/2`."
+  @spec put(t(), term(), term()) :: true
+  def put(program, key, value), do: :ets.insert(program.table, {{:memo, key}, value})
+
+  @doc "Reads a row that `put/3` or `remember/3` stored."
+  @spec recall(t(), term()) :: {:ok, term()} | :error
+  def recall(program, key) do
+    case :ets.lookup(program.table, {:memo, key}) do
+      [{_, value}] -> {:ok, value}
+      [] -> :error
     end
   end
 
@@ -143,7 +184,7 @@ defmodule Sequent.Program do
       functions: read.clauses |> Map.keys() |> Enum.sort(),
       exports: read.exports,
       file: read.file,
-      problem: nil
+      problem: read.problem
     }
 
     # The module row comes last: when it is there, the rest is too.

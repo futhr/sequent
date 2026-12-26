@@ -109,7 +109,7 @@ defmodule Sequent.Calls do
        when is_atom(name) and is_list(arguments) do
     %{program: program, side: side, module: module} = context
 
-    if Program.clauses(program, {side, module, name, length(arguments)}) do
+    if Program.defined?(program, {side, module, name, length(arguments)}) do
       {node, [{module, name, length(arguments)} | calls]}
     else
       {node, calls}
