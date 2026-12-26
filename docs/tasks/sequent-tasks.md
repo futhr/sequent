@@ -62,8 +62,8 @@ of this repository.
 - [x] Purity by allowed lists at every level, with a trap in every position.
 - [x] cvc5 sessions, `mix sequent.setup`, and the tests with a fake engine.
 - [ ] A checked proof for every closed answer.
-- [ ] The random generator, on every change and each night.
-- [ ] `mix sequent --sweep`, compared with real runs.
+- [x] The random generator, on every change and each night.
+- [x] `mix sequent --sweep`, compared with real runs.
 
 **Exit test:** 99% of the public functions of the reading set are read. No false law is proved, by hand
 or from 100,000 generated ones. No sweep answer is contradicted by a run. Every unknown part has a

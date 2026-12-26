@@ -1,0 +1,42 @@
+defmodule Sequent.GeneratedTest do
+  use ExUnit.Case, async: true
+
+  alias Sequent.Test.Generated
+  alias Sequent.Test.GeneratedLoops
+
+  @moduletag :soundness
+
+  # The same claims in every run. `bench/generated.exs` takes new ones.
+  @seeds [148 | Enum.to_list(1..11)]
+  @count 30
+
+  test "no random claim is proved that the VM can break, and both read each of them in the same way" do
+    results = Generated.run(@seeds, @count)
+    shown = &(inspect(&1, limit: 8) <> "\n" <> Generated.source(&1, @count))
+
+    assert for(result <- results, Generated.wrong?(result), do: shown.(result)) == []
+    assert for(result <- results, Generated.misread?(result), do: shown.(result)) == []
+
+    # Without these numbers a prover that knows nothing would pass, and a generator that only writes nonsense as well.
+    claims = length(results)
+    assert claims >= 330
+    assert Enum.count(results, &(&1.breaks != nil)) > claims / 3
+    assert Enum.count(results, &(&1.answer == :proved)) > claims / 3
+
+    exact = results |> Enum.map(& &1.exact) |> Enum.sum()
+    assert exact > 0.95 * 12 * claims
+  end
+
+  test "no law about random loops is proved that a run breaks" do
+    results = GeneratedLoops.run([2, 7, 8, 10, 20], 12)
+
+    assert for(
+             %{wrong: true, compiler: false} = result <- results,
+             do: inspect(result, limit: 8) <> "\n" <> GeneratedLoops.source(result, 12)
+           ) == []
+
+    assert length(results) >= 48
+    assert Enum.count(results, &(&1.example != nil)) > length(results) / 4
+    assert Enum.count(results, &(&1.verdict == :proved)) > length(results) / 4
+  end
+end

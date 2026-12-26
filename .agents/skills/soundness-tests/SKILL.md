@@ -34,8 +34,14 @@ the same, or an unknown as a value. The list of old causes is in
 [R.07](../../../docs/research/R.07-attack-on-the-prototype.md) and
 [R.09](../../../docs/research/R.09-open-world-reading.md).
 
-Finally run the generator with a few new seeds. Report how many of its laws were proved, because only a
-proved law can show a hole.
+Finally run the generator with new seeds:
+
+```console
+$ MIX_ENV=test mix run bench/generated.exs --minutes 5
+```
+
+It ends with an error if a false claim was proved, or if the evaluator and the VM disagree, and prints the code. Report how many claims
+were proved, because only a proved one can show a hole. When you teach the evaluator a new form, teach the generator the same form.
 
 If you find a wrong answer, follow "When Sequent is wrong" in
 [CONTRIBUTING.md](../../../CONTRIBUTING.md): reduce it, add the trap, see it fail, fix the cause, and look

@@ -116,7 +116,7 @@ No proof covers these. If one of them is wrong, a `proved` can be wrong.
 | Implementations of `Enumerable`, `Collectable` and `String.Chars` in the project | They are taken to give what the protocol asks for | Nothing yet |
 | Scan of a proof's commands, SQ07-R19 | A few lines, written by us | Proofs with other commands |
 | Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |
-| Elixir compiler and Erlang VM | They run the code | Comparison with the VM. Two places where compiled code does not do what the operator says are known, and are followed (SQ03-R36) |
+| Elixir compiler and Erlang VM | They run the code | Comparison with the VM. Two places where compiled code does not do what the operator says are known, and are followed (SQ03-R36). A third is known and not followed: comparing improper lists made with `++` ([R.19](../research/R.19-random-claims.md)) |
 
 cvc5 is not on this list. Each of its answers comes with a proof that another program checked
 against the problem that Sequent wrote ([SQ.07](SQ.07-engines-and-confirmation.md)).

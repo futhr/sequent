@@ -23,6 +23,7 @@ decision is changed by a new note, not by editing an old one.
 | [R.16](R.16-claims-about-ordinary-code.md) | Does it prove claims about money, permissions and maps? | Yes, after six ordinary gaps were closed |
 | [R.17](R.17-comparing-versions-held-out.md) | Is comparing versions good enough to approve a refactoring? | No. It finds differences. Our own rule had hidden that |
 | [R.18](R.18-arguments-from-the-engine.md) | Can the solver name the failures that random input misses? | Yes, and a run confirms them. In tested code there are few |
+| [R.19](R.19-random-claims.md) | Can random code catch the prover? | Once, through the documented types of the library. It also caught the compiler, and code that made us wait forever |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).

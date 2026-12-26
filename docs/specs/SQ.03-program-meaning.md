@@ -138,8 +138,9 @@ safe, but left 81% of the pure functions unread
 - **SQ03-R29** One difference stops the run. Every claim that can reach the function becomes
   `aborted`, kind `translation`, cached ones too.
 - **SQ03-R30** A generator writes random functions and laws, and compares model and VM on each. It
-  covers every row of the table above and every kind of value: floats, maps, functions, process
-  ids and odd bitstrings too.
+  covers the rows of the table above and values of every kind that code can write down. Most of its claims
+  compare an expression with a changed copy of it, so that the false ones are nearly true. The prover gets
+  each claim without any runs, and never proves one that the VM can break.
 
 ### Details that are easy to get wrong
 
@@ -158,7 +159,7 @@ Each of these was wrong in a prototype, or was tried on the VM because the docum
 - **SQ03-R36** The compiler of Erlang leaves out a `0 +` and a division by one when it sees the zero or the one, and knows
   no more of the other value than that it is a number. Then `0 + -0.0` stays `-0.0`, and `div(1.5, 1)` is `1.5` and does not
   raise. Sequent follows what runs, so both results are possible at each such place. For an integer nothing changes. Found by the
-  generator, with OTP 27, 28 and 29. One case is left out: a claim about a private function that the
+  generator, with OTP 27, 28 and 29 ([R.19](../research/R.19-random-claims.md)). One case is left out: a claim about a private function that the
   whole module only ever calls with that zero.
 
 Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
@@ -204,7 +205,7 @@ The first release aims at about 120.
 | SQ03-T15 | `1` and `1.0`, `0.0` and `-0.0`, alone and inside lists and maps | R25 R26 |
 | SQ03-T16 | Model equals VM for every function of the reading set that can be run | R28 |
 | SQ03-T17 | A primitive that is wrong on purpose stops the run | R29 |
-| SQ03-T18 | The generator: a fixed seed on each change, new seeds each night | R30 |
+| SQ03-T18 | The generator: the same seeds on each change, new ones each night. No false claim is proved, no claim is read differently from the VM, and a third of all claims is proved | R28 R30 |
 | SQ03-T19 | The attack laws of R.07 | R1 R7 R8 R10 R15 R19 R26 |
 | SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
 | SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
