@@ -26,6 +26,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
+  alias Sequent.Types.Form
   alias Sequent.Value
 
   # Standard library modules whose functions are too long to be read, or work on characters. What is known about them
@@ -227,13 +228,13 @@ defmodule Sequent.Eval.Call do
     if pure?(state, function, arguments) do
       {value, raises, state} = State.answer(state, key, arguments)
       state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
-      state = result_facts(state, function, arguments, value, raises)
+      {value, state} = result_facts(state, function, arguments, value, raises)
       value = same_elements(value, {module, name}, arguments)
       {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
     else
       {value, raises, state} = State.effect(state, {:call, key}, arguments)
       {value, state} = State.name_value(state, value)
-      state = result_facts(state, function, arguments, value, raises)
+      {value, state} = result_facts(state, function, arguments, value, raises)
       {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
     end
   end
@@ -429,7 +430,8 @@ defmodule Sequent.Eval.Call do
     {:lists, :sort, 1}
   ]
 
-  defp result_facts(state, {side, module, name, arity} = function, arguments, value, raises) do
+  # What the `@spec` says about the result, for arguments that fit it.
+  defp result_facts(state, {_, module, name, arity} = function, arguments, value, raises) do
     state =
       same_length(
         state,
@@ -439,24 +441,55 @@ defmodule Sequent.Eval.Call do
         raises
       )
 
-    if Library.trusted_spec?(module) or state.trust_specs do
-      signatures = Program.signatures(state.program, function)
-      project? = Program.two_versions?(state.program, module) or not Library.trusted_spec?(module)
+    cond do
+      Library.trusted_spec?({module, name, arity}) ->
+        spec_facts(state, function, arguments, value, raises)
 
-      state =
-        if project? and signatures != [],
-          do: %{state | trusted: MapSet.put(state.trusted, function)},
-          else: state
+      not state.trust_specs or Program.signatures(state.program, function) == [] ->
+        {value, state}
 
-      {conditions, state} =
-        Enum.map_reduce(signatures, state, fn {_, result, bounds}, state ->
-          Types.assume(state, result, value, Types.scope(side, module, bounds))
-        end)
-
-      if conditions == [], do: state, else: State.fact(state, Term.any([raises | conditions]))
-    else
-      state
+      true ->
+        spec_facts(
+          %{state | trusted: MapSet.put(state.trusted, function)},
+          function,
+          arguments,
+          value,
+          raises
+        )
     end
+  end
+
+  defp spec_facts(state, {side, module, _, _} = function, arguments, value, raises) do
+    signatures = Program.signatures(state.program, function)
+
+    {fits, state} =
+      Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
+        scope = Form.scope(side, module, bounds)
+        {fits, state} = arguments_fit(state, types, arguments, scope)
+        {returns, state} = Types.assume(state, {result, scope}, value)
+        {fits, State.fact(state, Term.any([raises, Term.negate(fits), returns]))}
+      end)
+
+    with [{_, result, bounds}] <- signatures,
+         true <- State.known?(state, hd(fits)),
+         {:list_of, _} = known <-
+           Types.list_of(state.program, {result, Form.scope(side, module, bounds)}) do
+      {%{value | known: known}, state}
+    else
+      _ -> {value, state}
+    end
+  end
+
+  defp arguments_fit(state, types, arguments, scope) do
+    {conditions, state} =
+      types
+      |> Enum.zip(arguments)
+      |> Enum.map_reduce(state, fn {type, argument}, state ->
+        {condition, _, state} = Types.require(state, {type, scope}, argument)
+        {condition, state}
+      end)
+
+    {Term.all(conditions), state}
   end
 
   # The result of these has only elements of the list, so it has the same declared type.

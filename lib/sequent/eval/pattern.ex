@@ -159,8 +159,8 @@ defmodule Sequent.Eval.Pattern do
     tail = Value.new(Term.field(:tl, value.term), value.known)
 
     case value.known do
-      {:list_of, {type, scope}} ->
-        {of_type, state} = Types.assume(state, type, head, scope)
+      {:list_of, type} ->
+        {of_type, state} = Types.assume(state, type, head)
         list? = Term.any([Term.is(:N, tail.term), Term.is(:C, tail.term)])
         empty_or = Term.negate(Value.is(:C, value))
         {head, tail, State.fact(state, Term.any([empty_or, Term.all([of_type, list?])]))}

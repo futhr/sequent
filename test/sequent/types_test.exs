@@ -1,5 +1,7 @@
 defmodule Sequent.TypesTest do
   use ExUnit.Case, async: true
+  doctest Sequent.Types.Form
+  doctest Sequent.Types.Member
 
   alias Sequent.Engine
   alias Sequent.Engine.Session
@@ -9,6 +11,8 @@ defmodule Sequent.TypesTest do
   alias Sequent.Term
   alias Sequent.Test.Versions
   alias Sequent.Types
+  alias Sequent.Types.Form
+  alias Sequent.Types.Member
   alias Sequent.Value
 
   @source """
@@ -97,7 +101,7 @@ defmodule Sequent.TypesTest do
 
   defp type(program, name) do
     [{[], type, bounds}] = Program.signatures(program, {:new, TypesExample, name, 0})
-    {type, Types.scope(:new, TypesExample, bounds)}
+    {type, Form.scope(:new, TypesExample, bounds)}
   end
 
   defp closed?(session, state, claim) do
@@ -110,11 +114,11 @@ defmodule Sequent.TypesTest do
     session: session
   } do
     for {name, {good, bad}} <- @values do
-      {type, scope} = type(program, name)
+      type = type(program, name)
 
       for value <- good do
         {value, state} = State.literal(State.new(program), value)
-        {condition, state} = Types.assume(state, type, value, scope)
+        {condition, state} = Types.assume(state, type, value)
 
         # If the assumption could be shown to be false, then everything could be proved about this value.
         refute closed?(session, state, Term.negate(condition)),
@@ -126,7 +130,7 @@ defmodule Sequent.TypesTest do
 
       for value <- bad do
         {value, state} = State.literal(State.new(program), value)
-        {condition, state} = Types.assume(state, type, value, scope)
+        {condition, state} = Types.assume(state, type, value)
 
         assert closed?(session, state, Term.negate(condition)),
                "#{name}: #{inspect(value.known)} is included"
@@ -136,12 +140,12 @@ defmodule Sequent.TypesTest do
 
   test "a goal holds only for values of the type", %{program: program, session: session} do
     for {name, {good, bad}} <- @values, name not in @not_checkable do
-      {type, scope} = type(program, name)
+      type = type(program, name)
 
       for {values, expected} <- [{good, true}, {bad, false}], value <- values do
         {value, state} = State.literal(State.new(program), value)
 
-        {condition, unchecked, state} = Types.require(state, type, value, scope)
+        {condition, unchecked, state} = Types.require(state, type, value)
 
         assert closed?(session, state, condition) == expected,
                "#{name} for #{inspect(value.known)}"
@@ -151,11 +155,31 @@ defmodule Sequent.TypesTest do
     end
   end
 
+  test "the engine and the check of real values agree", %{program: program} do
+    for {name, {good, bad}} <- @values, name not in @not_checkable do
+      for value <- good,
+          do:
+            assert(
+              Member.of?(program, value, type(program, name)) == true,
+              "#{name}: #{inspect(value)}"
+            )
+
+      for value <- bad,
+          do:
+            assert(
+              Member.of?(program, value, type(program, name)) == false,
+              "#{name}: #{inspect(value)}"
+            )
+    end
+
+    assert Member.of?(program, 1, type(program, :t11)) == :unknown
+  end
+
   test "what is not understood is named, and never claimed", %{program: program} do
     for name <- @not_checkable do
-      {type, scope} = type(program, name)
+      type = type(program, name)
       {value, state} = State.fresh(State.new(program), :V)
-      assert {_, [part], _} = Types.require(state, type, Value.new(value), scope)
+      assert {_, [part], _} = Types.require(state, type, Value.new(value))
       assert is_tuple(part)
     end
   end
@@ -165,18 +189,17 @@ defmodule Sequent.TypesTest do
     session: session
   } do
     # Only the first case of `:ok | hidden` can be checked, and that is enough here.
-    type = {:type, 0, :union, [{:atom, 0, :ok}, type(program, :t11) |> elem(0)]}
+    type = {:form, {:union, [{:form, {:literal, :ok}}, type(program, :t11)]}}
     {ok, state} = State.literal(State.new(program), :ok)
     {one, state} = State.literal(state, 1)
-    scope = Types.scope(:new, TypesExample)
-    assert {condition, [_], state} = Types.require(state, type, ok, scope)
+    assert {condition, [_], state} = Types.require(state, type, ok)
     assert closed?(session, state, condition)
-    assert {false, [_], _} = Types.require(state, type, one, scope)
+    assert {false, [_], _} = Types.require(state, type, one)
   end
 
   test "an input can be anything its type allows", %{program: program, session: session} do
-    {type, scope} = type(program, :t4)
-    {list, state} = Types.input(State.new(program), type, scope)
+    type = type(program, :t4)
+    {list, state} = Types.input(State.new(program), type)
     assert {:list_of, _} = list.known
 
     # The type of the elements is said when the list is taken apart, at any depth.
@@ -198,7 +221,7 @@ defmodule Sequent.TypesTest do
     refute closed?(session, state, Value.is(:N, list))
     refute closed?(session, state, false)
 
-    assert {condition, [], state} = Types.require(state, type, list, scope)
+    assert {condition, [], state} = Types.require(state, type, list)
     assert closed?(session, state, condition)
   end
 end

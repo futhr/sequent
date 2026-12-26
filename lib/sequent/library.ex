@@ -139,25 +139,30 @@ defmodule Sequent.Library do
     Version => []
   }
 
-  # Modules whose own `@spec`s are believed about the results of their functions.
+  # Modules whose own `@spec`s are believed about the results of their functions. `Date`, `Time`, `DateTime`,
+  # `NaiveDateTime`, `Duration` and `Calendar.ISO` are missing on purpose: some of their functions return
+  # values that their `@spec` excludes, such as a negative microsecond.
   @trusted_specs [
     Atom,
     Base,
-    Date,
-    DateTime,
     Enum,
     Integer,
     Keyword,
     List,
     Map,
     MapSet,
-    NaiveDateTime,
     String,
-    Time,
+    String.Chars,
     Tuple,
+    URI,
+    Version,
+    :binary,
     :lists,
-    :maps
+    :maps,
+    :math
   ]
+  # The second argument of `:lists.reverse/2` can be anything, and then the result is not a proper list.
+  @wrong_specs [{:lists, :reverse, 2}, {:binary, :compile_pattern, 1}]
 
   @doc """
   How a function counts when its code is not looked at.
@@ -196,7 +201,19 @@ defmodule Sequent.Library do
   @spec standard?(module()) :: boolean()
   def standard?(module), do: is_map_key(@elixir_modules, module) or module in @erlang_modules
 
-  @doc "Are the `@spec`s of this module believed about results?"
-  @spec trusted_spec?(module()) :: boolean()
-  def trusted_spec?(module), do: module in @trusted_specs
+  @doc "The modules whose `@spec`s are believed about results. A test runs their functions and compares."
+  @spec trusted_specs() :: [module()]
+  def trusted_specs, do: @trusted_specs
+
+  @doc """
+  Is the `@spec` of this function believed about its result?
+
+      iex> Sequent.Library.trusted_spec?({String, :length, 1})
+      true
+      iex> Sequent.Library.trusted_spec?({Duration, :negate, 1})
+      false
+  """
+  @spec trusted_spec?(mfa()) :: boolean()
+  def trusted_spec?({module, _, _} = function),
+    do: module in @trusted_specs and function not in @wrong_specs
 end

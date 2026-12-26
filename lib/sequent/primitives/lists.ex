@@ -290,7 +290,7 @@ defmodule Sequent.Primitives.Lists do
 
       {member, state} =
         case list.known do
-          {:list_of, {type, scope}} -> Types.assume(state, type, found, scope)
+          {:list_of, type} -> Types.assume(state, type, found)
           _ -> {true, state}
         end
 
@@ -366,8 +366,8 @@ defmodule Sequent.Primitives.Lists do
 
       state =
         case collection.known do
-          {:list_of, {type, scope}} ->
-            {fits, state} = Types.assume(state, type, element, scope)
+          {:list_of, type} ->
+            {fits, state} = Types.assume(state, type, element)
             State.fact(state, fits)
 
           _ ->

@@ -204,6 +204,19 @@ defmodule Sequent.State do
 
   defp add(state, item), do: %{state | items: [item | state.items]}
 
+  @doc "Was this said before, as a fact or as a condition for being here? `false` means that it is not known."
+  @spec known?(t(), Term.t()) :: boolean()
+  def known?(_, condition) when is_boolean(condition), do: condition
+  def known?(state, {:and, conditions}), do: Enum.all?(conditions, &known?(state, &1))
+
+  def known?(state, condition) do
+    MapSet.member?(state.facts, {nil, condition}) or condition in state.path or
+      Enum.any?(
+        state.path,
+        &(match?({:and, conditions} when conditions != [], &1) and condition in elem(&1, 1))
+      )
+  end
+
   # -- Literals ---------------------------------------------------------------------------------
 
   @doc "The value of an Elixir term that is written in the program."

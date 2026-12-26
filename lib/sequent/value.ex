@@ -33,7 +33,7 @@ defmodule Sequent.Value do
           | {:text, [t()]}
           | {:function, function_value()}
           | {:either, Term.t(), t(), t()}
-          | {:list_of, term()}
+          | {:list_of, Sequent.Types.Form.typed()}
   @type t :: %__MODULE__{term: Term.t(), known: known()}
 
   @typedoc "An anonymous function with the variables it took along, or a named one."

@@ -17,248 +17,140 @@ defmodule Sequent.Types do
   alias Sequent.Program
   alias Sequent.State
   alias Sequent.Term
+  alias Sequent.Types.Form
   alias Sequent.Value
-
-  @typedoc "A type in Erlang's abstract format, as it is stored in a `.beam` file."
-  @type type :: tuple()
-
-  @typedoc "Where a type was written: names in it are looked up there."
-  @type scope :: %{side: Program.side(), module: module(), variables: map()}
 
   # A step into a value costs less when the value is known, because known values have an end. Types may have none.
   @deepest 56
   @step_known 1
   @step_unknown 8
-  # Types of the standard library that are read as a type of this module.
-  @binaries [{String, :t}, {String, :grapheme}, {String, :codepoint}, {:unicode, :unicode_binary}]
 
-  @doc "The scope of a signature: its module, and the bounds of its `when` variables."
-  @spec scope(Program.side(), module(), %{atom() => type()}) :: scope()
-  def scope(side, module, bounds \\ %{}) do
-    outer = %{side: side, module: module, variables: %{}}
-    # A bound can mention other variables. One level of that is followed.
-    inner = %{outer | variables: Map.new(bounds, fn {name, type} -> {name, {type, outer}} end)}
-    %{outer | variables: Map.new(bounds, fn {name, type} -> {name, {type, inner}} end)}
-  end
+  # Which numbers of the case "other" stand for which kind of value. See the table in SQ.04.
+  @others %{float: 0, pid: 1, function: 2, reference: 3, port: 4, bits: 5}
 
   @doc """
   A new value that can be anything the type allows.
 
   The value knows its type when it is a list, because a condition cannot say something about all elements.
   """
-  @spec input(State.t(), type(), scope()) :: {Value.t(), State.t()}
-  def input(state, type, scope) do
+  @spec input(State.t(), Form.typed()) :: {Value.t(), State.t()}
+  def input(state, type) do
     {symbol, state} = State.fresh(state, :V)
-    known = with {:ok, element} <- list_type(state, type, scope, 0), do: {:list_of, element}
-    value = Value.new(symbol, if(known == :error, do: nil, else: known))
-    {condition, state} = assume(state, type, value, scope)
+    value = Value.new(symbol, list_of(state.program, type))
+    {condition, state} = assume(state, type, value)
     {value, State.fact(state, condition)}
   end
 
+  @doc "What is remembered about a list of this type, or `nil` for a type that is not a list."
+  @spec list_of(Program.t(), Form.typed()) :: {:list_of, Form.typed()} | nil
+  def list_of(program, type) do
+    case Form.of(program, type) do
+      {:list, element, _} -> {:list_of, element}
+      _ -> nil
+    end
+  end
+
   @doc "A condition that holds for every value of the type. It may hold for others too."
-  @spec assume(State.t(), type(), Value.t(), scope()) :: {Term.t(), State.t()}
-  def assume(state, type, value, scope), do: read(state, type, value, scope, {:assume, 0})
+  @spec assume(State.t(), Form.typed(), Value.t()) :: {Term.t(), State.t()}
+  def assume(state, type, value), do: read(state, type, value, {:assume, 0})
 
   @doc """
   A condition that holds for a value only if it has the type, and the parts of the type that were not understood.
 
   With such parts, the condition can be false for a value that does have the type.
   """
-  @spec require(State.t(), type(), Value.t(), scope()) :: {Term.t(), [type()], State.t()}
-  def require(state, type, value, scope) do
-    {condition, inner} = read(%{state | unchecked: []}, type, value, scope, {:require, 0})
+  @spec require(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
+  def require(state, type, value) do
+    {condition, inner} = read(%{state | unchecked: []}, type, value, {:require, 0})
     {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
   end
 
   # -- Reading a type ----------------------------------------------------------------------------
 
-  defp read(state, type, _, _, {_, depth} = mode) when depth > @deepest,
-    do: not_understood(state, type, mode)
-
   # One of two known values: each is looked at alone.
-  defp read(state, type, %Value{known: {:either, condition, yes, no}}, scope, mode) do
-    {yes, state} = read(state, type, yes, scope, mode)
-    {no, state} = read(state, type, no, scope, mode)
+  defp read(state, type, %Value{known: {:either, condition, yes, no}}, mode) do
+    {yes, state} = read(state, type, yes, mode)
+    {no, state} = read(state, type, no, mode)
     {Term.if_then(condition, yes, no), state}
   end
 
-  defp read(state, {:ann_type, _, [_, type]}, value, scope, mode),
-    do: read(state, type, value, scope, mode)
+  defp read(state, type, _, {_, depth} = mode) when depth > @deepest do
+    not_understood(state, part(type), mode)
+  end
 
-  defp read(state, {:var, _, name} = type, value, scope, mode) do
-    case scope.variables do
-      %{^name => {bound, scope}} -> read(state, bound, value, scope, deeper(mode, value))
-      _ -> not_understood(state, type, mode)
+  defp read(state, type, value, mode) do
+    case Form.of(state.program, type) do
+      {:union, types} ->
+        {conditions, state} =
+          Enum.map_reduce(types, state, &read(&2, &1, value, deeper(mode, value)))
+
+        {Term.any(conditions), state}
+
+      {:partly, part, wider, narrower} ->
+        partly(state, part, if(elem(mode, 0) == :assume, do: wider, else: narrower), value, mode)
+
+      {:literal, literal} ->
+        {literal, state} = State.literal(state, literal)
+        {Value.same(value, literal), state}
+
+      {:list, element, nonempty?} ->
+        empty = if nonempty?, do: false, else: Value.is(:N, value)
+        {condition, state} = list(state, element, value, mode)
+        {Term.any([empty, condition]), state}
+
+      {:tuple, types} ->
+        tuple(state, types, value, mode)
+
+      {:map, named, others} ->
+        map(state, {type, named, others}, value, mode)
+
+      :struct ->
+        {has_name, state} = field(state, {:__struct__, {:form, :atom}, :required}, value, mode)
+        {Term.all([Value.is(:M, value), has_name]), state}
+
+      {:bits, base, unit} ->
+        bits(state, type, {base, unit}, value, mode)
+
+      form ->
+        {simple(form, value), state}
     end
   end
-
-  defp read(state, {:type, _, :union, types}, value, scope, mode) do
-    {conditions, state} =
-      Enum.map_reduce(types, state, &read(&2, &1, value, scope, deeper(mode, value)))
-
-    {Term.any(conditions), state}
-  end
-
-  defp read(state, {:integer, _, _} = type, value, _, _), do: exactly(state, number(type), value)
-  defp read(state, {:op, _, _, _} = type, value, _, _), do: exactly(state, number(type), value)
-  defp read(state, {:op, _, _, _, _} = type, value, _, _), do: exactly(state, number(type), value)
-  defp read(state, {:atom, _, atom}, value, _, _), do: exactly(state, atom, value)
-
-  defp read(state, {:type, _, name, arguments} = type, value, scope, mode) do
-    case builtin(name, arguments, value) do
-      :unknown -> compound(state, type, value, scope, mode)
-      condition -> {condition, state}
-    end
-  end
-
-  defp read(
-         state,
-         {:remote_type, _, [{:atom, _, module}, {:atom, _, name}, arguments]} = type,
-         value,
-         scope,
-         mode
-       ) do
-    cond do
-      {module, name} in @binaries and arguments == [] ->
-        {Value.is(:B, value), state}
-
-      module == :elixir ->
-        elixir_type(state, name, arguments, value, scope, mode)
-
-      true ->
-        named(state, type, value, {%{scope | module: module}, name, arguments, scope}, mode)
-    end
-  end
-
-  defp read(state, {:user_type, _, name, arguments} = type, value, scope, mode) do
-    named(state, type, value, {scope, name, arguments, scope}, mode)
-  end
-
-  defp read(state, type, _, _, mode), do: not_understood(state, type, mode)
 
   defp deeper({mode, depth}, %Value{known: nil}), do: {mode, depth + @step_unknown}
   defp deeper({mode, depth}, _), do: {mode, depth + @step_known}
 
+  defp partly(state, _, wider, value, {:assume, _} = mode),
+    do: read(state, wider, value, deeper(mode, value))
+
+  defp partly(state, part, narrower, value, mode) do
+    {_, state} = not_understood(state, part, mode)
+    read(state, narrower, value, deeper(mode, value))
+  end
+
   # The side that is safe for each use.
   defp not_understood(state, _, {:assume, _}), do: {true, state}
 
-  defp not_understood(state, type, {:require, _}) do
-    unchecked = if type in state.unchecked, do: state.unchecked, else: [type | state.unchecked]
+  defp not_understood(state, part, {:require, _}) do
+    unchecked = if part in state.unchecked, do: state.unchecked, else: [part | state.unchecked]
     {false, %{state | unchecked: unchecked}}
   end
 
-  defp exactly(state, literal, value) do
-    {literal, state} = State.literal(state, literal)
-    {Value.same(value, literal), state}
-  end
-
-  defp number({:integer, _, number}), do: number
-  defp number({:op, _, :-, number}), do: -number(number)
-  defp number({:op, _, :+, number}), do: number(number)
-  defp number({:op, _, :-, a, b}), do: number(a) - number(b)
-  defp number({:op, _, :+, a, b}), do: number(a) + number(b)
-  defp number({:op, _, :*, a, b}), do: number(a) * number(b)
-  defp number({:op, _, :bsl, a, b}), do: Bitwise.bsl(number(a), number(b))
-  defp number({:op, _, :div, a, b}), do: div(number(a), number(b))
-  defp number({:op, _, :rem, a, b}), do: rem(number(a), number(b))
-
-  # -- Types with a name -------------------------------------------------------------------------
-
-  # Follows a name to its definition. What is opaque to this module stays unknown.
-  defp named(state, type, value, {there, name, arguments, here}, mode) do
-    case Program.type(state.program, there.side, there.module, {name, length(arguments)}) do
-      {_, _, :opaque} when there.module != here.module ->
-        not_understood(state, type, mode)
-
-      {definition, parameters, _} ->
-        variables = parameters |> Enum.zip(Enum.map(arguments, &{&1, here})) |> Map.new()
-        read(state, definition, value, %{there | variables: variables}, deeper(mode, value))
-
-      nil ->
-        not_understood(state, type, mode)
-    end
-  end
-
-  # Types that Elixir adds without a module.
-  defp elixir_type(state, :struct, [], value, _, mode) do
-    {has_name, state} =
-      field(state, :__struct__, {:type, 0, :atom, []}, value, %{variables: %{}}, mode)
-
-    {Term.all([Value.is(:M, value), has_name]), state}
-  end
-
-  defp elixir_type(state, :as_boolean, [type], value, scope, mode),
-    do: read(state, type, value, scope, mode)
-
-  defp elixir_type(state, name, _, value, _, {:assume, _}) when name in [:keyword, :charlist],
-    do: {list?(value), state}
-
-  defp elixir_type(state, name, arguments, _, _, mode),
-    do:
-      not_understood(
-        state,
-        {:remote_type, 0, [{:atom, 0, :elixir}, {:atom, 0, name}, arguments]},
-        mode
-      )
-
   # -- Types without parts -----------------------------------------------------------------------
 
-  # Which numbers of the case "other" stand for which kind of value. See the table in SQ.04.
-  @others %{float: 0, pid: 1, fun: 2, function: 2, reference: 3, port: 4}
+  defp simple(:any, _), do: true
+  defp simple(:none, _), do: false
+  defp simple(:atom, value), do: Value.is(:A, value)
+  defp simple(:tuple, value), do: Value.is(:T, value)
+  defp simple(:map, value), do: Value.is(:M, value)
+  defp simple({:function, _, _}, value), do: other?(value, @others.function)
+  defp simple(form, value) when is_map_key(@others, form), do: other?(value, @others[form])
 
-  defp builtin(name, [], _) when name in [:any, :term, :dynamic], do: true
-  defp builtin(name, [], _) when name in [:none, :no_return], do: false
-  defp builtin(:integer, [], value), do: Value.is(:I, value)
-  defp builtin(:non_neg_integer, [], value), do: at_least(value, 0)
-  defp builtin(:arity, [], value), do: between(value, 0, 255)
-  defp builtin(:byte, [], value), do: between(value, 0, 255)
-  defp builtin(:char, [], value), do: between(value, 0, 0x10FFFF)
-  defp builtin(:pos_integer, [], value), do: at_least(value, 1)
-
-  defp builtin(:neg_integer, [], value),
-    do: Term.all([Value.is(:I, value), {:<, [int(value), 0]}])
-
-  defp builtin(:range, [low, high], value), do: between(value, number(low), number(high))
-  defp builtin(name, [], value) when name in [:atom, :module, :node], do: Value.is(:A, value)
-  defp builtin(:boolean, [], value), do: boolean?(value)
-  defp builtin(:number, [], value), do: Term.any([Value.is(:I, value), other?(value, 0)])
-  defp builtin(:binary, [], value), do: Value.is(:B, value)
-
-  defp builtin(:nonempty_binary, [], value),
-    do: Term.all([Value.is(:B, value), {:>, [size(value), 0]}])
-
-  defp builtin(:bitstring, [], value), do: Term.any([Value.is(:B, value), other?(value, 5)])
-  defp builtin(nil, [], value), do: Value.is(:N, value)
-  defp builtin(:tuple, :any, value), do: Value.is(:T, value)
-  defp builtin(:map, :any, value), do: Value.is(:M, value)
-  defp builtin(:fun, _, value), do: other?(value, @others.fun)
-
-  defp builtin(name, [], value) when is_map_key(@others, name), do: other?(value, @others[name])
-
-  defp builtin(:identifier, [], value) do
-    Term.any([
-      other?(value, @others.pid),
-      other?(value, @others.reference),
-      other?(value, @others.port)
-    ])
+  defp simple({:integer, low, high}, value) do
+    int = Term.field(:i, value.term)
+    low = if low, do: {:>=, [int, low]}, else: true
+    high = if high, do: {:<=, [int, high]}, else: true
+    Term.all([Value.is(:I, value), low, high])
   end
-
-  defp builtin(:binary, [base, unit], value) do
-    # Any other size is left out of a condition, so it would not be enough for a goal.
-    if {number(base), number(unit)} == {0, 8}, do: Value.is(:B, value), else: :unknown
-  end
-
-  defp builtin(_, _, _), do: :unknown
-
-  defp at_least(value, low), do: Term.all([Value.is(:I, value), {:>=, [int(value), low]}])
-
-  defp between(value, low, high) do
-    Term.all([Value.is(:I, value), {:<=, [low, int(value)]}, {:<=, [int(value), high]}])
-  end
-
-  defp int(value), do: Term.field(:i, value.term)
-  defp size(value), do: {:blen, [Term.field(:b, value.term)]}
-  defp list?(value), do: Term.any([Value.is(:N, value), Value.is(:C, value)])
 
   @doc "The value is `true` or `false`."
   @spec boolean?(Value.t()) :: Term.t()
@@ -283,73 +175,40 @@ defmodule Sequent.Types do
     Term.all([Value.is(:O, value), {:=, [{:kind, [Term.field(:o, value.term)]}, kind]}])
   end
 
-  # -- Types with parts --------------------------------------------------------------------------
+  # The length of a binary is known. That of another bitstring is not.
+  defp bits(state, _, {0, 1}, value, _),
+    do: {Term.any([Value.is(:B, value), other?(value, @others.bits)]), state}
 
-  defp compound(state, {:type, _, :binary, [_, _]}, value, _, {:assume, _}) do
-    {Term.any([Value.is(:B, value), other?(value, 5)]), state}
+  defp bits(state, _, {base, unit}, value, _) when rem(base, 8) == 0 and unit in [0, 8] do
+    operator = if unit == 0, do: :=, else: :>=
+    size = {operator, [{:blen, [Term.field(:b, value.term)]}, div(base, 8)]}
+    {Term.all([Value.is(:B, value), if(base == 0 and unit == 8, do: true, else: size)]), state}
   end
 
-  defp compound(state, {:type, _, :tuple, types}, value, scope, mode) do
-    case value.known do
-      {:tuple, values} when length(values) == length(types) ->
-        elements(state, Enum.zip(types, values), scope, mode)
+  defp bits(state, _, _, value, {:assume, _} = mode), do: bits(state, nil, {0, 1}, value, mode)
+  defp bits(state, type, _, _, mode), do: not_understood(state, part(type), mode)
 
-      {:tuple, _} ->
-        {false, state}
+  # -- Tuples and maps ---------------------------------------------------------------------------
 
-      _ ->
-        if Value.kind(value) in [nil, :T] do
-          parts = tuple_parts(value, length(types))
-          {conditions, state} = elements(state, Enum.zip(types, parts.values), scope, mode)
-          {Term.all([Value.is(:T, value), parts.condition, conditions]), state}
-        else
-          {false, state}
-        end
+  defp tuple(state, types, %Value{known: {:tuple, values}} = value, mode) do
+    if length(values) == length(types),
+      do: elements(state, Enum.zip(types, values), deeper(mode, value)),
+      else: {false, state}
+  end
+
+  defp tuple(state, types, value, mode) do
+    if Value.kind(value) in [nil, :T] do
+      parts = tuple_parts(value, length(types))
+      {conditions, state} = elements(state, Enum.zip(types, parts.values), deeper(mode, value))
+      {Term.all([Value.is(:T, value), parts.condition, conditions]), state}
+    else
+      {false, state}
     end
   end
 
-  defp compound(state, {:type, _, name, arguments} = type, value, scope, mode)
-       when name in [:list, :nonempty_list] do
-    element = List.first(arguments) || {:type, 0, :any, []}
-    empty = if name == :list, do: Value.is(:N, value), else: false
-    {condition, state} = list(state, type, element, value, scope, mode)
-    {Term.any([empty, condition]), state}
-  end
-
-  defp compound(state, {:type, _, :map, fields} = type, value, scope, mode) do
-    {named, others} =
-      Enum.split_with(fields, &match?({_, _, :map_field_exact, [{:atom, _, _}, _]}, &1))
-
-    # An optional key, or a type for all keys, is a condition on every key of the map.
-    {known, state} = if others == [], do: {true, state}, else: not_understood(state, type, mode)
-
+  defp elements(state, pairs, mode) do
     {conditions, state} =
-      Enum.map_reduce(named, State.note_map(state, value), fn {_, _, _, [{:atom, _, key}, type]},
-                                                              state ->
-        field(state, key, type, value, scope, mode)
-      end)
-
-    {plain, state} = if named == [], do: not_a_struct(state, others, value), else: {true, state}
-    {Term.all([known, Value.is(:M, value), plain | conditions]), state}
-  end
-
-  defp compound(state, {:type, _, :mfa, []}, value, scope, mode) do
-    parts = [{:type, 0, :atom, []}, {:type, 0, :atom, []}, {:type, 0, :arity, []}]
-    compound(state, {:type, 0, :tuple, parts}, value, scope, mode)
-  end
-
-  defp compound(state, {:type, _, :timeout, []}, value, scope, mode) do
-    types = [{:type, 0, :non_neg_integer, []}, {:atom, 0, :infinity}]
-    read(state, {:type, 0, :union, types}, value, scope, mode)
-  end
-
-  defp compound(state, type, _, _, mode), do: not_understood(state, type, mode)
-
-  defp elements(state, pairs, scope, mode) do
-    {conditions, state} =
-      Enum.map_reduce(pairs, state, fn {type, value}, state ->
-        read(state, type, value, scope, deeper(mode, value))
-      end)
+      Enum.map_reduce(pairs, state, fn {type, value}, state -> read(state, type, value, mode) end)
 
     {Term.all(conditions), state}
   end
@@ -367,21 +226,49 @@ defmodule Sequent.Types do
     %{condition: Term.all([Term.all(conditions), Term.is(:TN, rest)]), values: values}
   end
 
-  defp field(state, key, type, value, scope, mode) do
+  defp map(state, {type, named, others}, value, mode) do
+    state = State.note_map(state, value)
+    {conditions, state} = Enum.map_reduce(named, state, &field(&2, &1, value, mode))
+    {rest, state} = other_fields(state, {type, named, others}, value, mode)
+    {plain, state} = if named == [], do: not_a_struct(state, others, value), else: {true, state}
+    {Term.all([Value.is(:M, value), plain, rest | conditions]), state}
+  end
+
+  defp field(state, {key, type, need}, value, mode) do
     {key, state} = State.literal(state, key)
     {present, field, state} = State.lookup(state, value, key)
 
-    if present == false do
-      {false, state}
-    else
-      {condition, state} = read(state, type, field, scope, deeper(mode, value))
-      {Term.all([present, condition]), state}
-    end
+    {condition, state} =
+      if present == false, do: {false, state}, else: read(state, type, field, deeper(mode, value))
+
+    if need == :required,
+      do: {Term.all([present, condition]), state},
+      else: {Term.any([Term.negate(present), condition]), state}
   end
 
+  # A type for all keys is a condition on every key. That can be said only when the keys are known.
+  defp other_fields(state, {_, _, []}, _, _), do: {true, state}
+  defp other_fields(state, _, _, {:assume, _}), do: {true, state}
+
+  defp other_fields(state, {_, named, others}, %Value{known: {:map, fields}} = value, mode) do
+    fields = Map.drop(fields, Enum.map(named, &elem(&1, 0)))
+
+    {conditions, state} =
+      Enum.map_reduce(fields, state, fn {key, field}, state ->
+        {key, state} = State.literal(state, key)
+        pairs = Enum.map(others, fn {key_type, type} -> [{key_type, key}, {type, field}] end)
+        {fits, state} = Enum.map_reduce(pairs, state, &elements(&2, &1, deeper(mode, value)))
+        {Term.any(fits), state}
+      end)
+
+    {Term.all(conditions), state}
+  end
+
+  defp other_fields(state, {type, _, _}, _, mode), do: not_understood(state, part(type), mode)
+
   # Keys that can only be strings or integers leave no room for `:__struct__`.
-  defp not_a_struct(state, fields, value) do
-    if fields != [] and Enum.all?(fields, &plain_key?/1) do
+  defp not_a_struct(state, others, value) do
+    if others != [] and Enum.all?(others, fn {key, _} -> never_atom?(state.program, key) end) do
       {name, state} = State.literal(state, :__struct__)
       {present, _, state} = State.lookup(state, value, name)
       {Term.negate(present), state}
@@ -390,90 +277,61 @@ defmodule Sequent.Types do
     end
   end
 
-  defp plain_key?({_, _, _, [{:type, _, name, []}, _]}),
-    do: name in [:binary, :integer, :non_neg_integer, :pos_integer]
-
-  defp plain_key?({_, _, _, [{:remote_type, _, [{:atom, _, module}, {:atom, _, name}, []]}, _]}),
-    do: {module, name} in @binaries
-
-  defp plain_key?(_), do: false
+  defp never_atom?(program, type) do
+    case Form.of(program, type) do
+      {kind, _, _} when kind in [:bits, :integer, :list] -> true
+      {:tuple, _} -> true
+      _ -> false
+    end
+  end
 
   # -- Lists -------------------------------------------------------------------------------------
 
   # As an assumption, the type is said of the first two elements. The rest is remembered in the value, and said
   # when a pattern takes the list apart.
-  defp list(state, _, element, value, scope, {:assume, depth} = mode) do
+  defp list(state, element, value, {:assume, depth} = mode) do
     head = Value.new(Term.field(:hd, value.term))
     tail = Value.new(Term.field(:tl, value.term))
-    {first, state} = read(state, element, head, scope, deeper(mode, value))
+    {first, state} = read(state, element, head, deeper(mode, value))
 
     {rest, state} =
-      if depth < 2 * @step_unknown do
-        list_type = {:type, 0, :list, [element]}
-        read(state, list_type, tail, scope, {:assume, depth + 2 * @step_unknown})
-      else
-        {list?(tail), state}
-      end
+      if depth < 2 * @step_unknown,
+        do:
+          read(
+            state,
+            {:form, {:list, element, false}},
+            tail,
+            {:assume, depth + 2 * @step_unknown}
+          ),
+        else: {Term.any([Value.is(:N, tail), Value.is(:C, tail)]), state}
 
     {Term.all([Value.is(:C, value), first, rest]), state}
   end
 
   # As a goal, the list has to be known to its end, or to be known as a list of this very type.
-  defp list(state, type, element, value, scope, mode) do
+  defp list(state, element, value, mode) do
     case value.known do
       {:cons, head, tail} ->
-        {first, state} = read(state, element, head, scope, deeper(mode, value))
-        {rest, state} = read(state, {:type, 0, :list, [element]}, tail, scope, mode)
+        {first, state} = read(state, element, head, deeper(mode, value))
+        {rest, state} = read(state, {:form, {:list, element, false}}, tail, mode)
         {Term.all([first, rest]), state}
 
       {:literal, _} ->
         {false, state}
 
-      {:list_of, {^element, ^scope}} ->
-        {Value.is(:C, value), state}
+      {:list_of, known} ->
+        if known == element or Form.of(state.program, element) == :any,
+          do: {Value.is(:C, value), state},
+          else: not_understood(state, {:type, 0, :list, [part(element)]}, mode)
 
       _ ->
         if Value.kind(value) in [nil, :C, :N],
-          do: not_understood(state, type, mode),
+          do: not_understood(state, {:type, 0, :list, [part(element)]}, mode),
           else: {false, state}
     end
   end
 
-  defp list_type(_, _, _, depth) when depth > 7, do: :error
-
-  defp list_type(state, type, scope, depth) do
-    case type do
-      {:ann_type, _, [_, type]} ->
-        list_type(state, type, scope, depth + 1)
-
-      {:type, _, name, [element]} when name in [:list, :nonempty_list] ->
-        {:ok, {element, scope}}
-
-      {:user_type, _, name, arguments} ->
-        named_list(state, scope, name, arguments, scope, depth)
-
-      {:remote_type, _, [{_, _, :elixir}, _, _]} ->
-        :error
-
-      {:remote_type, _, [{_, _, m}, {_, _, name}, arguments]} ->
-        named_list(state, %{scope | module: m}, name, arguments, scope, depth)
-
-      _ ->
-        :error
-    end
-  end
-
-  defp named_list(state, there, name, arguments, here, depth) do
-    case Program.type(state.program, there.side, there.module, {name, length(arguments)}) do
-      {_, _, :opaque} ->
-        :error
-
-      nil ->
-        :error
-
-      {type, parameters, _} ->
-        variables = parameters |> Enum.zip(Enum.map(arguments, &{&1, here})) |> Map.new()
-        list_type(state, type, %{there | variables: variables}, depth + 1)
-    end
-  end
+  # What a message shows for a type.
+  defp part({:form, _}), do: {:type, 0, :term, []}
+  defp part({type, _}), do: type
 end
