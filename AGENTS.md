@@ -10,8 +10,10 @@ anything.
 - Never push branches, tags or other Git refs, and never change the visibility of the repository. The
   maintainer does both.
 - Preserve work that is not yours, and local client settings.
-- Use Conventional Commits. Commit under the identity that is configured. Never add an agent, a tool or a
-  bot as author or co-author, and add no "generated with" lines.
+- Use Conventional Commits. A commit message is one subject line, without a body or trailers. The reason for a
+  change belongs in the spec, the research note, the changelog or a comment, where people look for it.
+- Commit under the identity that is configured. Never add an agent, a tool or a bot as author or co-author, and
+  add no "generated with" lines.
 - Never name, describe or quote another repository that uses or could use this library, and never copy
   code from one. Test
   material is written for the test, or comes from Elixir itself or from third-party packages at a
@@ -30,7 +32,7 @@ anything.
 6. Budgets count steps. A time limit only guards against a stuck engine, and gives `aborted`.
 7. cvc5 and Ethos stay separate programs. No NIF, and nothing native to compile
    ([R.12](docs/research/R.12-separate-program-or-inside-the-vm.md)).
-8. No runtime dependencies. A new development dependency needs a reason in its commit.
+8. No runtime dependencies. A new development dependency needs a reason next to it in `mix.exs`.
 9. Any change to the evaluator, a gate, a model or a fact runs the soundness sets without random inputs.
 10. Do not open the held-out problems to tune the search.
 11. Report separately what was read, what was tested, and what the engine answered with a checked proof.

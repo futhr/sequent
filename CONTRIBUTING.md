@@ -67,6 +67,7 @@ this repository, and never add code or names from a private project.
 ## Commits
 
 We use [Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`, `docs`, `test`,
-`refactor`, `perf`, `chore`, with an optional scope such as `feat(reader)`. One commit is one idea. Say in
-the body why the change is needed. Commit under your own name, without "generated with" lines or
+`refactor`, `perf`, `chore`, with an optional scope such as `feat(reader)`. One commit is one idea,
+and its message is one line, without a body. Mark a breaking change with `!`, as in `feat(report)!: ...`. The reason for
+a change belongs in the spec, the changelog or a comment. Commit under your own name, without "generated with" lines or
 tools as co-authors.

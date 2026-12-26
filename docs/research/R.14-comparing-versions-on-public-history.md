@@ -35,7 +35,7 @@ simplifying, cleaning up or speed. Such a message is a claim by the author, not 
 commits do change what a function returns.
 
 Each edited function ran up to 400 times in both versions, and was then compared by proof. Sequent
-at commit `1fffab0`, limits at their defaults, Elixir 1.20.4 on
+at commit `1978b61`, limits at their defaults, Elixir 1.20.4 on
 OTP 29, Apple M5 Pro. `mix run bench/history.exs` repeats it.
 
 ## Results

@@ -1,6 +1,6 @@
 ---
 name: write-docs
-description: Write or edit text that people read - README, guides, specs, research notes, module docs, error messages, changelog and commit bodies. Use for every substantial text change and for a last pass over text written with code.
+description: Write or edit text that people read - README, guides, specs, research notes, module docs, error messages, changelog and commit subjects. Use for every substantial text change and for a last pass over text written with code.
 ---
 
 # Write for the reader
