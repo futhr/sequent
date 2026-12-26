@@ -17,6 +17,7 @@ defmodule Sequent.Engine.Session do
 
   alias Sequent.Engine.Command
   alias Sequent.Engine.Pinned
+  alias Sequent.Engine.Reply
   alias Sequent.Store
 
   @enforce_keys [:path, :steps, :guard]
@@ -56,6 +57,10 @@ defmodule Sequent.Engine.Session do
   @type failure ::
           :timeout | :expired | {:exit, non_neg_integer() | :gone, binary()} | {:reply, binary()}
 
+  @typedoc "What the engine gave for some terms, by the text of the term."
+  @type values :: %{String.t() => Reply.value()}
+
+  @most_rounds 5
   @default_steps 200_000
   @default_guard 10_000
   # The engine gets this much longer to notice its own limit before it is killed from outside.
@@ -110,6 +115,52 @@ defmodule Sequent.Engine.Session do
     end
   end
 
+  @doc """
+  Asks a question, and when it stays open, asks for values with which it is open.
+
+  `more` gets the values that are known, by the text that was asked for, and gives the texts to ask for next. It is
+  called until it gives none, or five times.
+
+  Such values are a hint and no evidence, because the engine knows less than the VM. With `:none` there are none.
+  """
+  @spec values(t(), iodata(), (values() -> [String.t()])) :: {{:ok, values()} | :none, t()}
+  def values(session, problem, more) do
+    session = started(session)
+    tag = "sequent-#{session.asked}"
+    deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
+    text = ["(set-option :produce-models true)\n", problem, "\n(echo \"", tag, "\")\n"]
+
+    case send_and_wait(session.port, text, tag, deadline) do
+      {:ok, reply} when reply in ["sat", "unknown"] ->
+        ask_values(session, more, %{}, {deadline, @most_rounds})
+
+      {:ok, "unsat"} ->
+        {:none, reset(session)}
+
+      _ ->
+        {:none, stop(session)}
+    end
+  end
+
+  defp ask_values(session, more, known, {deadline, rounds}) do
+    texts = if rounds > 0, do: more.(known), else: []
+
+    if texts == [] do
+      {{:ok, known}, reset(session)}
+    else
+      tag = "sequent-#{session.asked}-values-#{rounds}"
+      question = ["(get-value (", Enum.intersperse(texts, " "), "))\n(echo \"", tag, "\")\n"]
+
+      with {:ok, reply} <- send_and_wait(session.port, question, tag, deadline),
+           {:ok, values} <- Reply.values(reply, length(texts)) do
+        known = texts |> Enum.zip(values) |> Enum.into(known)
+        ask_values(session, more, known, {deadline, rounds - 1})
+      else
+        _ -> {:none, stop(session)}
+      end
+    end
+  end
+
   defp limit(nil), do: []
   defp limit(steps), do: ["(set-option :rlimit-per ", Integer.to_string(steps), ")\n"]
 
@@ -141,7 +192,8 @@ defmodule Sequent.Engine.Session do
   defp started(session), do: %{session | asked: session.asked + 1}
 
   defp arguments(session) do
-    ~w[--incremental --lang=smt2 --quiet --arrays-exp] ++
+    # The last one: a value that occurs twice is written twice, and not given a name.
+    ~w[--incremental --lang=smt2 --quiet --arrays-exp --dag-thresh=0] ++
       ["--rlimit-per=#{session.steps}", "--tlimit-per=#{session.guard}"]
   end
 

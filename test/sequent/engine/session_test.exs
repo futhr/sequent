@@ -5,6 +5,8 @@ defmodule Sequent.Engine.SessionTest do
   alias Sequent.Engine.Session
   alias Sequent.Test.FakeEngine
 
+  doctest Sequent.Engine.Reply
+
   @closed "(set-logic ALL)\n(assert false)\n(check-sat)\n"
   # A cube is never the sum of two cubes. No solver finds that out by itself.
   @hard """
@@ -163,6 +165,47 @@ defmodule Sequent.Engine.SessionTest do
     case System.cmd("/bin/sh", ["-c", "kill -0 $1", "sh", "#{pid}"], stderr_to_stdout: true) do
       {_, 0} -> Process.sleep(50) && gone?(pid, tries - 1)
       _ -> true
+    end
+  end
+
+  describe "values" do
+    @question "(set-logic ALL)\n(declare-const a Int)\n(assert (> a 100))\n(check-sat)\n"
+
+    defp more(texts), do: fn known -> Enum.reject(texts, &is_map_key(known, &1)) end
+
+    @tag :engine
+    test "come with an open question, and the session goes on" do
+      session = session([])
+      assert {{:ok, %{"a" => a}}, session} = Session.values(session, @question, more(["a"]))
+      assert a > 100
+      assert {:none, session} = Session.values(session, @closed, more(["a"]))
+      # What does not exist has no value.
+      assert {:none, %{port: nil} = session} = Session.values(session, @question, more(["b"]))
+      assert {:closed, session} = Session.ask(session, @closed)
+      Session.stop(session)
+    end
+
+    @tag :engine
+    test "are asked for no more than five times" do
+      session = session([])
+      endless = fn known -> ["(+ a #{map_size(known)})"] end
+      assert {{:ok, values}, session} = Session.values(session, @question, endless)
+      assert map_size(values) == 5
+      Session.stop(session)
+    end
+
+    test "are not taken from an engine that hangs, dies or says something else" do
+      for script <- ["exit 3", "echo oops", "read -r line; echo sat"] do
+        session = session(path: FakeEngine.script(script), guard: 100)
+        assert {:none, %{port: nil}} = Session.values(session, @question, more(["a"]))
+      end
+
+      path = FakeEngine.hanging("read -r line")
+
+      assert {:none, %{port: nil}} =
+               Session.values(session(path: path, guard: 1), @question, more(["a"]))
+
+      refute FakeEngine.running?(path)
     end
   end
 end

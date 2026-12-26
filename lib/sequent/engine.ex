@@ -57,6 +57,27 @@ defmodule Sequent.Engine do
       else: :budget
   end
 
+  @doc """
+  Values with which a question stays open, see `Sequent.Engine.Session.values/3`. They are kept in the store like answers.
+  What `more` asks for next may depend on nothing but the question and what was given before.
+  """
+  @spec values(Session.t(), iodata(), (Session.values() -> [String.t()])) ::
+          {{:ok, Session.values()} | :none, Session.t()}
+  def values(session, problem, more) do
+    key = Store.key([inspect({:values, session.steps, more.(%{})}), "\n", problem])
+
+    case Store.fetch_term(session.store, key) do
+      {:ok, values} ->
+        {values, session}
+
+      :error ->
+        {values, session} = Session.values(session, problem, more)
+        # When the engine was stopped, the clock may have been the reason.
+        if session.port, do: Store.put_term(session.store, key, values)
+        {values, session}
+    end
+  end
+
   # An answer depends on the text and on the counted limit. One that came from the clock is not kept.
   defp ask(session, problem, opts) do
     steps = opts[:steps] || session.steps
