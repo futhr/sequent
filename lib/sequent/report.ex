@@ -212,6 +212,15 @@ defmodule Sequent.Report do
     end
   end
 
+  defp claim_lines(_, :unknown, %{kind: :never_returns}),
+    do: ["The function never returns, so this says nothing about a result."]
+
+  defp claim_lines(_, :unknown, %{kind: :refuted_assumption, detail: refuted}),
+    do: [
+      "A proof was found, but it takes something for granted that is wrong:"
+      | Enum.map(refuted, &"  #{Message.assumption(&1)}")
+    ]
+
   defp claim_lines(_, :unknown, %{kind: :unsupported, detail: effect}),
     do: [
       "It was not run and not proved, because it uses #{part(effect)}.",
@@ -226,14 +235,30 @@ defmodule Sequent.Report do
     do: ["It holds whenever the call returns." | sites(program, answer)]
 
   defp claim_lines(program, :unknown, answer) do
-    runs =
-      case answer.runs do
-        %{tried: tried} when tried > 0 -> ["Not a failure: #{count(tried, "input")} passed."]
-        _ -> []
-      end
-
-    runs ++ missing(program, answer) ++ sites(program, answer)
+    runs(answer) ++ not_used(answer) ++ missing(program, answer) ++ sites(program, answer)
   end
+
+  defp runs(%{runs: %{tried: tried, returned: 0}}) when tried > 0,
+    do: ["It was run with #{count(tried, "input")}, and none of these calls returned."]
+
+  defp runs(%{runs: %{tried: tried, returned: tried}}) when tried > 0,
+    do: ["Not a failure: #{count(tried, "input")} passed."]
+
+  defp runs(%{runs: %{tried: tried, returned: returned}}) when tried > 0 do
+    [
+      "Not a failure: #{count(returned, "input")} passed. #{tried - returned} more calls did not return."
+    ]
+  end
+
+  defp runs(_), do: []
+
+  defp not_used(%{detail: {:not_used, names}}) do
+    for name <- names do
+      "The law #{name} was of no use here: it has no call of a recursive function that mentions all of its variables."
+    end
+  end
+
+  defp not_used(_), do: []
 
   defp part({_, _, _} = function), do: Message.function(function)
   defp part(:function), do: "a function whose code is not known"

@@ -6,7 +6,7 @@ defmodule Sequent.Shapes do
   clause, or none. So this looks at the patterns and guards of the clauses, and at what the body does with a variable: a
   `case` over it, a field that is read from it, a key that is asked for.
 
-  The result is used for random inputs only. A wrong guess costs a test run, never an answer.
+  The result is used for random inputs, and to decide which code to read. A wrong guess costs time, never an answer.
   """
 
   alias Sequent.Program
@@ -52,6 +52,57 @@ defmodule Sequent.Shapes do
   end
 
   defp tuple(types), do: {:form, {:tuple, types}}
+
+  @doc """
+  The positions of the arguments on which a function decides what to do: those that a clause takes apart or tests, and those
+  that a `case` or an `if` in its code looks at directly. All of them when none is found.
+
+      iex> program = Sequent.Program.new()
+      iex> Sequent.Shapes.decisive(program, {:new, Keyword, :fetch, 2})
+      [0, 1]
+      iex> Sequent.Shapes.decisive(program, {:new, List, :first, 2})
+      [0]
+  """
+  @spec decisive(Program.t(), Program.function_id()) :: [non_neg_integer()]
+  def decisive(program, {side, module, name, arity} = function) do
+    Program.remember(program, {:decisive, side, module, name, arity}, fn ->
+      positions =
+        for clause <- Program.clauses(program, function) || [], at <- decisive(clause), do: at
+
+      if positions == [],
+        do: Enum.to_list(0..(arity - 1)//1),
+        else: positions |> Enum.uniq() |> Enum.sort()
+    end)
+  end
+
+  defp decisive({_, patterns, guards, body}) do
+    {_, looked_at} = Macro.prewalk(body, [], &{&1, looked_at(&1) ++ &2})
+    tested = variables(guards) ++ looked_at
+
+    for {pattern, at} <- Enum.with_index(patterns),
+        not variable?(pattern) or Reader.variable(pattern) in tested,
+        do: at
+  end
+
+  # A `case` over a call of another function does not decide by the arguments themselves.
+  defp looked_at({:case, _, [subject, _]}),
+    do: if(plain?(subject), do: variables(subject), else: [])
+
+  defp looked_at(_), do: []
+
+  defp plain?({{:., _, [:erlang, _]}, _, arguments}), do: Enum.all?(arguments, &plain?/1)
+  defp plain?({left, right}), do: plain?(left) and plain?(right)
+  defp plain?({:{}, _, elements}), do: Enum.all?(elements, &plain?/1)
+  defp plain?(term), do: variable?(term) or not is_tuple(term)
+
+  defp variables(code) do
+    {_, found} =
+      Macro.prewalk(code, [], fn node, found ->
+        {node, if(variable?(node), do: [Reader.variable(node) | found], else: found)}
+      end)
+
+    found
+  end
 
   # -- Patterns ----------------------------------------------------------------------------------
 

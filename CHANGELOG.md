@@ -17,4 +17,15 @@ and the kind of claim to check again.
   returns what the `@spec` says.
 - A function that calls itself is proved to return when some measure of its arguments gets smaller: the
   size of a list or a tree, the length of a binary, an integer, or the distance between two.
+- `use Sequent` adds contracts and laws to a module: `@requires`, `@ensures`, `@trusted`, `law` and `defghost`. They leave no
+  trace in the machine code.
+- `mix sequent` checks them, together with "never raises" and "keeps its `@spec`" for each public function. It runs
+  every claim on random input first and shows the smallest input that breaks it. What is left is proved, by induction where
+  a function calls itself.
+- Of the inputs that are tried, a quarter have only small numbers, so that two of them are often equal.
+- Missing steps of a proof are looked for: equations that hold in all runs are proved first and then used.
+- A law can use other laws of its module: `law sort_sorts(xs :: [integer()]), uses: [:insert_keeps_order], do: ...`.
+- A general `@spec`, such as `[a]`, is also believed and checked for the types with which a function is called.
+- Nothing is proved about a function that never returned in any run, and nothing that was refuted is taken for granted in
+  another proof.
 - `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.

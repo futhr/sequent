@@ -4,6 +4,7 @@ defmodule Sequent.GenerateTest do
 
   alias Sequent.Generate
   alias Sequent.Program
+  alias Sequent.Test.Theory
   alias Sequent.Types.Form
   alias Sequent.Types.Member
 
@@ -66,6 +67,17 @@ defmodule Sequent.GenerateTest do
     scope = Form.scope(:new, Macro)
     {:ok, values} = Generate.values(program, [{{:user_type, 0, :t, []}, scope}], count: 300)
     assert Enum.any?(values, fn [value] -> is_tuple(value) end)
+  end
+
+  test "a type ends when none of its values is without parts" do
+    program = Program.new(own: [Theory])
+    [{[expression], _, _}] = Program.signatures(program, {:new, Theory, :value, 1})
+    type = {expression, Form.scope(:new, Theory)}
+
+    {:ok, values} = Generate.values(program, [type], count: 300)
+    assert length(values) == 300
+    assert Enum.any?(values, &match?([{:sum, {:sum, _, _}, _}], &1))
+    assert Enum.max(for value <- values, do: :erts_debug.flat_size(value)) < 5_000
   end
 
   test "a type that is not understood has no values", %{program: program} do

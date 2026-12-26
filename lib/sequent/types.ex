@@ -52,6 +52,13 @@ defmodule Sequent.Types do
   """
   @spec input(State.t(), Form.typed()) :: {Value.t(), State.t()}
   def input(state, type) do
+    {value, condition, state} = some(state, type)
+    {value, State.fact(state, condition)}
+  end
+
+  @doc "Like `input/2`, but the condition that the value has the type is given, and not said as a fact."
+  @spec some(State.t(), Form.typed()) :: {Value.t(), Term.t(), State.t()}
+  def some(state, type) do
     {value, state} =
       case Form.of(state.program, type) do
         # The kind is known at once, so arithmetic on it needs no case for floats.
@@ -65,8 +72,26 @@ defmodule Sequent.Types do
       end
 
     {condition, state} = assume(state, type, value)
-    {value, State.fact(state, condition)}
+    {shape, state} = said(state, value)
+    {value, Term.all([shape, condition]), state}
   end
+
+  # What is known about a value is not asked about, so it would never be said in a question. But the same value can come back
+  # as a part of another one, about which nothing is known.
+  defp said(state, %Value{known: {:map_of, _}, term: term}), do: {Term.is(:M, term), state}
+
+  defp said(state, %Value{known: {:literal, literal}, term: term}) do
+    {value, state} = State.literal(state, literal)
+    {Term.equal(term, value.term), state}
+  end
+
+  defp said(state, %Value{known: {:tuple, values}, term: term}) do
+    {conditions, state} = Enum.map_reduce(values, state, &said(&2, &1))
+    size = tuple_parts(Value.new(term), length(values)).condition
+    {Term.all([Term.is(:T, term), size | conditions]), state}
+  end
+
+  defp said(state, _), do: {true, state}
 
   @doc """
   The same value, taken to be any pure function that returns for all arguments of its type. When the type is not written

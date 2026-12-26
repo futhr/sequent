@@ -19,6 +19,8 @@ decision is changed by a new note, not by editing an old one.
 | [R.12](R.12-separate-program-or-inside-the-vm.md) | Should the engine run inside the VM? | No. Separate programs, kept alive |
 | [R.13](R.13-induction-on-open-values.md) | Does induction need typed values? | No. One form of value for everything |
 | [R.14](R.14-comparing-versions-on-public-history.md) | How often does comparing versions give an answer? | For half of the edits. It stays, and induction comes next |
+| [R.15](R.15-facts-found-by-running.md) | Can the prover find a missing step on its own? | Yes. By running the code, and proving what it sees |
+| [R.16](R.16-claims-about-ordinary-code.md) | Does it prove claims about money, permissions and maps? | Yes, after six ordinary gaps were closed |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).

@@ -38,6 +38,10 @@ defmodule Sequent.Engine.Session do
   @spec forgive(t()) :: t()
   def forgive(session), do: %{session | exhausted: 0}
 
+  @doc "Starts counting again at one, so that no question gets a second attempt with more steps."
+  @spec sparing(t()) :: t()
+  def sparing(session), do: %{session | exhausted: 1}
+
   @typedoc """
   What the engine said about a question.
 
@@ -80,7 +84,8 @@ defmodule Sequent.Engine.Session do
   @doc """
   Asks one question: a complete problem that ends with a single `(check-sat)`.
 
-  `:deadline`, in monotonic milliseconds, refuses a question whose time has already passed.
+  `:deadline`, in monotonic milliseconds, refuses a question whose time has already passed. `:steps` is the counted limit
+  for this question, when it is not that of the session.
   """
   @spec ask(t(), iodata(), keyword()) :: {answer(), t()}
   def ask(session, problem, opts \\ []) do
@@ -92,10 +97,13 @@ defmodule Sequent.Engine.Session do
       deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
 
       session.port
-      |> send_and_wait([problem, "\n(echo \"", tag, "\")\n"], tag, deadline)
+      |> send_and_wait([limit(opts[:steps]), problem, "\n(echo \"", tag, "\")\n"], tag, deadline)
       |> interpret(session, deadline)
     end
   end
+
+  defp limit(nil), do: []
+  defp limit(steps), do: ["(set-option :rlimit-per ", Integer.to_string(steps), ")\n"]
 
   @doc "Ends the engine. The session can still be used, and starts a new one."
   @spec stop(t()) :: t()

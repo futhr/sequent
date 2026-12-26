@@ -104,11 +104,7 @@ defmodule Sequent.Against.Comparison do
     leads_to = if look_below?, do: below.(state.assumed), else: state.assumed
     same = for other <- leads_to, other != function, do: {:same, other}
 
-    specs =
-      for {_, module, name, arity} <- state.trusted,
-          uniq: true,
-          do: {:spec, {module, name, arity}}
-
+    specs = state.trusted |> Enum.map(&Specs.assumption/1) |> Enum.uniq()
     Enum.sort(same) ++ Enum.sort(specs)
   end
 

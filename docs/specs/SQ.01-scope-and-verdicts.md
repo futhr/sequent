@@ -77,6 +77,7 @@ An `unknown` has one of these kinds:
 | `never_returns` | No allowed input returns, so the claim says nothing |
 | `callee_requires` | A call may break the `@requires` of what it calls |
 | `empty_requires` | No input passes, or the assumptions contradict each other |
+| `refuted_assumption` | A proof was found, but it takes something for granted that failed for a real input |
 | `not_checkable` | The `@spec` to be proved has a part that Sequent cannot read in full |
 | `not_confirmed` | The engine gave an example, and the real code did not fail on it |
 | `unsupported` | The module cannot be read |
@@ -194,6 +195,7 @@ flowchart LR
 | `Sequent.Primitives`, `.Lists`, `.Maps` | Models of Erlang's built-in and library functions | SQ.03 |
 | `Sequent.Models` | One step of library functions that go through a list, for proofs by induction | SQ.05 |
 | `Sequent.Types`, `.Form`, `.Member` | A `@spec` as an assumption, as a goal, and as a test of a real value | SQ.04 |
+| `Sequent.Types.Generic` | A general `@spec`, read for the types at hand | SQ.04 |
 | `Sequent.Specs` | When a `@spec` may be believed | SQ.06 |
 | `Sequent.Term` | The terms that a question is made of | SQ.04 |
 | `Sequent.Value` | A term, and what is already known about it | SQ.04 |
@@ -203,6 +205,8 @@ flowchart LR
 | `Sequent.Runner` | Runs pure code within limits | SQ.05 |
 | `Sequent.Goal` | A claim about all values of some variables, read for them or for smaller ones | SQ.05 |
 | `Sequent.Induction` | The fixed list of inductions | SQ.05 |
+| `Sequent.Facts`, `.Search` | Equations between functions: found by running them, proved, and said where they are of use | SQ.05 |
+| `Sequent.Check` | One run of all claims of some modules, for the command and for tests | SQ.09 |
 | `Sequent.Laws` | Answers what was written, and settles what the proofs lean on | SQ.05, SQ.06 |
 | `Sequent.Termination`, `.Measure` | Which functions return, and the numbers that show it | SQ.06 |
 | `Sequent.Engine`, `.Session`, `.Command`, `.Pinned`, `.Setup` | cvc5 and Ethos: sessions, versions, installation | SQ.07 |

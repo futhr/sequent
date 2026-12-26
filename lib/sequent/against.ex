@@ -82,7 +82,7 @@ defmodule Sequent.Against do
          :ok <- if(aliases == %{}, do: :ok, else: Identity.index(program, aliases)),
          {:ok, first} <- each(rest, opts, &try_ways(program, &1, @ways, &2)),
          {:ok, second} <- again(program, first, opts),
-         {:ok, kept} <- settle_specs(program, second, opts) do
+         {:ok, %{kept: kept}} <- settle_specs(program, second, opts) do
       answers = finish(program, second, kept)
       runs = Map.new(trials, fn {function, trial} -> {function, trial.runs} end)
       counted = Enum.map(answers, &%{&1 | runs: runs[elem(&1.claim, 1)]})

@@ -57,7 +57,18 @@ defmodule Sequent.State do
     made: [],
     too_big: MapSet.new(),
     types: %{unchecked: [], parts: 0, open: [], opened: MapSet.new(), members: %{}},
-    equations: %{split: MapSet.new(), read: %{}, unfolded: [], conditions: %{}, ensured: []}
+    equations: %{
+      split: MapSet.new(),
+      read: %{},
+      unfolded: [],
+      conditions: %{},
+      ensured: [],
+      same: %{},
+      facts: [],
+      laws: [],
+      asked: nil,
+      products: %{seen: [], by: []}
+    }
   ]
 
   @typedoc """
@@ -101,7 +112,8 @@ defmodule Sequent.State do
     * `fuel` - steps left; `settings` - what was asked for, see `new/2`;
     * `side`, `module`, `function`, `line` - where the code stands that is being read;
     * `env` - the values of variables; `stack` - the functions that are being read;
-    * `trusted`, `assumed` - the functions whose `@spec` was believed, and those that were taken to behave the same;
+    * `trusted`, `assumed` - the functions whose `@spec` was believed, in general or for some types, and those that were
+      taken to behave the same;
     * `items`, `facts` - the lines of the problem; `literals`, `atoms`, `functions` - the numbers and symbols
       handed out;
     * `unknowns`, `sites`, `walks` - what was not understood, what may raise, and which values were walked by
@@ -112,8 +124,10 @@ defmodule Sequent.State do
     * `types` - what `Sequent.Types` notes: parts of a type that were not understood, how many may still be read, the types
       that are being read, and the values of which a type is known;
     * `equations` - the values that may be split into their shapes, the calls whose equation is there already, for each
-      of them the calls that the function makes to itself, what `@requires` says about the arguments of a call, and the
-      functions whose `@ensures` was believed.
+      of them the calls that the function makes to itself, what `@requires` says about the arguments of a call, the
+      functions whose `@ensures` was believed, which values were compared, see `note_same/3`, the facts that were used, the
+      laws that were taken to hold, the claim that was proved, and which numbers were multiplied or divided by, see
+      `Sequent.Primitives.Products`.
   """
   @type t :: %__MODULE__{}
 
@@ -123,6 +137,7 @@ defmodule Sequent.State do
     repeatable: false,
     assume: :nothing,
     trust_specs: false,
+    generic_specs: false,
     trust_ends: false,
     trust_ensures: false,
     distrusted_specs: [],
@@ -143,6 +158,7 @@ defmodule Sequent.State do
     * `:repeatable` - is the outside world asked in the same way by two versions?
     * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
     * `:trust_specs` - is a `@spec` of the project believed?
+    * `:generic_specs` - is a general `@spec` also believed for the types at hand, see `Sequent.Types.Generic`?
     * `:trust_ends` - is a function of the project taken to return for all arguments that its `@spec` allows?
     * `:trust_ensures` - is a function of the project taken to keep its `@ensures`? This can also be a set of functions;
     * `:distrusted_specs`, `:distrusted_ends`, `:distrusted_ensures` - functions for which these three are not done;
@@ -602,6 +618,31 @@ defmodule Sequent.State do
     if call in state.calls, do: state, else: %{state | calls: [call | state.calls]}
   end
 
+  @doc """
+  Remembers that two values can be the same. This is a hint where to look for a use of a fact, see `Sequent.Facts`. Nothing
+  is concluded from it.
+  """
+  @spec note_same(t(), Value.t(), Value.t()) :: t()
+  def note_same(%{settings: %{equations: false}} = state, _, _), do: state
+
+  def note_same(state, a, %Value{known: {:either, _, yes, no}}),
+    do: state |> note_same(a, yes) |> note_same(a, no)
+
+  def note_same(state, a, b) do
+    same =
+      if a.term == b.term,
+        do: state.equations.same,
+        else: state.equations.same |> beside(a.term, b) |> beside(b.term, a)
+
+    put_in(state.equations.same, same)
+  end
+
+  defp beside(same, term, value) do
+    Map.update(same, term, [value], fn values ->
+      if Enum.any?(values, &(&1.term == value.term)), do: values, else: [value | values]
+    end)
+  end
+
   @doc "A value that can be anything, and the reason why."
   @spec unknown(t(), term()) :: {Value.t(), t()}
   def unknown(state, what) do
@@ -771,11 +812,13 @@ defmodule Sequent.State do
   @doc """
   Reads something as if it stood alone, and as if the program did not do it.
 
-  Gives the value and the condition that it does not return. This is only right for something pure.
+  Gives the value and the condition that it does not return. This is only right for something pure. When the result is used
+  only under some condition, that can be told, and is then known while it is read.
   """
-  @spec apart(t(), (t() -> {Value.t(), t()})) :: {Value.t(), Term.t(), t()}
-  def apart(state, fun) do
-    {value, inner} = fun.(%{state | raised: false, before: false, path: []})
+  @spec apart(t(), (t() -> {Value.t(), t()}), Term.t()) :: {Value.t(), Term.t(), t()}
+  def apart(state, fun, condition \\ true) do
+    path = if condition == true, do: [], else: [condition]
+    {value, inner} = fun.(%{state | raised: false, before: false, path: path})
 
     {value, inner.raised,
      %{

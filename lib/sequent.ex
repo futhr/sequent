@@ -34,6 +34,7 @@ defmodule Sequent do
   | `@ensures expr` | what the function promises; it can also use `result` |
   | `law name(x :: type) do ... end` | something that holds for all values, about one function or several |
   | `law name(x :: type), requires: expr do ... end` | the same, for the values that pass a condition |
+  | `law name(x :: type), uses: [:other] do ... end` | the same, proved with the help of other laws of this module |
   | `defghost name(x), do: expr` | a helper for contracts and laws |
   | `@trusted "reason"` | no proof for the next function; what relies on it is `proved_if` |
 
@@ -44,6 +45,19 @@ defmodule Sequent do
 
   The names of the arguments come from the function head. Without a head they come from the clauses, as long as these
   agree. A leading underscore does not count.
+
+  ## When a law needs another one
+
+  Many laws are proved without help, because missing steps are looked for. When one stays open, write down the step that you
+  would explain to a colleague, and name it:
+
+      law insert_keeps_order(x :: integer(), xs :: [integer()]), requires: sorted?(xs) do
+        sorted?(insert(x, xs))
+      end
+
+      law sort_sorts(xs :: [integer()]), uses: [:insert_keeps_order], do: sorted?(sort(xs))
+
+  The named law is proved too. If it cannot be, the answer says that everything depends on it.
 
   ## Options
 

@@ -21,7 +21,7 @@ defmodule Sequent.Contract do
   @enforce_keys [:kind, :module, :name, :arity, :index, :function, :line]
   defstruct [:kind, :module, :name, :arity, :index, :function, :line, :text]
 
-  @type kind :: :requires | :ensures | :trusted | :law | :law_requires
+  @type kind :: :requires | :ensures | :trusted | :law | :law_requires | :law_uses
 
   @typedoc """
   Something that was written. `name` and `arity` are those of the function or the law, `function` is where its expression is
@@ -86,6 +86,18 @@ defmodule Sequent.Contract do
     Map.get(by_function, {name, arity, kind}, [])
   end
 
+  @doc "The names of the laws that a law says it uses."
+  @spec uses(Program.t(), t()) :: [atom()]
+  def uses(program, %{kind: :law} = law) do
+    for used <- of(program, {:new, law.module, law.name, law.arity}, :law_uses),
+        {_, [], [], names} <- Program.clauses(program, used.function),
+        name <- last(names),
+        do: name
+  end
+
+  defp last({:__block__, _, expressions}), do: List.last(expressions)
+  defp last(expression), do: expression
+
   @doc """
   Takes the text of an expression out of the function in which it is kept. The rest is what it means.
   """
@@ -146,6 +158,7 @@ defmodule Sequent.Contract do
       Module.put_attribute(__MODULE__, :sequent_waiting, [])
       Module.put_attribute(__MODULE__, :sequent_functions, [])
       Module.put_attribute(__MODULE__, :sequent_laws, [])
+      Module.put_attribute(__MODULE__, :sequent_uses, [])
       @on_definition unquote(__MODULE__)
       @before_compile unquote(__MODULE__)
       unquote(keep(@options, [], Keyword.take(opts, [:check]), env.line))
@@ -213,9 +226,8 @@ defmodule Sequent.Contract do
         {name, meta, _} -> {name, meta, []}
       end
 
-    if Keyword.keys(opts) -- [:requires, :do] != [] or not Keyword.has_key?(opts, :do),
-      do: error(env, meta, "a law has a body, and knows only the option :requires.")
-
+    check_law(env, meta, opts)
+    uses = Keyword.get(opts, :uses, [])
     {variables, types} = arguments |> Enum.map(&typed_argument(env, meta, &1)) |> Enum.unzip()
     law = %{name: name, arity: length(variables), variables: variables, types: types}
     line = meta[:line] || env.line
@@ -226,9 +238,31 @@ defmodule Sequent.Contract do
         else: [law: :do]
 
     quote do
-      unquote(__MODULE__).note_law(__ENV__, unquote(line), unquote({name, law.arity}))
+      unquote(__MODULE__).note_law(
+        __ENV__,
+        unquote(line),
+        unquote({name, law.arity}),
+        unquote(uses)
+      )
+
       unquote_splicing(for {kind, option} <- kinds, do: keep_law(law, kind, opts[option], line))
+      unquote(if uses != [], do: keep(kept_name(:law_uses, name, law.arity, 0), [], uses, line))
     end
+  end
+
+  defp check_law(env, meta, opts) do
+    if Keyword.keys(opts) -- [:requires, :uses, :do] != [] or not Keyword.has_key?(opts, :do),
+      do: error(env, meta, "a law has a body, and knows only the options :requires and :uses.")
+
+    uses = Keyword.get(opts, :uses, [])
+
+    if not is_list(uses) or not Enum.all?(uses, &is_atom/1),
+      do:
+        error(
+          env,
+          meta,
+          "`uses:` is a list with the names of other laws, as in `uses: [:adds_up]`."
+        )
   end
 
   defp typed_argument(_, _, {:"::", _, [{name, _, context} = variable, type]})
@@ -256,8 +290,8 @@ defmodule Sequent.Contract do
 
   # Two laws with one name would be two clauses of one function, and the second would never be looked at.
   @doc false
-  @spec note_law(Macro.Env.t(), non_neg_integer(), {atom(), arity()}) :: :ok
-  def note_law(env, line, {name, arity} = law) do
+  @spec note_law(Macro.Env.t(), non_neg_integer(), {atom(), arity()}, [atom()]) :: :ok
+  def note_law(env, line, {name, arity} = law, uses) do
     laws = Module.get_attribute(env.module, :sequent_laws)
 
     if law in laws,
@@ -269,6 +303,37 @@ defmodule Sequent.Contract do
         )
 
     Module.put_attribute(env.module, :sequent_laws, [law | laws])
+    noted = Module.get_attribute(env.module, :sequent_uses)
+    Module.put_attribute(env.module, :sequent_uses, [{name, line, uses} | noted])
+  end
+
+  # A law that rested on itself, directly or through others, would prove anything.
+  defp check_uses(env) do
+    noted = env.module |> Module.get_attribute(:sequent_uses) |> Enum.reverse()
+    names = for {name, _, _} <- noted, do: name
+
+    for {name, line, uses} <- noted, used <- uses, used not in names do
+      error(
+        env,
+        [line: line],
+        "the law #{name} uses #{used}, and there is no law with that name in this module."
+      )
+    end
+
+    for {name, line, uses} <- noted, name in reached(uses, noted, []) do
+      error(env, [line: line], "the law #{name} uses itself, directly or through other laws.")
+    end
+  end
+
+  defp reached([], _, seen), do: seen
+
+  defp reached([name | rest], noted, seen) do
+    if name in seen do
+      reached(rest, noted, seen)
+    else
+      next = for {^name, _, uses} <- noted, used <- uses, do: used
+      reached(next ++ rest, noted, [name | seen])
+    end
   end
 
   @doc false
@@ -348,6 +413,8 @@ defmodule Sequent.Contract do
   defmacro __before_compile__(env) do
     with [{kind, meta, _} | _] <- Module.get_attribute(env.module, :sequent_waiting),
          do: error(env, meta, "there is no function after this @#{kind}.")
+
+    check_uses(env)
 
     for {{name, arity}, contracts, clauses} <-
           env.module |> Module.get_attribute(:sequent_functions) |> Enum.reverse(),

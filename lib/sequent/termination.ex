@@ -38,7 +38,7 @@ defmodule Sequent.Termination do
   alias Sequent.Types.Form
 
   @typedoc "What a function needs in order to return: other functions that do, and `@spec`s that hold."
-  @type needs :: %{ends: [Program.function_id()], specs: [Program.function_id()]}
+  @type needs :: %{ends: [Program.function_id()], specs: [Specs.id()]}
 
   @doc """
   Checks functions, then the functions they lean on, and so on.
@@ -62,7 +62,17 @@ defmodule Sequent.Termination do
       ensured = Keyword.get(opts, :ensured, false)
 
       ask = fn function, session ->
-        check(program, function, Session.forgive(session), ensured)
+        key = {:returns, function, ensured}
+
+        case Program.recall(program, key) do
+          {:ok, needs} ->
+            {needs, session}
+
+          :error ->
+            {needs, session} = check(program, function, Session.forgive(session), ensured)
+            Program.put(program, key, needs)
+            {needs, session}
+        end
       end
 
       with {:ok, results} <- Engine.map(missing, opts, ask) do
@@ -112,7 +122,14 @@ defmodule Sequent.Termination do
 
   defp check_one(program, {side, module, _, _} = function, {types, _, bounds}, ensured, session) do
     scope = Form.scope(side, module, bounds)
-    state = State.new(program, trust_specs: true, trust_ends: true, trust_ensures: ensured)
+
+    state =
+      State.new(program,
+        trust_specs: true,
+        generic_specs: true,
+        trust_ends: true,
+        trust_ensures: ensured
+      )
 
     {arguments, state} =
       Enum.map_reduce(types, %{state | side: side, module: module}, fn type, state ->

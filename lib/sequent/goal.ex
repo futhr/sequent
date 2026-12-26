@@ -30,12 +30,14 @@ defmodule Sequent.Goal do
     :file,
     :line,
     :text,
-    names: []
+    names: [],
+    uses: []
   ]
 
   @typedoc """
   `requires` and `body` are the functions that hold the expressions, and `clauses` is the code of the body. `function` is
-  the one that an `@ensures` belongs to. `text` is the expression as source, and `names` are those of the variables.
+  the one that an `@ensures` belongs to. `text` is the expression as source, and `names` are those of the variables. `uses` are the names of
+  other laws of the module that may be used in a proof.
   """
   @type t :: %__MODULE__{
           claim: Sequent.Answer.claim(),
@@ -48,7 +50,8 @@ defmodule Sequent.Goal do
           file: String.t() | nil,
           line: non_neg_integer() | nil,
           text: String.t() | nil,
-          names: [String.t()]
+          names: [String.t()],
+          uses: [atom()]
         }
 
   @typedoc """
@@ -78,6 +81,7 @@ defmodule Sequent.Goal do
         file: Program.file(program, :new, contract.module),
         line: contract.line,
         text: contract.text,
+        uses: if(kind == :law, do: Contract.uses(program, contract), else: []),
         names: names(program, contract)
       }
     end
@@ -134,11 +138,14 @@ defmodule Sequent.Goal do
     end)
   end
 
-  @doc "Reads the claim for some values. Nothing that it does is part of what the state goes through."
-  @spec read(State.t(), t(), [Value.t()]) :: {reading(), State.t()}
-  def read(state, goal, values) do
+  @doc """
+  Reads the claim for some values. Nothing that it does is part of what the state goes through. When the reading is used only
+  under a condition, such as that the values have their types, that is known while the claim is read.
+  """
+  @spec read(State.t(), t(), [Value.t()], Term.t()) :: {reading(), State.t()}
+  def read(state, goal, values, condition \\ true) do
     {given, state} = Call.all_true(state, goal.requires, values, :requires)
-    {value, raised, state} = State.apart(state, &body(&1, goal, values))
+    {value, raised, state} = State.apart(state, &body(&1, goal, values), condition)
     {yes, state} = State.literal(state, true)
     {%{given: given, returns: Term.negate(raised), holds: Value.same(value, yes)}, state}
   end

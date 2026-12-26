@@ -13,6 +13,7 @@ defmodule Sequent.Primitives do
   alias Sequent.Eval
   alias Sequent.Primitives.Lists
   alias Sequent.Primitives.Maps
+  alias Sequent.Primitives.Products
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
@@ -69,6 +70,7 @@ defmodule Sequent.Primitives do
   defp erlang(state, name, 2, [x, y]) when name in [:+, :-, :*] do
     integers = Term.all([Value.is(:I, x), Value.is(:I, y)])
     exact = {:I, [{name, [int(x), int(y)]}]}
+    state = if name == :*, do: Products.multiplied(state, int(x), int(y)), else: state
 
     if integers == true do
       named(state, exact)
@@ -88,6 +90,7 @@ defmodule Sequent.Primitives do
     quotient = {:quot, [int(x), int(y)]}
     result = if name == :div, do: quotient, else: {:-, [int(x), {:*, [int(y), quotient]}]}
     fits = Term.all([Value.is(:I, x), Value.is(:I, y), Term.negate(Term.equal(int(y), 0))])
+    state = Products.divided(state, int(y))
     {value, state} = named(state, {:I, [result]})
     {value, State.raise_if(state, Term.negate(fits), {:arithmetic, name})}
   end
@@ -133,7 +136,7 @@ defmodule Sequent.Primitives do
   defp erlang(state, :min, 2, [x, y]), do: State.choose(state, less(y, x), y, x)
 
   defp erlang(state, name, 2, [x, y]) when name in [:"=:=", :"=/=", :==, :"/="] do
-    state = state |> State.note_map(x) |> State.note_map(y)
+    state = state |> State.note_map(x) |> State.note_map(y) |> State.note_same(x, y)
     same = if name in [:"=:=", :"=/="], do: Value.same(x, y), else: loosely_same(x, y)
     State.boolean(state, if(name in [:"=:=", :==], do: same, else: Term.negate(same)))
   end

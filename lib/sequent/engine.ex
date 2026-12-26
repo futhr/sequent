@@ -27,15 +27,25 @@ defmodule Sequent.Engine do
 
   A question that uses up the counted limit of the session is asked once more with ten times that limit. This is done by
   the program that writes the proof, so a success needs no further step. `retry: false` leaves it out.
+
+  With `certificate: :later` the answer is `:proved` as soon as the engine says so. Then the caller owes a call of
+  `certified?/2` before anything is built on it that is shown to anybody.
   """
   @spec prove(Session.t(), iodata(), keyword()) :: {outcome(), Session.t()}
   def prove(session, problem, opts \\ []) do
+    later? = opts[:certificate] == :later
+
     case Session.ask(session, problem, opts) do
+      {:closed, session} when later? -> {:proved, session}
       {:closed, session} -> {certify(problem, opts, :open), session}
       {:budget, session} -> {retry(problem, opts), session}
       {answer, session} -> {answer, session}
     end
   end
+
+  @doc "Is there an accepted certificate for a question that the engine closed?"
+  @spec certified?(iodata(), keyword()) :: boolean()
+  def certified?(problem, opts \\ []), do: certify(problem, opts, :open) == :proved
 
   defp retry(problem, opts) do
     if Keyword.get(opts, :retry, true), do: certify(problem, opts, :budget), else: :budget

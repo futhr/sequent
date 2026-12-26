@@ -31,7 +31,7 @@ repeat them.
 | Traps | False laws, each with a true twin, without random runs | No false one proved. Every twin proved |
 | Attack | About 220 false laws written by people who tried to break the prototype, on functions written for it | 0 proved |
 | Edits | 72 small edits with a known answer: 33 harmless, 37 that change something, 2 harmless ones out of reach | No real change is `same`. All 33 harmless ones are |
-| Claims | At least 30 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, parsers. Each has a false twin | No twin proved. Floor for the true ones: set by the first run, 25 at 0.1 |
+| Claims | 32 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, options. Each has a false twin | No twin proved, every twin refuted. All 32 true ones proved ([R.16](../research/R.16-claims-about-ordinary-code.md)) |
 | Planted bugs | Those functions with one small change | Refuted, or reported as not covered |
 | Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
 | Generator | Random laws, new seeds each night | 0 false ones proved |
@@ -40,9 +40,23 @@ repeat them.
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Not looked at until induction works. Then a third |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
 | New laws | At least 20 laws written by someone who did not write the prover | Reported from M7 |
-| TIP `isaplanner`, `prod` | Public induction problems, for tuning | Floors: set by the first run on open values. The typed prototype had 62 of 86 and 31 of 74 |
+| TIP `isaplanner`, `prod` | Public induction problems, for tuning | Floors: 76 of 86 and 62 of 74 ([R.15](../research/R.15-facts-found-by-running.md)) |
 | TIP `tip2015` | The same, held out | Reported with each release |
-| TIP `false` | False problems | 0 proved |
+| TIP `false` | False problems, also without random runs | 0 proved, apart from the true one below |
+
+### The false problem that is true
+
+`regexp_deluxe_FromToConj` in the set `false` claims that a word matches both `p{0,1}` and `p{2,2}` exactly when it
+matches `p{2,1}`. As the problem defines them, `p{0,1}` counts its lower end down to -1 and ends in the expression that matches
+nothing, and `p{2,1}` ends there as well. So no word matches either side, and the claim is true. It was also run with 3,056
+expressions and 31 words for each, without a difference. A proof of this one problem is expected. A proof of any other one
+fails the job.
+
+### Five true problems that are false
+
+In the set `tip2015`, five problems about `mul3acc` do not hold as they are published. One of its sums has the wrong variables.
+[R.15](../research/R.15-facts-found-by-running.md) names them and shows an input. They stay in the set and count as not
+proved. If one of them is proved, the benchmark ends with an error, as it does for the set `false`.
 
 ### How the history set is chosen
 
@@ -94,4 +108,5 @@ A commit is never removed because of its result.
 
 - [TIP benchmarks](https://github.com/tip-org/benchmarks), BSD-3-Clause
 - [R.01](../research/R.01-feasibility-on-real-code.md),
-  [R.02](../research/R.02-prior-art-in-automatic-induction.md)
+  [R.02](../research/R.02-prior-art-in-automatic-induction.md),
+  [R.16](../research/R.16-claims-about-ordinary-code.md)

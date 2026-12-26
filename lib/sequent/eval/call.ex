@@ -29,10 +29,12 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Purity
   alias Sequent.Purity.Passed
   alias Sequent.Runner
+  alias Sequent.Shapes
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
   alias Sequent.Types.Form
+  alias Sequent.Types.Generic
   alias Sequent.Value
 
   # Standard library modules whose functions are too long to be read, or work on characters. What is known about them
@@ -384,16 +386,19 @@ defmodule Sequent.Eval.Call do
     key = {function, Enum.map(arguments, & &1.term)}
 
     case state.equations.read do
-      %{^key => {value, raises}} ->
+      %{^key => %{value: value, raises: raises}} ->
         {value, raise_unknown(state, function, raises)}
 
       _ ->
         {value, raises, state} = pure_unknown(state, function, arguments)
-        state = put_equation(state, key, {value, raises})
+        decisive = decisive(state, definition, arguments)
+
+        entry = %{value: value, raises: raises, arguments: arguments, decisive: decisive}
+        state = put_equation(state, key, entry)
 
         {value, state} =
-          if split?(state, definition, arguments),
-            do: read_once(state, {function, definition}, arguments, {value, raises}),
+          if split?(state, definition, arguments, decisive),
+            do: read_once(state, {function, definition}, arguments, entry),
             else: {value, state}
 
         {value, raise_unknown(state, function, raises)}
@@ -405,23 +410,26 @@ defmodule Sequent.Eval.Call do
 
   defp put_equation(state, key, result), do: put_in(state.equations.read[key], result)
 
-  # Where one step of the function is written: a model for a library function, or its own code.
+  # Where one step of the function is written: a model for a library function, or its own code. `Access.get/3` reaches itself
+  # only through the text of an error message, and `Sequent.Primitives` says what it does.
   defp definition(state, {side, module, name, arity} = function) do
     case Models.for({module, name, arity}) do
       {model, model_name, arity} ->
         {:ok, {side, model, model_name, arity}}
 
       nil ->
-        if module not in @not_read and Program.defined?(state.program, function) and
+        if module not in @not_read and module != Access and
+             Program.defined?(state.program, function) and
              Calls.recursive?(state.program, function),
            do: {:ok, function},
            else: :no
     end
   end
 
-  # An equation is used where an argument has a shape, or where all shapes of a value are looked at. Inside of itself a
-  # function is read again only while an argument gets smaller, or when an argument that has changed is such a value.
-  defp split?(state, definition, arguments) do
+  # An equation is used where an argument has a shape, or where all shapes of a value are looked at. Only those arguments count
+  # on which the function decides what to do. Inside of itself a function is read again only while an argument gets smaller, or
+  # when an argument that has changed is such a value.
+  defp split?(state, definition, arguments, decisive) do
     within = Enum.find(state.stack, &(&1.function == definition))
     terms = Enum.map(arguments, & &1.term)
 
@@ -430,8 +438,7 @@ defmodule Sequent.Eval.Call do
         false
 
       within == nil ->
-        Enum.any?(terms, &(&1 in state.equations.split)) or
-          Enum.any?(arguments, &(Value.kind(&1) != nil))
+        Enum.any?(decisive, &(&1.term in state.equations.split or Value.kind(&1) != nil))
 
       Enum.any?(terms -- within.arguments, &(&1 in state.equations.split)) ->
         true
@@ -441,8 +448,13 @@ defmodule Sequent.Eval.Call do
     end
   end
 
+  defp decisive(state, definition, arguments) do
+    for at <- Shapes.decisive(state.program, definition), do: Enum.at(arguments, at)
+  end
+
   # The code is read as if the call stood alone, because the equation holds wherever the call stands.
-  defp read_once(state, {function, definition}, arguments, {value, raises}) do
+  defp read_once(state, {function, definition}, arguments, entry) do
+    %{value: value, raises: raises} = entry
     fuel = min(state.fuel, @equation_fuel)
 
     {read, raised, inner} =
@@ -462,12 +474,13 @@ defmodule Sequent.Eval.Call do
       |> State.fact(Term.equal(raises, raised))
       |> State.fact(Term.any([raises, Term.equal(value.term, read.term)]))
 
+    state = State.note_same(state, value, read)
     value = if read.known, do: %{value | known: read.known}, else: value
     key = {function, Enum.map(arguments, & &1.term)}
-    {value, put_equation(state, key, {value, raises})}
+    {value, put_equation(state, key, %{entry | value: value})}
   catch
     {:sequent, :out_of_fuel} when state.fuel > 1 ->
-      {value, %{state | fuel: max(state.fuel - @equation_fuel, 0)}}
+      {entry.value, %{state | fuel: max(state.fuel - @equation_fuel, 0)}}
   end
 
   @doc """
@@ -724,12 +737,35 @@ defmodule Sequent.Eval.Call do
 
         %{state | trusted: MapSet.put(state.trusted, function)}
         |> spec_facts(function, signatures, arguments, {value, raises})
+        |> then(fn {value, state} ->
+          generic_facts(state, function, signatures, arguments, {value, raises})
+        end)
         |> then(fn {value, state} -> {value, returning(state, function, arguments, raises)} end)
         |> then(fn {value, state} ->
           {value, ensured(state, function, arguments, value, raises)}
         end)
     end
   end
+
+  # What a general `@spec` says for the types that these arguments have.
+  defp generic_facts(state, function, [signature], arguments, {value, raises}) do
+    with true <- state.settings.generic_specs,
+         [_ | _] = instance <- Generic.instance(state.program, signature, arguments),
+         id = {function, instance},
+         true <- id not in state.settings.distrusted_specs do
+      %{state | trusted: MapSet.put(state.trusted, id)}
+      |> spec_facts(
+        function,
+        [Generic.signature(signature, instance)],
+        arguments,
+        {value, raises}
+      )
+    else
+      _ -> {value, state}
+    end
+  end
+
+  defp generic_facts(state, _, _, _, {value, _}), do: {value, state}
 
   # What is said in `Sequent.Models` about a library function holds for its result, and says when it returns.
   defp signature_facts(state, {_, module, _, _} = function, signature, arguments, {value, raises}) do

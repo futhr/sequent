@@ -25,6 +25,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Twin
   alias Sequent.Types
   alias Sequent.Types.Form
+  alias Sequent.Types.Generic
   alias Sequent.Types.Member
 
   @runs 400
@@ -70,16 +71,22 @@ defmodule Sequent.Sweep do
 
     with {:ok, answers} <- checked(program, functions, early, opts),
          {:ok, needs} <- Termination.collect(program, waiting(answers), opts),
-         {:ok, kept} <- settle_specs(program, answers, needs, opts) do
-      ending = needs |> Termination.settle(kept) |> named()
-      kept = named(kept)
-      settled? = &match?({:spec, function} when is_map_key(kept, function), &1)
+         {:ok, %{kept: kept, refuted: refuted}} <- settle_specs(program, answers, needs, opts) do
+      ending =
+        for {_, module, name, arity} <- Termination.settle(needs, kept),
+            into: MapSet.new(),
+            do: {module, name, arity}
+
+      settled = MapSet.new(kept, &Specs.assumption/1)
+      refuted = MapSet.new(refuted, &Specs.assumption/1)
 
       final =
         for answer <- answers do
-          returns? = is_map_key(ending, elem(answer.claim, 1))
+          returns? = elem(answer.claim, 1) in ending
           better = if returns?, do: Termination.settled(answer), else: answer
-          {final?(answer), Specs.drop(better, settled?)}
+
+          {final?(answer),
+           better |> Specs.drop(&(&1 in settled)) |> Specs.without_refuted(&(&1 in refuted))}
         end
 
       for {false, answer} <- final, do: report.(answer)
@@ -109,9 +116,6 @@ defmodule Sequent.Sweep do
         do: {:new, module, name, arity}
   end
 
-  defp named(functions),
-    do: Map.new(functions, fn {_, module, name, arity} -> {{module, name, arity}, true} end)
-
   defp checked(program, functions, report, opts) do
     with {:ok, answers} <-
            Engine.map(functions, opts, fn function, session ->
@@ -137,33 +141,57 @@ defmodule Sequent.Sweep do
   end
 
   @doc "Answers only the claim that these functions keep their `@spec`s, by function. A function can be of either side."
-  @spec keep_specs(Program.t(), [Program.function_id()], keyword()) ::
-          {:ok, %{Program.function_id() => Answer.t()}} | {:error, term()}
-  def keep_specs(program, functions, opts) do
-    with {:ok, answers} <-
-           Engine.map(functions, opts, fn function, session ->
-             {answers, session} = check(program, function, session, opts)
-             {{function, List.last(answers)}, session}
-           end),
-         do: {:ok, Map.new(answers)}
+  @spec keep_specs(Program.t(), [Specs.id()], keyword()) ::
+          {:ok, %{Specs.id() => Answer.t()}} | {:error, term()}
+  def keep_specs(program, ids, opts) do
+    key = &{:keeps_spec, &1, Keyword.take(opts, [:ensured, :runs])}
+    missing = Enum.filter(ids, &(Program.recall(program, key.(&1)) == :error))
+
+    with {:ok, answers} <- Engine.map(missing, opts, &keeps_spec(program, &1, &2, opts)) do
+      for {id, answer} <- Enum.zip(missing, answers), do: Program.put(program, key.(id), answer)
+      {:ok, Map.new(ids, &{&1, program |> Program.recall(key.(&1)) |> elem(1)})}
+    end
   end
 
-  @doc "Answers the claims about one function."
-  @spec check(Program.t(), Program.function_id(), Claim.session(), keyword()) ::
+  # Something else leans on this one. For that it is enough that no result breaks the `@spec`, even if there is none.
+  defp keeps_spec(program, id, session, opts) do
+    {[answer], session} =
+      check(program, id, [:keeps_spec], session, [{:no_result_needed, true} | opts])
+
+    {answer, session}
+  end
+
+  @doc "Answers the claims about one function, or about one with a general `@spec` for the types at hand."
+  @spec check(Program.t(), Specs.id(), Claim.session(), keyword()) ::
           {[Answer.t()], Claim.session()}
-  def check(program, function, session, opts \\ []) do
+  def check(program, id, session, opts \\ []) do
+    function = Generic.function(id)
+
     claims =
       if raises_on_purpose?(program, function),
         do: [:keeps_spec],
         else: [:never_raises, :keeps_spec]
 
+    check(program, id, claims, session, opts)
+  end
+
+  defp check(program, id, claims, session, opts) do
+    function = Generic.function(id)
+
     {answers, session} =
       program
-      |> Program.signatures(function)
+      |> Generic.signatures(id)
       |> Enum.map_reduce(Session.forgive(session), fn signature, session ->
         failures = real_failures(program, function, signature, opts)
-        ensured = Keyword.get(opts, :ensured, false)
-        read(program, {function, ensured}, signature, failures, session)
+
+        settings = [
+          generic_specs: id != function,
+          trust_ensures: Keyword.get(opts, :ensured, false)
+        ]
+
+        silent? = not Keyword.get(opts, :no_result_needed, false) and silent?(failures.runs)
+        asked = %{function: function, claims: claims, settings: settings, silent?: silent?}
+        read(program, asked, signature, failures, session)
       end)
 
     answers =
@@ -173,6 +201,9 @@ defmodule Sequent.Sweep do
 
     {answers, session}
   end
+
+  defp silent?(%{tried: tried, returned: 0}) when tried > 0, do: true
+  defp silent?(_), do: false
 
   # A `@spec` with several clauses makes one claim for each. The weakest answer counts, and all assumptions.
   defp together([answer]), do: answer
@@ -201,8 +232,8 @@ defmodule Sequent.Sweep do
 
   # -- Reading the code --------------------------------------------------------------------------
 
-  defp read(program, {function, _} = asked, signature, failures, session) do
-    claims = [:never_raises, :keeps_spec]
+  defp read(program, asked, signature, failures, session) do
+    %{function: function, claims: claims} = asked
 
     refuted =
       for claim <- claims,
@@ -216,18 +247,18 @@ defmodule Sequent.Sweep do
 
       # Arguments were made, and none of them passed.
       match?(%{tried: 0}, failures.runs) ->
-        {both(function, :empty_requires, nil), session}
+        {unknown(asked, :empty_requires, nil), session}
 
       true ->
         proved_or_not(program, asked, signature, {failures, refuted}, session)
     end
   end
 
-  defp proved_or_not(program, {function, _} = asked, signature, {failures, refuted}, session) do
+  defp proved_or_not(program, asked, signature, {failures, refuted}, session) do
     {answers, session} =
-      if Contract.of(program, function, :trusted) == [],
+      if Contract.of(program, asked.function, :trusted) == [],
         do: strictest(program, asked, signature, session),
-        else: {trusted(function), session}
+        else: {trusted(asked), session}
 
     answers =
       Map.new(answers, fn {claim, answer} -> {claim, %{answer | runs: failures.runs}} end)
@@ -251,7 +282,10 @@ defmodule Sequent.Sweep do
   defp strictest(program, asked, signature, session) do
     {strict, session} = ask(program, asked, signature, false, session)
 
-    if Enum.all?(strict, fn {_, answer} -> answer.verdict == :proved end) do
+    # Whether a `@spec` is kept can be known without knowing that the function returns.
+    enough = if asked.claims == [:keeps_spec], do: [:proved, :proved_if_returns], else: [:proved]
+
+    if Enum.all?(strict, fn {_, answer} -> answer.verdict in enough end) do
       {strict, session}
     else
       {trusting, session} = ask(program, asked, signature, true, session)
@@ -262,10 +296,10 @@ defmodule Sequent.Sweep do
   defp better?(b, a), do: score(b) < score(a)
   defp score(answer), do: {Answer.rank(answer.verdict), length(answer.sites)}
 
-  defp ask(program, {function, ensured}, {types, result, bounds}, trust_specs, session) do
-    {side, module, _, _} = function
+  defp ask(program, asked, {types, result, bounds}, trust_specs, session) do
+    {side, module, _, _} = function = asked.function
     scope = Form.scope(side, module, bounds)
-    settings = [trust_specs: trust_specs, trust_ensures: ensured]
+    settings = [{:trust_specs, trust_specs} | asked.settings]
     state = %{State.new(program, settings) | side: side, module: module}
 
     {arguments, state} =
@@ -275,17 +309,17 @@ defmodule Sequent.Sweep do
     {empty?, session} = Claim.empty?(session, state, allowed)
 
     if empty? do
-      {both(function, :empty_requires, nil), session}
+      {unknown(asked, :empty_requires, nil), session}
     else
-      state |> State.fact(allowed) |> ask_read(function, arguments, {result, scope}, session)
+      state |> State.fact(allowed) |> ask_read(asked, arguments, {result, scope}, session)
     end
   catch
-    {:sequent, :out_of_fuel} -> {both(function, :budget, :reading), session}
+    {:sequent, :out_of_fuel} -> {unknown(asked, :budget, :reading), session}
   end
 
   # `@trusted` says that no proof is wanted. What leans on this function then says so.
-  defp trusted({_, module, name, arity} = function) do
-    Map.new([:never_raises, :keeps_spec], fn claim ->
+  defp trusted(%{function: {_, module, name, arity} = function, claims: claims}) do
+    Map.new(claims, fn claim ->
       {claim,
        %Answer{
          claim: claim(claim, function),
@@ -295,16 +329,22 @@ defmodule Sequent.Sweep do
     end)
   end
 
-  defp both(function, kind, detail) do
-    Map.new([:never_raises, :keeps_spec], fn claim ->
+  defp unknown(%{function: function, claims: claims}, kind, detail) do
+    Map.new(claims, fn claim ->
       {claim,
        %Answer{claim: claim(claim, function), verdict: :unknown, kind: kind, detail: detail}}
     end)
   end
 
-  defp ask_read(state, function, arguments, {result, scope}, session) do
+  defp ask_read(state, asked, arguments, {result, scope}, session) do
+    function = asked.function
     {value, state} = Call.read(state, function, arguments)
-    {returns, session} = Claim.returns(session, state, claim(:never_raises, function))
+
+    {returns, session} =
+      if :never_raises in asked.claims,
+        do: Claim.returns(session, state, claim(:never_raises, function)),
+        else: {unknown(asked, :open, nil).keeps_spec, session}
+
     {fits, unchecked, state} = Types.goal(state, {result, scope}, value)
 
     {kept, session} =
@@ -315,8 +355,28 @@ defmodule Sequent.Sweep do
         do: %{kept | kind: :not_checkable, detail: unchecked},
         else: kept
 
-    {%{never_raises: returns, keeps_spec: kept}, session}
+    {kept, session} =
+      if asked.silent?, do: with_result(state, kept, result, session), else: {kept, session}
+
+    {Map.take(%{never_raises: returns, keeps_spec: kept}, asked.claims), session}
   end
+
+  # No run gave a result. If there never is one, then nothing was said about it, unless that is just what the `@spec` says.
+  defp with_result(state, %{verdict: verdict} = kept, result, session)
+       when verdict in [:proved, :proved_if, :proved_if_returns] do
+    case {Claim.holds(session, state, state.raised), never_returns?(result)} do
+      {{:proved, session}, true} ->
+        {%{kept | verdict: :proved, sites: []}, session}
+
+      {{:proved, session}, false} ->
+        {%{kept | verdict: :unknown, kind: :never_returns, sites: [], assumptions: []}, session}
+
+      {{_, session}, _} ->
+        {kept, session}
+    end
+  end
+
+  defp with_result(_, kept, _, session), do: {kept, session}
 
   # -- Running it --------------------------------------------------------------------------------
 

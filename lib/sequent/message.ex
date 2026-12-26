@@ -6,6 +6,7 @@ defmodule Sequent.Message do
   """
 
   alias Sequent.Generate
+  alias Sequent.Types.Generic
 
   @doc """
   A function by its name.
@@ -137,12 +138,20 @@ defmodule Sequent.Message do
 
       iex> Sequent.Message.assumption({:spec, {Card, :clean, 1}})
       "Card.clean/1 keeps its @spec"
+      iex> integer = {{:type, 0, :integer, []}, Sequent.Types.Form.scope(:new, Card)}
+      iex> Sequent.Message.assumption({:spec_for, {Card, :rev, 1}, [a: integer]})
+      "Card.rev/1 keeps its @spec with integer() in place of a"
       iex> Sequent.Message.assumption({:same, {Card, :clean, 1}})
       "Card.clean/1 behaves as before"
   """
   @spec assumption(Sequent.Answer.assumption()) :: String.t()
   def assumption({:spec, function}), do: "#{function(function)} keeps its @spec"
+
+  def assumption({:spec_for, function, instance}),
+    do: "#{function(function)} keeps its @spec with #{Generic.text(instance)}"
+
   def assumption({:ensures, function}), do: "#{function(function)} keeps its @ensures"
+  def assumption({:law, {_, name, _}}), do: "the law #{name} holds"
   def assumption({:trusted, function}), do: "#{function(function)} can be @trusted"
   def assumption({:same, function}), do: "#{function(function)} behaves as before"
   def assumption({:returns, {_, _, _} = function, _}), do: "#{function(function)} returns"

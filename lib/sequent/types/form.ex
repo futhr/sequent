@@ -97,14 +97,21 @@ defmodule Sequent.Types.Form do
     function: {:function, nil, nil}
   }
 
-  @doc "The scope of a signature: its module, and the bounds of its `when` variables."
-  @spec scope(Program.side(), module() | nil, %{atom() => type()}) :: scope()
+  @doc """
+  The scope of a signature: its module, and the bounds of its `when` variables. A bound can also be a type that was written
+  elsewhere, see `Sequent.Types.Generic`.
+  """
+  @spec scope(Program.side(), module() | nil, %{atom() => type() | {:instance, typed()}}) ::
+          scope()
   def scope(side, module, bounds \\ %{}) do
     outer = %{side: side, module: module, variables: %{}}
     # A bound can mention other variables. One level of that is followed.
-    inner = %{outer | variables: Map.new(bounds, fn {name, type} -> {name, {type, outer}} end)}
-    %{outer | variables: Map.new(bounds, fn {name, type} -> {name, {type, inner}} end)}
+    inner = %{outer | variables: Map.new(bounds, &bound(&1, outer))}
+    %{outer | variables: Map.new(bounds, &bound(&1, inner))}
   end
+
+  defp bound({name, {:instance, typed}}, _), do: {name, typed}
+  defp bound({name, type}, scope), do: {name, {type, scope}}
 
   @doc """
   Reads one level of a type.
@@ -125,8 +132,8 @@ defmodule Sequent.Types.Form do
   defp read(program, {{:ann_type, _, [_, type]}, scope}, depth),
     do: read(program, {type, scope}, depth + 1)
 
-  defp read(program, {{:var, _, name} = type, scope}, depth),
-    do: variable(program, type, scope.variables[name], depth)
+  defp read(program, {{:var, _, name}, scope}, depth),
+    do: variable(program, scope.variables[name], depth)
 
   defp read(_, {{:atom, _, atom}, _}, _), do: {:literal, atom}
 
@@ -150,8 +157,9 @@ defmodule Sequent.Types.Form do
 
   defp read(_, {type, _}, _), do: unknown(type)
 
-  defp variable(_, type, nil, _), do: unknown(type)
-  defp variable(program, _, bound, depth), do: read(program, bound, depth + 1)
+  # `when a: var` says nothing about `a`.
+  defp variable(_, nil, _), do: :any
+  defp variable(program, bound, depth), do: read(program, bound, depth + 1)
 
   defp unknown(type), do: {:partly, type, {:form, :any}, {:form, :none}}
 
@@ -215,6 +223,21 @@ defmodule Sequent.Types.Form do
     do: meaning(variables[name])
 
   defp meaning(typed), do: typed
+
+  @doc """
+  The same type, written in the shortest way: without lines, without variables that only stand for another type, and with no
+  more in its scope than it mentions. Two types that come from the same place are then equal terms.
+  """
+  @spec shortest(typed()) :: typed()
+  def shortest({:form, _} = typed), do: typed
+
+  def shortest({{:var, _, name}, %{variables: variables}}) when is_map_key(variables, name),
+    do: shortest(variables[name])
+
+  def shortest({type, %{variables: variables} = scope}) do
+    used = for name <- variables_in(type, []), is_map_key(variables, name), uniq: true, do: name
+    {without_line(type), %{scope | variables: Map.new(used, &{&1, shortest(variables[&1])})}}
+  end
 
   defp variables_in({:var, _, name}, found), do: [name | found]
 

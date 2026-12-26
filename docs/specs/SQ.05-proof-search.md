@@ -8,7 +8,7 @@ sequent:
   created: "2026-12-25"
   updated: "2026-12-26"
   tags: ["induction", "budgets", "facts", "refutation"]
-  depends_on: ["SQ.03", "SQ.04", "SQ.06", "R.01", "R.02", "R.13"]
+  depends_on: ["SQ.03", "SQ.04", "SQ.06", "R.01", "R.02", "R.13", "R.15"]
 ---
 
 # SQ.05 - Proof search
@@ -40,6 +40,11 @@ sequenceDiagram
             S->>E: each case
             E-->>S: closed or open
         end
+        opt still open
+            S->>VM: small expressions, to find equations
+            S->>E: each equation, as a claim of its own
+            S->>E: the claim again, with those that were proved
+        end
         S->>E: once more, with a proof, for each closed case
     end
 ```
@@ -52,6 +57,8 @@ sequenceDiagram
 | Limit for one call of user code | 1,000,000 reductions, 64 MB |
 | Engine budget, small then large | 200,000 then 2,000,000 counted steps |
 | Length up to which open list claims are tried | 4 |
+| Facts: functions, parts of an expression, random inputs | 5, 7, then 40 and 200 more |
+| Facts: counted steps for each question, questions for each claim | 50,000, then 600 |
 
 These values are part of every key ([SQ.08](SQ.08-incremental-checking-and-receipts.md)). They
 are constants in one module. A change to them is a change to this table.
@@ -61,7 +68,8 @@ are constants in one module. A change to them is a change to this table.
 ### Refuting
 
 - **SQ05-R1** Real inputs come first. They are drawn from a seed made from the claim. The generator
-  follows the `@spec`, `@requires`, `@example`, and the literals found in the code.
+  follows the `@spec`, `@requires`, `@example`, and the literals found in the code. A quarter of the inputs have only
+  the numbers 0 to 3 where the types allow it, because random numbers are hardly ever equal.
 - **SQ05-R2** Each call runs in its own process with a memory limit and a reduction limit. The VM
   counts reductions, so a busy machine does not change the answer. Reductions are read while the call
   runs, and once more when it ends. A call that ends just over the limit is therefore treated like
@@ -71,7 +79,7 @@ are constants in one module. A change to them is a change to this table.
 - **SQ05-R4** Only pure functions are run ([SQ.03](SQ.03-program-meaning.md)).
 - **SQ05-R5** A failing input is made smaller before it is shown. The smaller one fails too.
 - **SQ05-R6** Inputs that fail `@requires` are not counted. The report gives the number that passed,
-  and how many calls returned.
+  and how many calls returned. When none did, it does not say that any passed.
 - **SQ05-R7** An example from the engine is a hint. It is run on the real code. If the run does not
   confirm it, the answer is `unknown`, kind `not_confirmed`.
 
@@ -96,24 +104,34 @@ are constants in one module. A change to them is a change to this table.
 
 - **SQ05-R13** The list is fixed, in this order:
   1. no induction;
-  2. the claim for the values with which the functions in it call themselves, where they stand for
-     variables of the claim;
-  3. the same, with the parts of those values looked at too.
+  2. along one function of the claim. Only those variables are taken apart on which that function decides what to
+     do. The claim is given for the values with which the functions in it call themselves. At most four functions
+     are followed like this, one after the other;
+  3. all variables taken apart together;
+  4. steps 2 and 3 again, with the parts of those values looked at too.
 - **SQ05-R14** When two functions change different variables, the claim is also given with both changes
-  made. At most eight instances are given, all in one question. There is one question for each
-  measure of SQ06-R2.
+  made. At most eight instances are given, all in one question, and those that take a variable apart come first. There is one question for each
+  measure of SQ06-R2. When no function calls itself with a smaller value, looking at each shape of
+  the variables can be enough. Then nothing is given, and no measure is needed.
 - **SQ05-R15** A smaller instance says all of the claim: that the calls return, and that the result is
   right. It holds only under the conditions of SQ06-R3.
 
 ### Facts
 
 - **SQ05-R16** A fact is used only after it was proved in the same run, or was loaded under a matching
-  key.
-- **SQ05-R17** Facts come from a short list per library function, from a fixed list of common shapes
-  such as `x + 0 = x` and associativity, and from `@spec` checks of callees that were proved. Each is
-  run on concrete inputs before anyone tries to prove it.
-- **SQ05-R18** A law can use another one when it names it: `uses: [a]`. The order in the file does not
-  matter. A law never supports itself, directly or through others. Named laws are part of the key.
+  key. The claim that uses it leans on everything that its proof leans on, and is `proved` only when each fact
+  that it used has a certificate, those behind other facts included.
+- **SQ05-R17** Facts are equations between small expressions, built from the functions that the claim is about. They are found by
+  running those functions with inputs from a fixed seed, so each run of the tool finds the same ones. A fact
+  is said to the engine only for values that stand in the question. The engine never gets a sentence about all
+  values ([R.15](../research/R.15-facts-found-by-running.md)). Functions of the library that stand in many claims take part,
+  such as `++`, `length/1` and `Enum.reverse/1`. An equation has to pass all runs before it can push out others that are special
+  cases of it.
+- **SQ05-R18** A law can use another one of its module when it names it: `uses: [:other]`. The order in the file does
+  not matter. A law that uses itself, directly or through others, does not compile. A named law is checked too, also when nobody
+  asked about it. If it has no proof, the answer leans on it and says so. If it failed for a real input, there is no answer.
+  A use is recognised by a call of a recursive function that mentions all variables of the named law. If it has no such call, the answer
+  says that naming it was of no use. Named laws are part of the key.
 
 ### Open claims
 
@@ -137,13 +155,17 @@ Changes to the first prototype, and their effect on 86 public induction problems
 The second row matters most, because it removed the slow proofs. These runs used Z3. On cvc5,
 stating the shapes of variables raised the same set from 46 to 62
 ([R.04](../research/R.04-engine-choice.md)). That prototype used typed values.
-[R.13](../research/R.13-induction-on-open-values.md) shows the same step on open values, for one
-claim. How the whole set fares there is measured in M3.
+
+The library reads values without static types. On the same set it proves 65 without facts and 76 with them, and on a
+second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) has the steps in between.
 
 ## Known gaps, in order of value
 
 | Gap | Example | Where |
 |-----|---------|-------|
+| Finding facts with a condition | Sorting: `insert(x, xs)` is sorted if `xs` is. A developer can name it with `uses:` | M7 |
+| Facts about library functions, and about functions that are arguments | `Enum.map(f, Enum.reverse(xs))` | M3 |
+| Two calls that split the same tree | `flat(mirror(t)) == rev(flat(t))` | M7 |
 | Generalising accumulators and constants | A sum with a running total | M7 |
 | The bytes of a binary | A frame is read back as it was written | M7 |
 | Two unknown factors | Digits in any base | Later; hints from [SQ.10](SQ.10-model-assisted-hints.md) |
@@ -171,4 +193,5 @@ claim. How the whole set fares there is measured in M3.
 
 - [R.01](../research/R.01-feasibility-on-real-code.md),
   [R.02](../research/R.02-prior-art-in-automatic-induction.md),
-  [R.13](../research/R.13-induction-on-open-values.md)
+  [R.13](../research/R.13-induction-on-open-values.md),
+  [R.15](../research/R.15-facts-found-by-running.md)

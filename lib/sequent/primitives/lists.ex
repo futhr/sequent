@@ -430,10 +430,7 @@ defmodule Sequent.Primitives.Lists do
         {Value.new(symbol), true, state}
 
       {:list_of, type} ->
-        {symbol, state} = State.fresh(state, :V)
-        element = Types.typed(state.program, type, symbol)
-        {fits, state} = Types.assume(state, type, element)
-        {element, fits, state}
+        Types.some(state, type)
 
       _ ->
         case Types.pair(state.program, collection) do

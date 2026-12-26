@@ -76,6 +76,11 @@ defmodule Sequent.Peer do
   @spec add(t(), [{module(), binary()}]) :: [module()]
   def add(peer, modules), do: :peer.call(peer.node, Sequent.Twin, :load, [modules], @patience)
 
+  @doc "Calls a function of Sequent in the second VM."
+  @spec call(t(), module(), atom(), [term()]) :: term()
+  def call(peer, module, name, arguments),
+    do: :peer.call(peer.node, module, name, arguments, @patience)
+
   @doc "Runs functions on inputs. The result has a list of outcomes for each function."
   @spec run(t(), [{mfa(), [[term()]]}]) :: [[Runner.outcome()]]
   def run(peer, work), do: :peer.call(peer.node, __MODULE__, :perform, [[], work], @patience)

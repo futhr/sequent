@@ -45,6 +45,7 @@ defmodule Sequent.Answer do
           | :never_returns
           | :callee_requires
           | :empty_requires
+          | :refuted_assumption
           | :not_checkable
           | :not_confirmed
           | :unsupported
@@ -64,7 +65,9 @@ defmodule Sequent.Answer do
 
     * `{:returns, what, position}` - this call returns;
     * `{:spec, function}` - this function keeps its `@spec`;
+    * `{:spec_for, function, types}` - this function keeps its `@spec` for these types, see `Sequent.Types.Generic`;
     * `{:ensures, function}` - this function keeps its `@ensures`;
+    * `{:law, law}` - this law holds. It was named with `uses:`, and there is no proof of it;
     * `{:trusted, function}` - all that is claimed about this function holds, as its `@trusted` says;
     * `{:same, function}` - this function behaves as it did in the earlier version;
     * `{:walk, function, position}` - walking the value has no effects.
@@ -72,7 +75,9 @@ defmodule Sequent.Answer do
   @type assumption ::
           {:returns, term(), State.position() | nil}
           | {:spec, mfa()}
+          | {:spec_for, mfa(), Sequent.Types.Generic.instance()}
           | {:ensures, mfa()}
+          | {:law, mfa()}
           | {:trusted, mfa()}
           | {:same, mfa()}
           | {:walk, term(), State.position()}

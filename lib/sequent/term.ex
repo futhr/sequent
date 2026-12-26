@@ -166,6 +166,13 @@ defmodule Sequent.Term do
 
   defp symbols(_, found), do: found
 
+  @doc "The number of nodes of a term."
+  @spec size(t()) :: pos_integer()
+  def size({operator, arguments}) when is_list(arguments) and operator != :x,
+    do: 1 + Enum.sum_by(arguments, &size/1)
+
+  def size(_), do: 1
+
   @doc "Is the term larger than this many nodes? Stops counting as soon as that is clear."
   @spec larger?(t(), non_neg_integer()) :: boolean()
   def larger?(term, limit), do: count(term, limit) < 0

@@ -3,6 +3,7 @@
 #     mix run bench/tip.exs fetch                        clone the problems (needs the network)
 #     mix run bench/tip.exs isaplanner prod              prove them and print the numbers
 #     mix run bench/tip.exs isaplanner --only 01,02 --show
+#     mix run bench/tip.exs false --runs 0               the prover alone, without trying the claims first
 #
 # The problems are those of https://github.com/tip-org/benchmarks, at a fixed commit. They are written for provers of
 # functional programs. This script writes each of them down the way an Elixir developer would: data types become atoms and
@@ -10,14 +11,18 @@
 
 defmodule Sequent.Bench.Tip do
   alias Sequent.Contract
-  alias Sequent.Engine
   alias Sequent.Goal
-  alias Sequent.Induction
+  alias Sequent.Laws
   alias Sequent.Program
 
   @repository "https://github.com/tip-org/benchmarks.git"
   @commit "bace5b2f0e45d526ec82ce5de6b25fe024984161"
   @root "_build/bench/tip"
+
+  # Not every problem is what its set says. SQ.12 explains both lists.
+  @true_in_false ["regexp_deluxe_FromToConj"]
+  @false_in_others ~w(weird_nat_mul3_same weird_nat_mul3acc_spec weird_nat_mul3acc_assoc1 weird_nat_mul3acc_assoc2
+                      weird_nat_mul3acc_assoc3)
 
   def main(["fetch"]) do
     File.mkdir_p!(@root)
@@ -29,7 +34,14 @@ defmodule Sequent.Bench.Tip do
   def main(arguments) do
     {options, sets} =
       OptionParser.parse!(arguments,
-        strict: [only: :string, show: :boolean, path: :string, jobs: :integer, tsv: :string]
+        strict: [
+          only: :string,
+          show: :boolean,
+          path: :string,
+          jobs: :integer,
+          runs: :integer,
+          tsv: :string
+        ]
       )
 
     for set <- sets, do: run(set, options)
@@ -62,43 +74,47 @@ defmodule Sequent.Bench.Tip do
           goal <- Goal.all(program, law),
           do: {name, goal}
 
-    {time, {:ok, results}} =
+    {time, {:ok, %{answers: answers}}} =
       :timer.tc(fn ->
-        Engine.map(goals, Keyword.take(options, [:jobs]), &prove(program, &1, &2))
+        Laws.run(program, Enum.map(goals, &[elem(&1, 1)]), Keyword.take(options, [:jobs, :runs]))
       end)
 
-    results = Map.new(results)
+    results = for {{name, _}, answer} <- Enum.zip(goals, answers), into: %{}, do: {name, answer}
 
     lines =
       for name <- written |> Map.keys() |> Enum.sort() do
-        {answer, milliseconds} =
-          case written[name] do
-            {:error, reason} -> {{:not_written, reason}, 0}
-            _ -> Map.get(results, name, {:not_compiled, 0})
+        answer =
+          case {written[name], results[name]} do
+            {{:error, reason}, _} -> {:not_written, reason}
+            {_, nil} -> :not_compiled
+            {_, %{verdict: :proved}} -> :proved
+            {_, %{verdict: :proved_if} = answer} -> {:proved_if, answer.assumptions}
+            {_, %{verdict: :refuted} = answer} -> {:refuted, answer.example.arguments}
+            {_, answer} -> {answer.verdict, answer.kind}
           end
 
-        "#{name}\t#{inspect(answer)}\t#{milliseconds}"
+        "#{name}\t#{inspect(answer)}"
       end
 
     if options[:tsv], do: File.write!(options[:tsv], Enum.map(lines, &[&1, "\n"]))
     Enum.each(lines, &IO.puts/1)
-    proved = for {_, {{:proved, _}, milliseconds}} <- results, do: milliseconds
-    slowest = Enum.max(proved, fn -> 0 end)
+    count = fn verdict -> Enum.count(answers, &(&1.verdict == verdict)) end
 
     IO.puts(
-      "\n#{set}: #{length(proved)} of #{length(files)} proved, #{map_size(modules)} compiled, " <>
-        "slowest proof #{slowest} ms, #{div(time, 1000)} ms in all"
+      "\n#{set}: #{count.(:proved)} of #{length(files)} proved, #{count.(:proved_if)} proved with an assumption, " <>
+        "#{count.(:refuted)} refuted, #{map_size(modules)} compiled, #{div(time, 1000)} ms in all"
     )
+
+    wrong = for {name, %{verdict: :proved}} <- results, false?(set, name), do: name
+
+    if wrong != [] do
+      IO.puts("These are false, and were proved: #{Enum.join(wrong, ", ")}")
+      System.halt(1)
+    end
   end
 
-  defp prove(program, {name, goal}, session) do
-    session = Engine.Session.forgive(session)
-    start = System.monotonic_time(:millisecond)
-    {result, session} = Induction.prove(program, goal, session)
-    time = System.monotonic_time(:millisecond) - start
-    answer = with {:proved, way, _} <- result, do: {:proved, way}, else: (_ -> :open)
-    {{name, {answer, time}}, session}
-  end
+  defp false?("false", name), do: name not in @true_in_false
+  defp false?(_, name), do: name in @false_in_others
 
   # A module that does not compile is a mistake in this script, and is counted as such.
   defp compile(sources, directory) do

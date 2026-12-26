@@ -11,6 +11,7 @@ defmodule Sequent.Claim do
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Problem
+  alias Sequent.Specs
   alias Sequent.State
   alias Sequent.Term
 
@@ -40,6 +41,15 @@ defmodule Sequent.Claim do
       exhausted = if outcome == :proved, do: session.exhausted, else: after_question.exhausted
       {outcome, %{after_question | exhausted: exhausted}}
     end
+  end
+
+  @doc "Is there an accepted certificate for a claim that `holds/4` found to hold with `certificate: :later`?"
+  @spec certified?(State.t(), Term.t()) :: boolean()
+  def certified?(_, true), do: true
+
+  def certified?(state, claim) do
+    problem = Problem.holds(state, claim)
+    Engine.certified?(problem.text, reference: problem.reference)
   end
 
   @doc "Does the code that was read always return?"
@@ -168,7 +178,7 @@ defmodule Sequent.Claim do
   defp conditional(answer), do: %{answer | verdict: :proved_if}
 
   defp assumptions(state) do
-    specs = for {_, module, name, arity} <- state.trusted, do: {:spec, {module, name, arity}}
+    specs = Enum.map(state.trusted, &Specs.assumption/1)
     walks = for {function, at} <- state.walks, do: {:walk, function, at}
     Enum.sort(specs) ++ Enum.sort(walks)
   end

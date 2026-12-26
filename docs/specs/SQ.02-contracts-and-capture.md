@@ -47,6 +47,7 @@ If the second clause forgets to lower the limit, the answer is `refuted` with
 | `@requires expr` | What callers must provide. Uses argument names |
 | `@ensures expr` | What the function promises. Also has `result` |
 | `law name(x :: type), requires: expr do ... end` | A claim over several functions |
+| `law name(x :: type), uses: [:other] do ... end` | The same, with the help of other laws of the module |
 | `defghost name(args), do: expr` | A helper used only in contracts and laws |
 | `@trusted "reason"` | Skip the proof. Everything that relies on it becomes `proved_if`. Random runs still happen |
 | `@raises ArgumentError` | This function may raise that on purpose. "Never raises" then covers only other failures |

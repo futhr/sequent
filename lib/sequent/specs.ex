@@ -11,9 +11,13 @@ defmodule Sequent.Specs do
   alias Sequent.Answer
   alias Sequent.Program
   alias Sequent.Types.Form
+  alias Sequent.Types.Generic
 
-  @typedoc "What was found out about functions: a set that keeps its `@spec`s."
-  @type kept :: MapSet.t(Program.function_id())
+  @typedoc "A function, or one with a general `@spec` and the types at hand. See `Sequent.Types.Generic`."
+  @type id :: Program.function_id() | Generic.id()
+
+  @typedoc "What was found out: the largest set of functions that keep their `@spec`s, and those for which one failed."
+  @type settled :: %{kept: MapSet.t(id()), refuted: MapSet.t(id())}
 
   @doc "The functions whose `@spec` an answer leans on."
   @spec needed([Answer.t()]) :: [mfa()]
@@ -27,19 +31,19 @@ defmodule Sequent.Specs do
   `check` answers the claim `:keeps_spec` for a list of functions. `known` holds such answers that are there already, by
   function.
   """
-  @spec settle(Program.t(), [Program.function_id()], known, ([Program.function_id()] ->
-                                                               {:ok, known} | error)) ::
-          {:ok, kept()} | error
-        when known: %{Program.function_id() => Answer.t()}, error: {:error, term()}
+  @spec settle(Program.t(), [id()], known, ([id()] -> {:ok, known} | error)) ::
+          {:ok, settled()} | error
+        when known: %{id() => Answer.t()}, error: {:error, term()}
   def settle(program, needed, known, check) do
     with {:ok, answers} <- collect(program, needed, known, check) do
       candidates =
-        for {{side, _, _, _} = function, answer} <- answers,
+        for {id, answer} <- answers,
             answer.verdict in [:proved, :proved_if, :proved_if_returns],
             into: %{},
-            do: {function, dependencies(program, side, answer.assumptions)}
+            do: {id, dependencies(program, side(id), answer.assumptions)}
 
-      {:ok, candidates |> closed() |> Map.keys() |> MapSet.new()}
+      refuted = for {id, %{verdict: :refuted}} <- answers, into: MapSet.new(), do: id
+      {:ok, %{kept: candidates |> closed() |> Map.keys() |> MapSet.new(), refuted: refuted}}
     end
   end
 
@@ -54,17 +58,29 @@ defmodule Sequent.Specs do
       missing ->
         with {:ok, answers} <- check.(Enum.sort(missing)) do
           next =
-            for {{side, _, _, _}, answer} <- answers, {:spec, function} <- answer.assumptions do
-              on_side(program, side, function)
-            end
+            for {id, answer} <- answers,
+                needed when needed != :other <-
+                  dependencies(program, side(id), answer.assumptions),
+                do: needed
 
           collect(program, next, Map.merge(known, answers), check)
         end
     end
   end
 
-  defp checkable?(program, {_, module, _, _} = function),
-    do: Program.own?(program, module) and Program.defined?(program, function)
+  defp checkable?(program, id) do
+    {_, module, _, _} = function = Generic.function(id)
+    Program.own?(program, module) and Program.defined?(program, function)
+  end
+
+  defp side(id), do: id |> Generic.function() |> elem(0)
+
+  @doc "The assumption that this `@spec` is kept."
+  @spec assumption(id()) :: Answer.assumption()
+  def assumption({{_, module, name, arity}, instance}),
+    do: {:spec_for, {module, name, arity}, instance}
+
+  def assumption({_, module, name, arity}), do: {:spec, {module, name, arity}}
 
   @doc "The function as code of the given side sees it."
   @spec on_side(Program.t(), Program.side(), mfa()) :: Program.function_id()
@@ -76,6 +92,7 @@ defmodule Sequent.Specs do
     for assumption <- assumptions, not match?({:returns, _, _}, assumption) do
       case assumption do
         {:spec, function} -> on_side(program, side, function)
+        {:spec_for, function, instance} -> {on_side(program, side, function), instance}
         _ -> :other
       end
     end
@@ -97,6 +114,27 @@ defmodule Sequent.Specs do
       if answer.verdict == :proved_if and assumptions == [], do: :proved, else: answer.verdict
 
     %{answer | assumptions: assumptions, verdict: verdict}
+  end
+
+  @doc """
+  An answer that leans on something wrong is no answer. What is wrong is then named in `detail`.
+  """
+  @spec without_refuted(Answer.t(), (Answer.assumption() -> boolean())) :: Answer.t()
+  def without_refuted(answer, refuted?) do
+    case Enum.filter(answer.assumptions, refuted?) do
+      [] ->
+        answer
+
+      refuted ->
+        %{
+          answer
+          | verdict: :unknown,
+            kind: :refuted_assumption,
+            detail: refuted,
+            assumptions: [],
+            sites: []
+        }
+    end
   end
 
   @doc "Does the function have one `@spec` in each of the two versions?"

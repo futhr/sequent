@@ -102,7 +102,7 @@ safe, but left 81% of the pure functions unread
 
 | Construct | Meaning |
 |-----------|---------|
-| Integers | Unbounded. `div` and `rem` truncate towards zero. A zero divisor raises |
+| Integers | Unbounded. `div` and `rem` truncate towards zero. A zero divisor raises. For two products with a common factor it is said how they compare |
 | Arithmetic on other numbers | A float, or a raise. Same input, same answer |
 | Guards | A failure inside one `when` alternative makes that alternative false. `not` does not change that |
 | `and`, `or`, `&&`, `\|\|`, `if` | Short circuit. The right side can fail only when it is reached |

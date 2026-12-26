@@ -26,7 +26,7 @@ defmodule Sequent.ContractTest do
       implies(n > 0, small < n)
     end
 
-    law nothing_to_say do
+    law nothing_to_say, uses: [:half_is_smaller] do
       true
     end
 
@@ -108,7 +108,8 @@ defmodule Sequent.ContractTest do
                {:trusted, :half, 1, 0, _},
                {:law, :half_is_smaller, 2, 0, _},
                {:law_requires, :half_is_smaller, 2, 0, _},
-               {:law, :nothing_to_say, 0, 0, _}
+               {:law, :nothing_to_say, 0, 0, _},
+               {:law_uses, :nothing_to_say, 0, 0, _}
              ] = found
 
       assert [%{index: 0}, %{index: 1}] =
@@ -146,7 +147,7 @@ defmodule Sequent.ContractTest do
           {"law one(x :: atom()), do: x == x\nlaw one(y :: atom()), do: y == y", 4,
            "two laws with the name one/1"},
           {"law one(x :: atom()), require: true, do: x == x", 3,
-           "knows only the option :requires"}
+           "knows only the options :requires and :uses"}
         ] do
       assert {^line, description} = failure(module.(body))
       assert description =~ part

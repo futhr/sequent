@@ -88,11 +88,52 @@ defmodule Sequent.Generate do
     context = %{program: program, literals: Keyword.get(opts, :literals, @no_literals)}
 
     seeded(Keyword.get(opts, :seed, 0), fn ->
-      {:ok, for(n <- 1..count//1, do: together(types, context, size(n)))}
+      {:ok,
+       for n <- 1..count//1 do
+         row = together(types, context, size(n))
+         if rem(n, 4) == 0, do: close(program, row, types), else: row
+       end}
     end)
   catch
     {:sequent, :no_generator} -> {:error, :no_generator}
   end
+
+  @doc """
+  The same values with small numbers in place of the others, where the types allow it.
+
+  Two random numbers are hardly ever the same, or next to each other. Much code decides just that: is this the author, does
+  one range begin where the other one ends? With numbers from 0 to 3 it happens all the time.
+
+      iex> program = Sequent.Program.new()
+      iex> types = [{:form, {:integer, nil, nil}}, {:form, {:integer, 1, nil}}, {:form, {:integer, 50, 60}}]
+      iex> Sequent.Generate.close(program, [-1_024, 4_096, 55], types)
+      [0, 2, 55]
+  """
+  @spec close(Program.t(), [term()], [Form.typed()]) :: [term()]
+  def close(program, values, types) do
+    for {value, type} <- Enum.zip(values, types) do
+      Enum.find(
+        [smaller(value, 4, 0), smaller(value, 3, 1)],
+        value,
+        &(Member.of?(program, &1, type) == true)
+      )
+    end
+  end
+
+  defp smaller(term, many, first) when is_integer(term), do: rem(abs(term), many) + first
+
+  defp smaller([head | tail], many, first),
+    do: [smaller(head, many, first) | smaller(tail, many, first)]
+
+  defp smaller(term, many, first) when is_tuple(term),
+    do: term |> Tuple.to_list() |> smaller(many, first) |> List.to_tuple()
+
+  defp smaller(%_{} = struct, _, _), do: struct
+
+  defp smaller(term, many, first) when is_map(term),
+    do: Map.new(term, fn {key, value} -> {key, smaller(value, many, first)} end)
+
+  defp smaller(term, _, _), do: term
 
   # The arguments of a call, or the elements of a tuple. Two equal ones are rare among random values, and code often has a
   # case for them. So now and then one is taken over from another. An integer is sometimes taken over as a float: the two are
@@ -220,13 +261,24 @@ defmodule Sequent.Generate do
   defp union(types, context, {depth, _} = size) do
     usable = Enum.filter(types, &generator?(&1, context))
     if usable == [], do: throw({:sequent, :no_generator})
-    simple = Enum.filter(usable, &simple?(&1, context))
 
     value(
-      pick(if(depth >= @deepest and simple != [], do: simple, else: usable)),
+      pick(if(depth >= @deepest, do: ending(usable, context), else: usable)),
       context,
       deeper_only(size)
     )
+  end
+
+  # The alternatives that come to an end soonest: those without parts, or else those that do not contain themselves. In
+  # `expression :: {:number, integer()} | {:sum, expression(), expression()}` that is the first one.
+  defp ending(types, context) do
+    choices = [
+      &simple?(&1, context),
+      &(not Form.recursive?(context.program, &1)),
+      fn _ -> true end
+    ]
+
+    Enum.find_value(choices, fn choice -> with [] <- Enum.filter(types, choice), do: nil end)
   end
 
   defp deeper_only({depth, width}), do: {depth + 1, width}

@@ -15,6 +15,7 @@ defmodule Sequent.Induction do
   """
 
   alias Sequent.Claim
+  alias Sequent.Facts
   alias Sequent.Goal
   alias Sequent.Program
   alias Sequent.State
@@ -25,25 +26,35 @@ defmodule Sequent.Induction do
   # So many smaller instances are given at once.
   @most_instances 8
 
-  @typedoc "How a claim was proved."
-  @type way :: :direct | {:induction, tuple()}
+  @typedoc """
+  How a claim was proved: from the code as it stands, by looking at each shape of its variables, or by induction with a
+  measure.
+  """
+  @type way :: :direct | :cases | {:induction, tuple()}
 
   @doc """
   Looks for a proof. Gives the way that worked, and the state that was read for it. When no values pass `requires`, there is
   nothing to prove, and that is said instead.
+
+  Options: `:facts`, proved facts that may be used; `:steps`, a counted limit for each question; `:depths`, how
+  often variables are taken apart, `[1, 2]` unless told otherwise; `:certificate`, see
+  `Sequent.Engine.prove/3`; and those of `Sequent.State.new/2`.
   """
   @spec prove(Program.t(), Goal.t(), Claim.session(), keyword()) ::
           {{:proved, way(), State.t()} | {:open, State.t() | nil} | :empty, Claim.session()}
   def prove(program, goal, session, opts \\ []) do
     strict = Goal.strict(goal)
     stronger = strict || goal
+    ways = ways(program, stronger, opts)
 
     steps =
-      [
-        fn session -> direct(program, stronger, session, opts) end,
-        fn session -> by_induction(program, stronger, session, 1, opts) end,
-        fn session -> by_induction(program, stronger, session, 2, opts) end
-      ] ++ if(strict, do: [fn session -> direct(program, goal, session, opts) end], else: [])
+      [fn session -> direct(program, stronger, session, opts) end] ++
+        for(
+          depth <- Keyword.get(opts, :depths, [1, 2]),
+          way <- ways,
+          do: fn session -> by_induction(program, stronger, session, {way, depth}, opts) end
+        ) ++
+        if(strict, do: [fn session -> direct(program, goal, session, opts) end], else: [])
 
     Enum.reduce_while(steps, {{:open, nil}, session}, fn step, {_, session} ->
       case step.(session) do
@@ -56,12 +67,55 @@ defmodule Sequent.Induction do
     {:sequent, :out_of_fuel} -> {{:open, nil}, session}
   end
 
+  @doc "Can it be shown that no allowed value gives a result?"
+  @spec never_returns?(Program.t(), Goal.t(), Claim.session()) :: {boolean(), Claim.session()}
+  def never_returns?(program, goal, session) do
+    {variables, state} = start(program, goal, [])
+    {reading, state} = Goal.read(state, goal, variables)
+    never = Term.any([Term.negate(reading.given), Term.negate(reading.returns)])
+    {outcome, session} = Claim.holds(session, state, never)
+    {outcome == :proved, session}
+  catch
+    {:sequent, :out_of_fuel} -> {false, session}
+  end
+
+  # So many functions are followed one by one.
+  @most_ways 4
+
+  # Which variables to take apart. Mostly it is enough to follow one function of the claim, by those of its arguments on which
+  # it decides what to do. That gives small questions. In the end all variables are taken apart together.
+  defp ways(program, goal, opts) do
+    {variables, state} = start(program, goal, opts)
+    {_, state} = Goal.read(state, goal, variables)
+    terms = Enum.map(variables, & &1.term)
+
+    single =
+      state.equations.read
+      |> Map.values()
+      |> Enum.map(fn call ->
+        for %{term: term} <- call.decisive,
+            term in terms,
+            do: Enum.find_index(terms, &(&1 == term))
+      end)
+      |> Enum.reject(&(&1 == []))
+      |> Enum.map(&(&1 |> Enum.uniq() |> Enum.sort()))
+      |> Enum.frequencies()
+      |> Enum.sort_by(fn {way, count} -> {-count, way} end)
+      |> Enum.map(&elem(&1, 0))
+      |> Enum.take(@most_ways)
+
+    all = Enum.to_list(0..(length(terms) - 1)//1)
+    [all | Enum.reverse(single)] |> Enum.reverse() |> Enum.uniq()
+  end
+
   defp start(program, goal, opts) do
+    opts = Keyword.drop(opts, [:facts, :steps, :certificate, :depths])
     # A function never helps with what it ensures itself.
     distrusted = List.wrap(goal.function) ++ Keyword.get(opts, :distrusted_ensures, [])
 
     settings = [
       trust_specs: true,
+      generic_specs: true,
       trust_ends: true,
       trust_ensures: true,
       equations: true,
@@ -77,55 +131,65 @@ defmodule Sequent.Induction do
     {variables, state} = start(program, goal, opts)
     {reading, state} = Goal.read(state, goal, variables)
     {empty?, session} = Claim.empty?(session, state, reading.given)
-    if empty?, do: {:empty, session}, else: ask(session, state, reading, :direct)
+
+    if empty?,
+      do: {:empty, session},
+      else: ask(session, Facts.say(state, Keyword.get(opts, :facts, [])), reading, :direct, opts)
   end
 
-  # `depth` says how often a loop is followed from a variable: into its parts, and into the parts of those.
-  defp by_induction(program, goal, session, depth, opts) do
+  # `way` has the positions of the variables that are taken apart. `depth` says how often: into their parts, and into the
+  # parts of those.
+  defp by_induction(program, goal, session, {way, depth}, opts) do
     {variables, state} = start(program, goal, opts)
-    state = split(state, variables)
+    apart = Enum.map(way, &Enum.at(variables, &1))
+    state = split(state, apart)
     {reading, state} = Goal.read(state, goal, variables)
-    instances = instances(state.equations.unfolded, variables)
+    instances = instances(state.equations.unfolded, variables, apart)
 
     {reading, state} =
       if depth == 1 do
         {reading, state}
       else
-        parts = instances |> Enum.concat() |> Enum.uniq()
+        parts = for instance <- instances, at <- way, do: Enum.at(instance, at)
         {variables, state} = start(program, goal, opts)
-        state |> split(variables ++ parts) |> Goal.read(goal, variables)
+        state |> split(apart ++ parts) |> Goal.read(goal, variables)
       end
 
     {smaller, state} =
       Enum.map_reduce(instances, state, fn values, state ->
         {fits, state} = Goal.fits(state, goal, values)
-        {reading, state} = Goal.read(state, goal, values)
+        {reading, state} = Goal.read(state, goal, values, fits)
         {{values, fits, reading}, state}
       end)
+
+    state = Facts.say(state, Keyword.get(opts, :facts, []))
 
     changing =
       for {variable, at} <- Enum.with_index(variables),
           Enum.any?(instances, &(Enum.at(&1, at).term != variable.term)),
           do: at
 
-    program
-    |> Measure.candidates(goal.types, changing)
-    |> Enum.reduce_while({{:open, state}, session}, fn measure, {_, session} ->
-      with_instances = given(state, smaller, variables, measure)
+    # Without smaller instances it is only a question about the shapes of the variables.
+    measures =
+      if instances == [], do: [nil], else: Measure.candidates(program, goal.types, changing)
 
-      case ask(session, with_instances, reading, {:induction, measure}) do
+    Enum.reduce_while(measures, {{:open, state}, session}, fn measure, {_, session} ->
+      with_instances = if measure, do: given(state, smaller, variables, measure), else: state
+      way = if measure, do: {:induction, measure}, else: :cases
+
+      case ask(session, with_instances, reading, way, opts) do
         {{:proved, _, _}, _} = done -> {:halt, done}
         other -> {:cont, other}
       end
     end)
   end
 
-  defp ask(session, state, reading, way) do
+  defp ask(session, state, reading, way, opts) do
     claim =
       Term.any([Term.negate(reading.given), Term.all([reading.returns, reading.holds])])
 
-    case Claim.holds(session, state, claim) do
-      {:proved, session} -> {{:proved, way, state}, session}
+    case Claim.holds(session, state, claim, Keyword.take(opts, [:steps, :certificate])) do
+      {:proved, session} -> {{:proved, way, put_in(state.equations.asked, claim)}, session}
       {_, session} -> {{:open, state}, session}
     end
   end
@@ -136,8 +200,9 @@ defmodule Sequent.Induction do
   end
 
   # The values with which the functions call themselves, where they stand for variables of the claim. When two functions
-  # change different variables, both changes are made together too.
-  defp instances(unfolded, variables) do
+  # change different variables, both changes are made together too. A measure falls most often because a variable was taken
+  # apart, so the instances that change such a variable come first.
+  defp instances(unfolded, variables, apart) do
     changes =
       for %{arguments: arguments, calls: calls} <- Enum.reverse(unfolded),
           call <- Enum.reverse(calls),
@@ -153,9 +218,11 @@ defmodule Sequent.Induction do
           both == Map.merge(b, a),
           do: both
 
-    for change <- (changes ++ together) |> Enum.uniq() |> Enum.take(@most_instances) do
-      for variable <- variables, do: Map.get(change, variable.term, variable)
-    end
+    (changes ++ together)
+    |> Enum.uniq()
+    |> Enum.sort_by(fn change -> not Enum.any?(apart, &is_map_key(change, &1.term)) end)
+    |> Enum.take(@most_instances)
+    |> Enum.map(fn change -> Enum.map(variables, &Map.get(change, &1.term, &1)) end)
   end
 
   defp change(variables, pairs) do

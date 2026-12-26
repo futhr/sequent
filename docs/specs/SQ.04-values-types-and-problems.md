@@ -74,7 +74,10 @@ it counts as not met. That makes the goal stronger, which again can only cost a 
 - **SQ04-R12** All clauses of a `@spec` count. As an assumption, each argument may have the type of any
   clause. As a goal, the result is checked against the clauses that the arguments fit.
 - **SQ04-R13** A type variable without a bound is "anything" as an assumption, and not met as a goal. With a
-  bound, the bound is used.
+  bound, the bound is used. `rev([a]) :: [a]` does not say that a list of integers gives a list of integers, and
+  a function that adds an element of its own can keep it. Where a call needs the stronger reading, it is a claim
+  of its own: `rev/1` keeps the `@spec` that has `integer()` in place of `a`. It is settled like any other
+  `@spec`, and named in the answer when it cannot be.
 - **SQ04-R14** Named types are followed to their definition, also in other modules. A type that is not
   found, or that is `@opaque` in another module, is "anything" as an assumption, and not met as a
   goal. At most 200 parts of a type are read for one value. What is left over counts as not read.
