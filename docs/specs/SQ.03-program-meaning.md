@@ -200,8 +200,8 @@ The compiler turns a protocol into code that looks for a module while the progra
 
 Floats and `/`, processes, time, randomness, module or function names that are only known at run time,
 protocols of others for a value that is not a known struct, `Stream`, `Enum` on anything but lists, known maps, ranges and
-sets, `String` functions that work on characters, and regular expressions. When all arguments are known, the real function is
-run instead.
+sets, `String` functions that work on characters, and which texts a regular expression matches. When all arguments are known, the real
+function is run instead.
 
 ## How many primitives
 

@@ -55,8 +55,8 @@ In a survey of 192 real bug fixes, a contract could have caught about 7 in 100. 
 in databases, processes and user interfaces, which Sequent does not cover.
 
 **It says when it does not know.** It reads any module. A part that it does not understand, such as a
-regular expression or a call to a database, is treated as "may return anything, or raise", and the
-answer names it. Expect many `unknown` and `open` answers.
+message from another process or a call to a database, is treated as "may return anything, or raise",
+and the answer names it. Expect many `unknown` and `open` answers.
 
 **It does not ask you to trust the solver.** Each answer from the solver comes with a proof, and a second
 program checks it. What remains to be trusted is

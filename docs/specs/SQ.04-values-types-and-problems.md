@@ -125,9 +125,18 @@ A problem is the text of one question to the engine.
   - If a start value has a type, and each step keeps it, then the result of `Enum.reduce/3` has it. This is tried for the type that the
     function being read declares for its own result, and for the kind of the start value. A sum is a reduction that adds.
 
+- **SQ04-R26** `Sequent.Primitives.Patterns` says what `Regex` and `String` do with an expression that stands in the code. Without the
+  modifier `u` they return for every binary. With it they raise for a broken text, so there a condition stays. `Regex.run/2` gives `nil`
+  or one text for each group, `Regex.named_captures/2` gives `nil` or a map with the names. PCRE leaves out groups at the end that took
+  no part, so a list has a known length only if each group has to take part. An expression that is made while the program runs is not
+  understood.
+- **SQ04-R27** A list type means a list that ends in `[]`. `iodata()`, `iolist()` and the types with `improper_list` in their name also
+  have lists that end in something else, such as `["a" | "b"]`. For a function that takes one of these, that end is an input like any other:
+  `length/1` raises for it.
+
 ### Functions
 
-- **SQ04-R26** `(a -> b)` is a function with one argument. Whenever it gets an `a` and returns, it returns a `b`. The type does not say that
+- **SQ04-R28** `(a -> b)` is a function with one argument. Whenever it gets an `a` and returns, it returns a `b`. The type does not say that
   the function returns, or that it has no effects.
   - As a goal, a function whose code is at hand is read once: for an argument that can be any `a`, and at any moment, so whatever
     the outside world was asked before is unknown. For a function without code the type has to be known from where it came. If it
@@ -141,7 +150,7 @@ A problem is the text of one question to the engine.
 
 ### Structs of the standard library
 
-- **SQ04-R27** Some structs of the standard library obey rules that their type does not state: `month: 13` fits `Date.t()`, and `MapSet.t()`
+- **SQ04-R29** Some structs of the standard library obey rules that their type does not state: `month: 13` fits `Date.t()`, and `MapSet.t()`
   has a field that can be anything. A program that uses the library as it is meant to be used never has such a value.
   - No example is ever made of one. When the engine finds `~D[2023-02-29]`, another date is tried in its place.
   - `MapSet.t(a)` means what `MapSet` makes: a map from each element to `[]`. Proofs rely on it. Whoever writes `%MapSet{map: :a}` by
@@ -182,8 +191,10 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | R24 |
 | SQ04-T17 | Ordinary functions on lists: what is true about 45 of them is proved, and nothing false about 42 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | R25 |
 | SQ04-T18 | Random pipelines of such functions, asked without any runs and then run: the same seeds on each change, new ones each night | R25 |
-| SQ04-T19 | Functions as an argument, in a field, as a result and in a law: what is true about 20 of them is proved, and 17 twins that differ in one place are not | R26 |
-| SQ04-T20 | Laws that only fail for a date, time, range or set that no program has: never refuted with one. Laws about sets with a true and a false twin, and each function of `MapSet` that is read, compared with the real one | R27 |
+| SQ04-T19 | Functions as an argument, in a field, as a result and in a law: what is true about 20 of them is proved, and 17 twins that differ in one place are not | R28 |
+| SQ04-T20 | Laws that only fail for a date, time, range or set that no program has: never refuted with one. Laws about sets with a true and a false twin, and each function of `MapSet` that is read, compared with the real one | R29 |
+| SQ04-T21 | Random expressions on ordinary and broken texts, compared with what is said about them. Nine callers are proved, and five that overlook a case are refuted | R26 |
+| SQ04-T22 | Ten functions that handle the end of such a list, ten that forget it or return something else, and the values that the VM takes as `iodata()` | R27 |
 
 ## Sources
 

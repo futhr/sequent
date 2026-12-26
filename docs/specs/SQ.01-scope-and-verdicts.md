@@ -133,8 +133,9 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   them behind `term()`.
 - Known in part: binaries. Literals, length and "same binary" are known. The single bytes are
   not, so a pattern on bytes may match or not.
-- Carried but not opened: floats, bitstrings, hashes, regular expressions, function values,
-  process ids. "Same input, same answer" holds for them.
+- Carried but not opened: floats, bitstrings, hashes, function values, process ids. "Same input, same
+  answer" holds for them.
+- Of a regular expression in the code: that it returns, and how its result looks. Not which texts match.
 - The first four uses in the table above. Rules as data follow after 0.1.
 
 ### Out of scope
@@ -143,7 +144,7 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
 |------|-------------|
 | Processes, messages, GenServer, ETS | [Lynx](https://github.com/josevalim/lynx) |
 | Designs and protocols, searched up to a bound | [Maude](https://maude.cs.illinois.edu) |
-| Floats, regular expressions, Unicode text | Property tests |
+| Floats, which texts a regular expression matches, Unicode text | Property tests |
 | Native code, ports, NIFs | A tool for that language |
 | Contracts checked while the program runs | [Bond](https://hex.pm/packages/bond) |
 | Randomised protocols | PRISM, Storm, umaudemc |
@@ -270,7 +271,7 @@ flowchart LR
 | SQ01-T3 | Every pair of verdicts combines to the weaker one, and keeps the assumptions | R3 R4 |
 | SQ01-T4 | The forbidden words appear in no message | R5 |
 | SQ01-T5 | No engine, a wrong version, and a cached answer with `--fresh` | R6 |
-| SQ01-T6 | A function with two unknown parts names both, the blocking one first | R7 |
+| SQ01-T6 | A function with several unknown parts names each, those with the most places first | R7 |
 | SQ01-T7 | A function that calls one that loops is never `proved` | R8 |
 | SQ01-T8 | The built package lists no runtime dependency and no application module | R9 |
 | SQ01-T9 | The version check refuses an old Elixir, an old OTP and an unknown system | R10 |
