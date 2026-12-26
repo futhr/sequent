@@ -3,7 +3,8 @@ defmodule Sequent.Runner do
   Runs a function on the real VM, in a process of its own and within limits.
 
   The limits are on memory and on reductions, which the VM counts. So a busy machine does not change the outcome. A
-  clock only guards against a call that is stuck in native code.
+  clock only guards against a call that is busy in native code, and it does not run while the call is waiting. A call that
+  waits for a module to be loaded has done nothing wrong.
 
   Only pure functions should be run. The caller decides that with `Sequent.Purity`.
   """
@@ -16,8 +17,10 @@ defmodule Sequent.Runner do
   @reductions 1_000_000
   @heap_words 8_000_000
   @guard 10_000
+  # Whatever a call is doing, after this time it is stopped.
+  @longest_wait 60_000
   @poll 5
-  @trial_guard 300
+  @trial_guard 1_000
   @most_limits 3
 
   @doc """
@@ -25,7 +28,8 @@ defmodule Sequent.Runner do
 
   `:limit` means that the call used too much memory or too many steps. That says nothing about the function.
 
-  Options: `:reductions`, `:heap_words` and `:guard`, a time in milliseconds, for the limits, and `:describe`. With `describe: true` the reason of an error is
+  Options: `:reductions`, `:heap_words`, `:guard`, a working time in milliseconds, and `:longest_wait`, a time on the clock,
+  for the limits, and `:describe`. With `describe: true` the reason of an error is
   its text. The text is made inside the same limits, because the project can have code of its own for that.
 
       iex> Sequent.Runner.run(fn -> 1 + 1 end)
@@ -64,13 +68,18 @@ defmodule Sequent.Runner do
         ]
       )
 
-    wait(
-      pid,
-      monitor,
-      tag,
-      limit,
-      System.monotonic_time(:millisecond) + Keyword.get(opts, :guard, @guard)
-    )
+    now = System.monotonic_time(:millisecond)
+
+    call = %{
+      pid: pid,
+      monitor: monitor,
+      tag: tag,
+      limit: limit,
+      guard: Keyword.get(opts, :guard, @guard),
+      last: now + Keyword.get(opts, :longest_wait, @longest_wait)
+    }
+
+    wait(call, 0, now)
   end
 
   @doc """
@@ -119,19 +128,27 @@ defmodule Sequent.Runner do
       else: text
   end
 
-  defp wait(pid, monitor, tag, limit, guard) do
+  # `worked` is the time in which the call did something, up to the last look at it.
+  defp wait(%{pid: pid, tag: tag, monitor: monitor} = call, worked, looked) do
     receive do
       {^tag, outcome, used} ->
         Process.demonitor(monitor, [:flush])
-        if used > limit, do: :limit, else: outcome
+        if used > call.limit, do: :limit, else: outcome
 
       {:DOWN, ^monitor, _, _, _} ->
         :limit
     after
       @poll ->
-        if reductions(pid) > limit or System.monotonic_time(:millisecond) > guard,
+        # The VM answers when the turn of the call is over. With large numbers that can take long, and then it is over here.
+        # Without an answer the call has ended, and its result is on the way.
+        waiting? = Process.info(pid, :status) in [{:status, :waiting}, nil]
+        steps = reductions(pid)
+        now = System.monotonic_time(:millisecond)
+        worked = if waiting?, do: worked, else: worked + now - looked
+
+        if steps > call.limit or worked > call.guard or now > call.last,
           do: stop(pid, monitor, tag),
-          else: wait(pid, monitor, tag, limit, guard)
+          else: wait(call, worked, now)
     end
   end
 

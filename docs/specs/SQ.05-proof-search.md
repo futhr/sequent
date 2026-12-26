@@ -73,7 +73,8 @@ are constants in one module. A change to them is a change to this table.
 - **SQ05-R2** Each call runs in its own process with a memory limit and a reduction limit. The VM
   counts reductions, so a busy machine does not change the answer. Reductions are read while the call
   runs, and once more when it ends. A call that ends just over the limit is therefore treated like
-  one that was stopped.
+  one that was stopped. One native call can work for long without counting reductions, so a clock guards
+  against that. It runs only while the call is working, and not while it waits for its turn or for a module to load.
 - **SQ05-R3** A call over a limit is counted as "did not return in time". It is not a failure, and it
   does not refute a claim.
 - **SQ05-R4** Only pure functions are run ([SQ.03](SQ.03-program-meaning.md)).
