@@ -8,3 +8,6 @@ erl_crash.dump
 *.tar
 .claude/
 .DS_Store
+
+# Folders of tests that write files.
+/tmp/

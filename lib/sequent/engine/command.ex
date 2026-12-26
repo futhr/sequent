@@ -2,32 +2,42 @@ defmodule Sequent.Engine.Command do
   @moduledoc """
   Starts external programs so that none of them outlives its work.
 
-  A program gets an empty environment and an explicit argument list. No shell is involved. Its
-  output is collected with a time limit, and it is killed when the limit passes.
+  A program gets an empty environment and an explicit argument list, unless it is told otherwise. No shell is
+  involved. Its output is collected with a time limit, and it is killed when the limit passes.
   """
 
   @type result :: {:ok, output :: binary(), status :: non_neg_integer()} | {:error, :timeout}
 
-  @doc "Runs a program to its end and returns its output, standard error included."
-  @spec run(Path.t(), [String.t()], timeout_ms :: pos_integer()) :: result()
-  def run(path, args, timeout) do
-    port = open(path, args)
+  @doc """
+  Runs a program to its end and returns its output, standard error included.
+
+  Options: `:folder`, where it runs, a temporary folder by default; and `:environment`, a list of changes to the
+  environment of this VM. Without that list the program gets none of it.
+  """
+  @spec run(Path.t(), [String.t()], timeout_ms :: pos_integer(), keyword()) :: result()
+  def run(path, args, timeout, opts \\ []) do
+    port = open(path, args, opts)
     collect(port, [], deadline(timeout))
   end
 
-  @doc "Opens a port to a program."
-  @spec open(Path.t(), [String.t()]) :: port()
-  def open(path, args) do
+  @doc "Opens a port to a program. The options are those of `run/4`."
+  @spec open(Path.t(), [String.t()], keyword()) :: port()
+  def open(path, args, opts \\ []) do
     Port.open({:spawn_executable, path}, [
       :binary,
       :exit_status,
       :hide,
       :stderr_to_stdout,
       args: args,
-      cd: System.tmp_dir!(),
-      env: for({name, _} <- System.get_env(), do: {String.to_charlist(name), false})
+      cd: Keyword.get_lazy(opts, :folder, &System.tmp_dir!/0),
+      env: opts |> Keyword.get_lazy(:environment, &nothing/0) |> Enum.map(&variable/1)
     ])
   end
+
+  defp nothing, do: for({name, _} <- System.get_env(), do: {name, nil})
+
+  defp variable({name, nil}), do: {String.to_charlist(name), false}
+  defp variable({name, value}), do: {String.to_charlist(name), String.to_charlist(value)}
 
   @doc "Ends the program behind a port, also when it is busy."
   @spec kill(port()) :: :ok
