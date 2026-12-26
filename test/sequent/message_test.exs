@@ -6,6 +6,7 @@ defmodule Sequent.MessageTest do
 
   alias Sequent.Message
   alias Sequent.Program
+  alias Sequent.Report
   alias Sequent.State
   alias Sequent.Sweep
 
@@ -30,6 +31,13 @@ defmodule Sequent.MessageTest do
 
     assert length(texts) > 200
     assert [] == Enum.filter(texts, &(&1 =~ ~r/\{:|%\{|\[:|#Function|^:[a-z_]+$/))
+
+    # Nor does anything show the names that the questions to the engine use, such as `x12` or `(I 3)`.
+    for answer <- answers, form <- [&Report.claim/2, &Report.explain/2, &Report.json/2] do
+      text = program |> form.(answer) |> IO.iodata_to_binary()
+      refute text =~ ~r/\bx\d+\b|\b[fgc]\d+\b|\([A-Z] -?\d|%Sequent|:erlang\.apply/, text
+      assert String.valid?(text)
+    end
   end
 
   test "each way to fail has words" do

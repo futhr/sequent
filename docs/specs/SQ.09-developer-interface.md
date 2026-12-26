@@ -59,24 +59,27 @@ The highest code that applies wins, except that 1 always wins.
 ## Messages
 
 ```text
-refuted    Knapsack.pick/2 keeps its @ensures                lib/knapsack.ex:5
+refuted    Shop.Basket.pick/2 keeps its @ensures              shop.ex:9
     Enum.sum(result) <= limit
   is false for
-    Knapsack.pick([1, 1], 1)
-      returned [1, 1]
+    Shop.Basket.pick([], -1)
+      returned []
 
-unknown  Grants.total/1 keeps its spec                        lib/grants.ex:21
+unknown    Shop.Open.spread/1 never raises                    shop.ex:33
+  Not a failure: 400 inputs passed.
+  The proof may need to know more about:
+    Enum.min_max/2 at shop.ex:34
+  It may not return, because
+    the left side of `=` does not match at shop.ex:34
+    Enum.min_max/2 may raise at shop.ex:34
 
-  Not a failure: 400 inputs passed. The proof is stuck on this case:
-    grants = [grant | rest]
-  Missing: a fact about Enum.reduce/3 with a starting value other than 0
-
-unknown  Card.screen/1 never raises                           lib/card.ex:48
-
-  Blocked by a part that Sequent does not understand:
-    Regex.run/2 at lib/card.ex:52 may return anything, or raise
-  Next: handle its result with a last clause, or give a model of it
+unknown    Shop.Open.take_all/1 never raises                  shop.ex:48
+  A call may break a @requires:
+    Shop.Open.take/1 at shop.ex:48
 ```
+
+These come from a file with one claim for each kind of answer, `test/fixtures/answers/shop.ex`. A test compares what is printed about it, word by
+word, and looks for these examples in it.
 
 ### Requirements on messages
 

@@ -1,0 +1,158 @@
+
+refuted    Shop.Basket.pick/2 keeps its @ensures              test/fixtures/answers/shop.ex:9
+    Enum.sum(result) <= limit
+  is false for
+    Shop.Basket.pick([], -1)
+      returned []
+
+proved_if  Shop.Basket.rounded/1 keeps its @ensures           test/fixtures/answers/shop.ex:19
+    result >= 0
+  if Shop.Basket.rounded/1 can be @trusted
+
+unknown    Shop.Open.area/2 keeps its @ensures                test/fixtures/answers/shop.ex:38
+    result != 1_000_003 * 1_000_033
+  Not a failure: 400 inputs passed.
+  The proof was not found within its limits.
+  The proof is stuck on a case such as
+    Shop.Open.area(38, 38)
+
+unknown    Shop.Open.impossible/1 keeps its @ensures          test/fixtures/answers/shop.ex:51
+    result == amount
+  No input was found that passes the condition. If there is one, write it down as an @example.
+
+unknown    Shop.Open.half/1 keeps its @ensures                test/fixtures/answers/shop.ex:57
+    result <= amount
+  The function does not accept its @example in line 56.
+  The arguments have to fit the @spec and pass the @requires.
+
+unknown    Shop.Open.send_all/1 keeps its @ensures            test/fixtures/answers/shop.ex:61
+    result == :sent
+  The function never returns, so this says nothing about a result.
+
+unknown    law from_the_environment in Shop.Open              test/fixtures/answers/shop.ex:65
+    System.get_env(name) == System.get_env(name)
+  It was not run and not proved, because it uses System.get_env/1.
+  A contract or a law can only use pure functions.
+
+unknown    law days_are_counted in Shop.Open                  test/fixtures/answers/shop.ex:75
+    days(left) >= 0
+  A proof was found, but it takes something for granted that is wrong:
+    Shop.Open.days/1 keeps its @spec
+
+proved     Shop.Basket.discount/1 never raises                test/fixtures/answers/shop.ex:7
+
+proved     Shop.Basket.discount/1 keeps its @spec             test/fixtures/answers/shop.ex:7
+
+refuted    Shop.Basket.first/1 never raises                   test/fixtures/answers/shop.ex:16
+  Shop.Basket.first([])
+    raised ArgumentError: errors were found at the given arguments: * 1st argument: not a nonempty list
+
+proved_if_returns Shop.Basket.first/1 keeps its @spec         test/fixtures/answers/shop.ex:16
+  It holds whenever the call returns.
+  It may not return, because
+    the first element or the rest of an empty list is taken at test/fixtures/answers/shop.ex:16
+
+proved     Shop.Basket.pick/2 never raises                    test/fixtures/answers/shop.ex:11
+
+proved     Shop.Basket.pick/2 keeps its @spec                 test/fixtures/answers/shop.ex:11
+
+proved_if  Shop.Basket.rounded/1 never raises                 test/fixtures/answers/shop.ex:21
+  if Shop.Basket.rounded/1 can be @trusted
+
+proved_if  Shop.Basket.rounded/1 keeps its @spec              test/fixtures/answers/shop.ex:21
+  if Shop.Basket.rounded/1 can be @trusted
+
+proved_if  Shop.Basket.steps/1 never raises                   test/fixtures/answers/shop.ex:24
+  if Shop.Basket.steps/1 returns
+
+proved_if  Shop.Basket.steps/1 keeps its @spec                test/fixtures/answers/shop.ex:24
+  if Shop.Basket.steps/1 returns
+
+proved     Shop.Open.area/2 never raises                      test/fixtures/answers/shop.ex:40
+
+proved     Shop.Open.area/2 keeps its @spec                   test/fixtures/answers/shop.ex:40
+
+unknown    Shop.Open.days/1 never raises                      test/fixtures/answers/shop.ex:71
+  A proof was found, but it takes something for granted that is wrong:
+    Shop.Open.days/1 keeps its @spec
+
+refuted    Shop.Open.days/1 keeps its @spec                   test/fixtures/answers/shop.ex:71
+  Shop.Open.days(-4711)
+    returned -1
+
+unknown    Shop.Open.half/1 never raises                      test/fixtures/answers/shop.ex:59
+  The function does not accept its @example in line 56.
+  The arguments have to fit the @spec and pass the @requires.
+
+unknown    Shop.Open.half/1 keeps its @spec                   test/fixtures/answers/shop.ex:59
+  The function does not accept its @example in line 56.
+  The arguments have to fit the @spec and pass the @requires.
+
+unknown    Shop.Open.impossible/1 never raises                test/fixtures/answers/shop.ex:53
+  No input was found that passes the condition. If there is one, write it down as an @example.
+
+unknown    Shop.Open.impossible/1 keeps its @spec             test/fixtures/answers/shop.ex:53
+  No input was found that passes the condition. If there is one, write it down as an @example.
+
+refuted    Shop.Open.send_all/1 never raises                  test/fixtures/answers/shop.ex:63
+  Shop.Open.send_all(0)
+    raised FunctionClauseError: no function clause matching in Shop.Open.send_all/1
+
+unknown    Shop.Open.send_all/1 keeps its @spec               test/fixtures/answers/shop.ex:63
+  The function never returns, so this says nothing about a result.
+
+unknown    Shop.Open.spread/1 never raises                    test/fixtures/answers/shop.ex:33
+  Not a failure: 400 inputs passed.
+  The proof may need to know more about:
+    Enum.min_max/2 at test/fixtures/answers/shop.ex:34
+  It may not return, because
+    the left side of `=` does not match at test/fixtures/answers/shop.ex:34
+    Enum.min_max/2 may raise at test/fixtures/answers/shop.ex:34
+
+unknown    Shop.Open.spread/1 keeps its @spec                 test/fixtures/answers/shop.ex:33
+  Not a failure: 400 inputs passed.
+  The proof may need to know more about:
+    Enum.min_max/2 at test/fixtures/answers/shop.ex:34
+
+proved     Shop.Open.take/1 never raises                      test/fixtures/answers/shop.ex:45
+
+proved     Shop.Open.take/1 keeps its @spec                   test/fixtures/answers/shop.ex:45
+
+unknown    Shop.Open.take_all/1 never raises                  test/fixtures/answers/shop.ex:48
+  A call may break a @requires:
+    Shop.Open.take/1 at test/fixtures/answers/shop.ex:48
+  Not a failure: 400 inputs passed.
+  The proof may need to know more about:
+    Enum.map/2 at test/fixtures/answers/shop.ex:48
+  It may not return, because
+    Enum.map/2 may raise at test/fixtures/answers/shop.ex:48
+
+unknown    Shop.Open.take_all/1 keeps its @spec               test/fixtures/answers/shop.ex:48
+  A call may break a @requires:
+    Shop.Open.take/1 at test/fixtures/answers/shop.ex:48
+  Not a failure: 400 inputs passed.
+  The proof may need to know more about:
+    Enum.map/2 at test/fixtures/answers/shop.ex:48
+  It may not return, because
+    Enum.map/2 may raise at test/fixtures/answers/shop.ex:48
+
+proved_if  Shop.Open.waiting/1 never raises                   test/fixtures/answers/shop.ex:68
+  if :queue.from_list/1 returns
+
+unknown    Shop.Open.waiting/1 keeps its @spec                test/fixtures/answers/shop.ex:68
+  Not a failure: 400 inputs passed.
+  This part of the result type cannot be checked for this code:
+    :queue.queue(integer())
+  It may also need to know more about:
+    :queue.from_list/1 at test/fixtures/answers/shop.ex:68
+
+laws                2 unknown
+keeps its @ensures  1 proved_if, 1 refuted, 4 unknown
+never raises        4 proved, 3 proved_if, 2 refuted, 5 unknown
+keeps its @spec     4 proved, 2 proved_if, 1 proved_if_returns, 1 refuted, 6 unknown
+
+Not understood, and part of an unknown:
+     2  Enum.map/2
+     2  Enum.min_max/2
+     1  :queue.from_list/1
+     1  Shop.Open.days/1
