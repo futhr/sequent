@@ -220,7 +220,9 @@ defmodule Sequent.Trial do
           uniq: true,
           do: {module, name, arity}
 
-    if peer, do: Peer.call(peer, __MODULE__, :exported?, [needed]), else: exported?(needed)
+    if peer,
+      do: Peer.call(peer, {__MODULE__, :exported?, [needed]}, false),
+      else: exported?(needed)
   end
 
   @doc false

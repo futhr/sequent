@@ -31,6 +31,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Reads
   alias Sequent.Runner
   alias Sequent.Shapes
+  alias Sequent.Size
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
@@ -608,7 +609,7 @@ defmodule Sequent.Eval.Call do
   defp small?(_), do: true
 
   defp known_result(state, result) do
-    if :erts_debug.flat_size(result) <= @largest_result and plain?(result),
+    if Size.within?(result, @largest_result) and plain?(result),
       do: State.literal(state, result),
       else: :no
   end

@@ -54,7 +54,8 @@ sequenceDiagram
 | Setting | First value |
 |---------|-------------|
 | Random inputs for each claim | 400 |
-| Limit for one call of user code | 1,000,000 reductions, 64 MB |
+| Limit for one call of user code | 1,000,000 reductions, 64 MB, a result of 500,000 words |
+| The second VM counts as blocked | no answer for 5 seconds |
 | Engine budget, small then large | 200,000 then 2,000,000 counted steps |
 | Length up to which open list claims are tried | 4 |
 | Facts: functions, parts of an expression, random inputs | 5, 7, then 40 and 200 more |
@@ -157,6 +158,14 @@ are constants in one module. A change to them is a change to this table.
   text from letters of the right number. A part that does not fit its type is replaced by one that does, giving up as little
   as possible. Arguments that do not certainly fit the `@spec` in the end are not run.
 
+### Code that cannot be stopped
+
+- **SQ05-R24** One call can never hold up a run. Parts of a value can be shared: after `t = {t, t}`, done sixty times, a value takes a few
+  lines of memory, but copying or comparing it takes longer than anybody lives, in one native operation that the VM cannot stop. So a
+  result is counted as if nothing were shared before it is copied. For a comparison inside the code itself there is only one way out: the
+  second VM is ended from outside. A new one starts, and the work that was going on is done once more, one piece at a time. The
+  piece that blocks the VM again counts as a call over the limit.
+
 ## Evidence
 
 Changes to the first prototype, and their effect on 86 public induction problems:
@@ -205,6 +214,7 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | R21 |
 | SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | R22 |
 | SQ05-T16 | A value of each kind comes back from the engine; one that contains itself is left out; every one fits its type | R23 |
+| SQ05-T17 | A result that only looks small; a comparison that never ends while three other checks are running: they get their answers, and the old VM is gone | R24 |
 
 ## Sources
 

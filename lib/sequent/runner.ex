@@ -6,11 +6,15 @@ defmodule Sequent.Runner do
   clock only guards against a call that is busy in native code, and it does not run while the call is waiting. A call that
   waits for a module to be loaded has done nothing wrong.
 
+  A result that is very large when nothing in it is shared counts as a limit too, see `Sequent.Size`.
+
   Only pure functions should be run. The caller decides that with `Sequent.Purity`.
   """
 
   # The text of an error can hold a whole value.
   @longest_text 400
+
+  alias Sequent.Size
 
   @type outcome :: {:returned, term()} | {:raised, kind :: atom(), reason :: term()} | :limit
 
@@ -20,6 +24,10 @@ defmodule Sequent.Runner do
   # Whatever a call is doing, after this time it is stopped.
   @longest_wait 60_000
   @poll 5
+  # A process that is still there so long after it was stopped is busy in native code.
+  @stopping 1_000
+  # In words, for what a call gives back.
+  @largest 500_000
   @trial_guard 1_000
   @most_limits 3
 
@@ -39,6 +47,8 @@ defmodule Sequent.Runner do
       iex> Sequent.Runner.run(fn -> Integer.pow(2, 1_000_000_000) end)
       :limit
       iex> {:raised, :error, %ArithmeticError{}} = Sequent.Runner.run(fn -> div(1, String.length("")) end)
+      iex> Sequent.Runner.run(fn -> Enum.reduce(1..100, [], fn _, t -> {t, t} end) end)
+      :limit
       iex> Sequent.Runner.run(fn -> raise "no" end, describe: true)
       {:raised, :error, "RuntimeError: no"}
       iex> Sequent.Runner.run(fn -> throw(:out) end, describe: true)
@@ -55,13 +65,13 @@ defmodule Sequent.Runner do
       include_shared_binaries: true
     }
 
-    parent = self()
-    tag = make_ref()
+    # An alias, so that what arrives when nobody waits any more is dropped.
+    tag = :erlang.alias()
     describe? = Keyword.get(opts, :describe, false)
 
     {pid, monitor} =
       :erlang.spawn_opt(
-        fn -> send(parent, {tag, attempt(fun, describe?), reductions(self())}) end,
+        fn -> send(tag, {tag, attempt(fun, describe?), reductions(self())}) end,
         [
           :monitor,
           max_heap_size: heap
@@ -79,8 +89,21 @@ defmodule Sequent.Runner do
       last: now + Keyword.get(opts, :longest_wait, @longest_wait)
     }
 
-    wait(call, 0, now)
+    outcome = wait(call, 0, now)
+    Process.demonitor(monitor, [:flush])
+    :erlang.unalias(tag)
+    drop(tag)
+    outcome
   end
+
+  @doc """
+  Is there a call in this VM that could not be stopped?
+
+  A native operation cannot be interrupted, and comparing two values that share their parts can take longer than anybody lives. Such a call
+  takes one scheduler with it. Whoever started this VM should then start another one, as `Sequent.Peer` does.
+  """
+  @spec stuck?() :: boolean()
+  def stuck?, do: :persistent_term.get({__MODULE__, :stuck}, false)
 
   @doc """
   Calls a function with each of some inputs, for a trial with random arguments.
@@ -107,14 +130,18 @@ defmodule Sequent.Runner do
   end
 
   defp attempt(fun, describe?) do
-    {:returned, fun.()}
+    small({:returned, fun.()})
   rescue
     # A number or a text that does not fit in memory says nothing about the function either.
     SystemLimitError -> :limit
-    exception -> {:raised, :error, if(describe?, do: describe(exception), else: exception)}
+    exception -> small({:raised, :error, if(describe?, do: describe(exception), else: exception)})
   catch
-    kind, reason -> {:raised, kind, if(describe?, do: short(inspect(reason)), else: reason)}
+    kind, reason ->
+      small({:raised, kind, if(describe?, do: short(inspect(reason)), else: reason)})
   end
+
+  # The outcome is copied to whoever waits for it.
+  defp small(outcome), do: if(Size.within?(outcome, @largest), do: outcome, else: :limit)
 
   defp describe(%module{} = exception),
     do:
@@ -129,41 +156,61 @@ defmodule Sequent.Runner do
   end
 
   # `worked` is the time in which the call did something, up to the last look at it.
-  defp wait(%{pid: pid, tag: tag, monitor: monitor} = call, worked, looked) do
+  defp wait(%{tag: tag, monitor: monitor} = call, worked, looked) do
     receive do
+      {^tag, outcome, used} -> if used > call.limit, do: :limit, else: outcome
+      {:DOWN, ^monitor, _, _, _} -> :limit
+    after
+      @poll ->
+        look(call)
+        looked(call, worked, looked)
+    end
+  end
+
+  # A call answers when its turn is over. With large numbers that can take long, and in the worst case it never does. So
+  # another process asks.
+  defp look(%{pid: pid, tag: tag}),
+    do: spawn(fn -> send(tag, {tag, :seen, Process.info(pid, [:status, :reductions])}) end)
+
+  defp looked(%{tag: tag, monitor: monitor} = call, worked, looked) do
+    receive do
+      {^tag, :seen, info} ->
+        now = System.monotonic_time(:millisecond)
+        # Without an answer the call has ended, and its result is on the way.
+        worked = if info[:status] in [:waiting, nil], do: worked, else: worked + now - looked
+
+        if (info[:reductions] || 0) > call.limit or worked > call.guard or now > call.last,
+          do: stop(call),
+          else: wait(call, worked, now)
+
       {^tag, outcome, used} ->
-        Process.demonitor(monitor, [:flush])
         if used > call.limit, do: :limit, else: outcome
 
       {:DOWN, ^monitor, _, _, _} ->
         :limit
     after
-      @poll ->
-        # The VM answers when the turn of the call is over. With large numbers that can take long, and then it is over here.
-        # Without an answer the call has ended, and its result is on the way.
-        waiting? = Process.info(pid, :status) in [{:status, :waiting}, nil]
-        steps = reductions(pid)
-        now = System.monotonic_time(:millisecond)
-        worked = if waiting?, do: worked, else: worked + now - looked
-
-        if steps > call.limit or worked > call.guard or now > call.last,
-          do: stop(pid, monitor, tag),
-          else: wait(call, worked, now)
+      max(call.guard - worked, @poll) -> stop(call)
     end
   end
 
   # The answer can arrive while the process is being stopped. It took too long, so it is dropped.
-  defp stop(pid, monitor, tag) do
+  defp stop(%{pid: pid, monitor: monitor}) do
     Process.exit(pid, :kill)
 
     receive do
-      {:DOWN, ^monitor, _, _, _} -> :ok
-    end
-
-    receive do
-      {^tag, _, _} -> :limit
+      {:DOWN, ^monitor, _, _, _} -> :limit
     after
-      0 -> :limit
+      @stopping ->
+        :persistent_term.put({__MODULE__, :stuck}, true)
+        :limit
+    end
+  end
+
+  defp drop(tag) do
+    receive do
+      {^tag, _, _} -> drop(tag)
+    after
+      0 -> :ok
     end
   end
 

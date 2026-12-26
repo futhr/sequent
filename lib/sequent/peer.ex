@@ -10,19 +10,19 @@ defmodule Sequent.Peer do
   look like a difference between the versions.
   """
 
+  alias Sequent.Peer.Keeper
   alias Sequent.Runner
 
-  @enforce_keys [:node, :versions]
-  defstruct [:node, :versions]
+  @enforce_keys [:keeper, :versions]
+  defstruct [:keeper, :versions]
 
   @type side :: :new | :old
-  @opaque t :: %__MODULE__{node: pid(), versions: map()}
+  @opaque t :: %__MODULE__{keeper: pid(), versions: map()}
 
   @typedoc "What happened to a call in the new and in the old version."
   @type pair :: {Runner.outcome(), Runner.outcome()}
 
-  # Long enough for thousands of calls that each use up their limit.
-  @patience 600_000
+  @loading 600_000
 
   @doc """
   Starts the second VM. `paths` are the folders with compiled code that it can use.
@@ -33,13 +33,22 @@ defmodule Sequent.Peer do
       be among `paths` then, or a module that one version lacks would be found there;
     * `:changed` - the modules that have to be exchanged. All others are loaded once. The private functions of these
       modules can be called too: they are compiled once more, from their debug information, with everything exported.
+
+  `:patience` is for `Sequent.Peer.Keeper`.
   """
   @spec start([Path.t()], keyword()) :: {:ok, t()} | {:error, term()}
   def start(paths, opts \\ []) do
     {new, old} = {by_module(opts[:new] || []), by_module(opts[:old] || [])}
     changed = Keyword.get(opts, :changed, [])
     exchanged = fn side -> Map.new(changed, &{&1, side[&1] && exported(side[&1])}) end
+    unchanged = new |> Map.drop(changed) |> Map.to_list()
 
+    with {:ok, keeper} <- Keeper.start(fn -> vm(paths, unchanged) end, opts) do
+      {:ok, %__MODULE__{keeper: keeper, versions: %{new: exchanged.(new), old: exchanged.(old)}}}
+    end
+  end
+
+  defp vm(paths, modules) do
     # Logs would go to standard output, which carries the answers.
     options = %{connection: :standard_io, args: [~c"-kernel", ~c"logger_level", ~c"none"]}
 
@@ -54,36 +63,33 @@ defmodule Sequent.Peer do
       paths = Enum.uniq([folder(__MODULE__) | elixir ++ paths])
       :ok = :peer.call(node, :code, :add_paths, [Enum.map(paths, &to_charlist/1)])
       :ok = :peer.call(node, __MODULE__, :prepare, [])
-
-      :ok =
-        :peer.call(
-          node,
-          __MODULE__,
-          :load,
-          [new |> Map.drop(changed) |> Map.to_list()],
-          @patience
-        )
-
-      {:ok, %__MODULE__{node: node, versions: %{new: exchanged.(new), old: exchanged.(old)}}}
+      :ok = :peer.call(node, __MODULE__, :load, [modules], @loading)
+      {:ok, node}
     end
   end
 
   @doc "Stops the second VM."
   @spec stop(t()) :: :ok
-  def stop(peer), do: :peer.stop(peer.node)
+  def stop(peer), do: Keeper.stop(peer.keeper)
 
   @doc "Loads more modules, and gives the names of those for which that worked."
   @spec add(t(), [{module(), binary()}]) :: [module()]
-  def add(peer, modules), do: :peer.call(peer.node, Sequent.Twin, :load, [modules], @patience)
+  def add(peer, modules), do: Keeper.add(peer.keeper, modules)
 
-  @doc "Calls a function of Sequent in the second VM."
-  @spec call(t(), module(), atom(), [term()]) :: term()
-  def call(peer, module, name, arguments),
-    do: :peer.call(peer.node, module, name, arguments, @patience)
+  @doc "Calls a function of Sequent in the second VM. If that blocks the VM, the result is `otherwise`."
+  @spec call(t(), {module(), atom(), [term()]}, otherwise :: term()) :: term()
+  def call(peer, call, otherwise) do
+    case Keeper.call(peer.keeper, call) do
+      {:ok, result} -> result
+      :blocked -> otherwise
+    end
+  end
 
   @doc "Runs functions on inputs. The result has a list of outcomes for each function."
   @spec run(t(), [{mfa(), [[term()]]}]) :: [[Runner.outcome()]]
-  def run(peer, work), do: :peer.call(peer.node, __MODULE__, :perform, [[], work], @patience)
+  def run(peer, work) do
+    one_by_one(work, :limit, &Keeper.call(peer.keeper, {__MODULE__, :perform, [[], &1]}))
+  end
 
   @doc """
   Runs functions on inputs, with both versions. The result has a list of pairs for each function.
@@ -92,13 +98,24 @@ defmodule Sequent.Peer do
   """
   @spec both(t(), [{mfa(), [[term()]]}], [module()]) :: [[pair()]]
   def both(peer, work, reachable) do
-    [new, old] =
-      for side <- [:new, :old] do
-        modules = peer.versions[side] |> Map.take(reachable) |> Map.to_list()
-        :peer.call(peer.node, __MODULE__, :perform, [modules, work], @patience)
-      end
+    sides =
+      for side <- [:new, :old],
+          do: peer.versions[side] |> Map.take(reachable) |> Map.to_list()
 
-    Enum.zip_with(new, old, &Enum.zip/2)
+    one_by_one(
+      work,
+      {:limit, :limit},
+      &Keeper.call(peer.keeper, {__MODULE__, :sides, [sides, &1]})
+    )
+  end
+
+  # When one of several functions has blocked the VM, each of them gets another try on its own.
+  defp one_by_one(work, stopped, ask) do
+    case {ask.(work), work} do
+      {{:ok, outcomes}, _} -> outcomes
+      {:blocked, [{_, inputs}]} -> [Enum.map(inputs, fn _ -> stopped end)]
+      {:blocked, _} -> Enum.flat_map(work, &one_by_one([&1], stopped, ask))
+    end
   end
 
   @doc """
@@ -198,6 +215,14 @@ defmodule Sequent.Peer do
     end
 
     :ok
+  end
+
+  # Both versions have to run in the same VM.
+  @doc false
+  @spec sides([[{module(), binary() | nil}]], [{mfa(), [[term()]]}]) :: [[pair()]]
+  def sides(versions, work) do
+    [new, old] = Enum.map(versions, &perform(&1, work))
+    Enum.zip_with(new, old, &Enum.zip/2)
   end
 
   @doc false

@@ -21,6 +21,7 @@ defmodule Sequent.Facts.Search do
   alias Sequent.Program
   alias Sequent.Reads
   alias Sequent.Runner
+  alias Sequent.Size
   alias Sequent.Types.Form
 
   @typedoc """
@@ -174,7 +175,7 @@ defmodule Sequent.Facts.Search do
 
   defp search_in(work, peer) do
     Reads.note(:ran)
-    if peer, do: Peer.call(peer, __MODULE__, :search, [work]), else: search(work)
+    if peer, do: Peer.call(peer, {__MODULE__, :search, [work]}, []), else: search(work)
   end
 
   # Deep recursion over a large number takes too long to be of use here.
@@ -565,7 +566,7 @@ defmodule Sequent.Facts.Search do
       Runner.run(
         fn ->
           results = Enum.map(rows, &apply(module, name, &1))
-          if :erts_debug.flat_size(results) <= @largest_results, do: {:ok, results}, else: :error
+          if Size.within?(results, @largest_results), do: {:ok, results}, else: :error
         end,
         reductions: @steps * length(rows),
         guard: @guard

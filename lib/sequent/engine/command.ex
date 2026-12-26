@@ -92,12 +92,17 @@ defmodule Sequent.Engine.Command do
   def kill(port) do
     pid = with {:os_pid, pid} <- Port.info(port, :os_pid), do: pid
 
-    # A small Linux image has no program with the name `kill`. Every `sh` has it built in.
-    if pid,
-      do: System.cmd("/bin/sh", ["-c", "kill -9 $1", "sh", "#{pid}"], stderr_to_stdout: true)
-
+    if pid, do: kill_process(pid)
     if Port.info(port), do: close(port)
     drop_messages(port)
+  end
+
+  @doc "Ends a program by its number in the operating system."
+  @spec kill_process(pos_integer()) :: :ok
+  def kill_process(number) do
+    # A small Linux image has no program with the name `kill`. Every `sh` has it built in.
+    System.cmd("/bin/sh", ["-c", "kill -9 $1", "sh", "#{number}"], stderr_to_stdout: true)
+    :ok
   end
 
   @doc "A point in monotonic time, some milliseconds from now."

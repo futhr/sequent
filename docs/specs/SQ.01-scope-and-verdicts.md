@@ -207,6 +207,7 @@ flowchart LR
 | `Sequent.Problem` | Selects what a goal needs, and writes the engine's text | SQ.04 |
 | `Sequent.Generate`, `Sequent.Shapes` | Random inputs from a `@spec` or from what the code expects, and shrinking | SQ.05 |
 | `Sequent.Runner` | Runs pure code within limits | SQ.05 |
+| `Sequent.Size` | Whether a value is small, also when its parts are shared | SQ.05 |
 | `Sequent.Goal` | A claim about all values of some variables, read for them or for smaller ones | SQ.05 |
 | `Sequent.Induction` | The fixed list of inductions | SQ.05 |
 | `Sequent.Facts`, `.Search` | Equations between functions: found by running them, proved, and said where they are of use | SQ.05 |
@@ -228,7 +229,7 @@ flowchart LR
 | `Sequent.Identity` | Functions known by content | SQ.13 |
 | `Sequent.Revision` | An earlier version from Git, compiled | SQ.13 |
 | `Sequent.Against`, `.Changes`, `.Comparison`, `.Helpers`, `.Callers`, `.Trials` | Two versions side by side: what changed, one comparison, replaced helpers, callers, runs | SQ.13 |
-| `Sequent.Peer` | The second VM, in which the project's code runs | SQ.13, SQ.05 |
+| `Sequent.Peer`, `.Keeper` | The second VM, in which the project's code runs, and a new one when that code has blocked it | SQ.13, SQ.05 |
 | `Sequent.Rules` | Questions about rules known at run time | SQ.14 |
 
 ## Success metrics

@@ -43,6 +43,8 @@ and the kind of claim to check again.
   model, and say that they lean on it. Both are run on the same arguments where that is safe, and a wrong model takes back every answer
   that needs it.
 - Functions that a native library can replace are never read and never run.
+- Code that no VM can stop, such as the comparison of two huge values that share their parts, does not hold up a run. The second VM is
+  ended from outside, a new one takes over, and all other answers arrive.
 - `@raises SomeError` names the exceptions that a function raises on purpose. "Never raises" is then about all others.
 - `@example call(1, 2)` gives an input that is tried first. It helps where neither random input nor the solver finds one that passes `@requires`.
 - `Sequent.ExUnit` makes a test of each claim about a module, for projects that check everything with `mix test`.
