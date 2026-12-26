@@ -60,14 +60,14 @@ defmodule Sequent.Claim do
   end
 
   @doc "Is there an accepted certificate for a claim that `holds/4` found to hold with `certificate: :later`?"
-  @spec certified?(State.t(), Term.t()) :: boolean()
-  def certified?(_, true), do: true
+  @spec certified?(session(), State.t(), Term.t()) :: boolean()
+  def certified?(_, _, true), do: true
 
-  def certified?(state, claim) do
+  def certified?(session, state, claim) do
     problem = Problem.holds(state, claim)
 
-    (problem.simpler != nil and Engine.certified?(problem.simpler)) or
-      Engine.certified?(problem.text, reference: problem.reference)
+    (problem.simpler != nil and Engine.certified?(session, problem.simpler)) or
+      Engine.certified?(session, problem.text, reference: problem.reference)
   end
 
   @doc "Does the code that was read always return?"

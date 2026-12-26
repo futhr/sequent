@@ -41,15 +41,17 @@ defmodule Sequent.Laws do
   keep all of their `@ensures`, without any assumption. Other checks can build on those.
 
   Options: `:runs`, how often each claim is tried; `:peer`, a `Sequent.Peer` in which that is done; `:on_answer`, a function
-  that is called with each answer; and those of `Sequent.Engine.map/3`.
+  that is called with each answer; `:helping`, more claims to prove, about which there is no answer; and those of
+  `Sequent.Engine.map/3`.
   """
   @spec run(Program.t(), [[Goal.t()]], keyword()) ::
           {:ok, %{answers: [Answer.t()], ensured: MapSet.t(Program.function_id())}}
           | {:error, term()}
   def run(program, claims, opts \\ []) do
     report = Keyword.get(opts, :on_answer, fn _ -> :ok end)
+    all = with_used(program, claims) ++ Keyword.get(opts, :helping, [])
 
-    with {:ok, found} <- first_look(program, with_used(program, claims), opts),
+    with {:ok, found} <- first_look(program, all, opts),
          {:ok, found} <- with_ensures(program, found, opts),
          {:ok, settled} <- settle(program, found, opts),
          {:ok, found} <- without_doubts(program, found, settled, opts),

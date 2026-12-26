@@ -58,10 +58,17 @@ defmodule Mix.Tasks.Sequent do
     * files, such as `lib/card.ex` - only what these define;
     * `--runs N` - how often each function is run with random arguments, 400 by default;
     * `--jobs N` - how many functions are checked at the same time. It never changes an answer;
+    * `--fresh` - use nothing from earlier runs, and keep nothing;
     * `--format json` - one JSON object per line.
 
   Functions are run in a second VM, and only if that can do no harm. One that writes a file, sends a message or calls code
   that may do so is read, but never run.
+
+  ## Earlier runs
+
+  Answers are kept in `_build/sequent/answers`. A module is looked at again when its own code changed, or that of any module
+  that it can reach, or a package, or a version of Elixir, Erlang/OTP or Sequent. If the file is deleted, the next run takes
+  longer and says the same.
 
   ## Exit codes
 

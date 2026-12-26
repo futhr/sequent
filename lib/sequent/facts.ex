@@ -178,7 +178,7 @@ defmodule Sequent.Facts do
         search(context, search, session)
 
       {{:proved, _, state}, session} = done ->
-        if state |> used() |> Enum.all?(&certified?/1),
+        if state |> used() |> Enum.all?(&certified?(session, &1)),
           do: done,
           else: {context.open, session}
 
@@ -195,7 +195,8 @@ defmodule Sequent.Facts do
     Enum.uniq_by(direct ++ Enum.flat_map(direct, &used(&1.state)), & &1.goal.clauses)
   end
 
-  defp certified?(fact), do: Claim.certified?(fact.state, fact.state.equations.asked)
+  defp certified?(session, fact),
+    do: Claim.certified?(session, fact.state, fact.state.equations.asked)
 
   # -- Laws that use other laws ------------------------------------------------------------------
 

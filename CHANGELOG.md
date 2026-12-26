@@ -28,4 +28,6 @@ and the kind of claim to check again.
 - A general `@spec`, such as `[a]`, is also believed and checked for the types with which a function is called.
 - Nothing is proved about a function that never returned in any run, and nothing that was refuted is taken for granted in
   another proof.
+- Answers are kept between runs. A module about which nothing can have changed is not checked again, and in a module that
+  did change, no question is asked twice. `mix sequent --fresh` does without them.
 - `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.

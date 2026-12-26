@@ -103,6 +103,7 @@ defmodule Sequent.CommandTest do
       sweep: ["--sweep", "--all", "--strict", "lib/calm.ex"],
       empty: ["--sweep", "lib/shop.ex"],
       check: [],
+      fresh: ["--fresh"],
       check_calm: ["lib/calm.ex"],
       check_json: ["--format", "json", "--all"],
       typo: ["--agianst", "main"]
@@ -118,7 +119,12 @@ defmodule Sequent.CommandTest do
       )
       |> Map.new(fn {:ok, result} -> result end)
 
-    {:ok, results |> Map.put(:first, first) |> Map.put(:folder, folder)}
+    both = fn -> for arguments <- [[], ["--against", "main"]], do: mix(folder, arguments) end
+    both.()
+    kept = File.read!(Path.join(folder, "_build/sequent/answers"))
+    again = both.()
+
+    {:ok, Map.merge(results, %{first: first, folder: folder, again: again, kept: kept})}
   end
 
   defp mix(folder, arguments) do
@@ -272,6 +278,22 @@ defmodule Sequent.CommandTest do
 
     assert %{"verdict" => "proved", "text" => "Enum.sum(a ++ b) == Enum.sum(a) + Enum.sum(b)"} =
              Enum.find(lines, &(&1["function"] == "Card.joining_adds_up/2"))
+  end
+
+  test "says the same with and without earlier answers", context do
+    %{first: first, check: check, fresh: fresh, again: again, kept: kept} = context
+    [check_again, first_again] = again
+    assert report(check_again, "refuted") == report(check, "refuted")
+    assert report(fresh, "refuted") == report(check, "refuted")
+    assert report(first_again, "6 functions edited") == report(first, "6 functions edited")
+
+    # Nothing new was asked, so the same is kept as before.
+    answers = fn text ->
+      text |> :erlang.binary_to_term() |> elem(3) |> MapSet.new(&elem(&1, 0))
+    end
+
+    now = File.read!(Path.join(context.folder, "_build/sequent/answers"))
+    assert MapSet.equal?(answers.(now), answers.(kept))
   end
 
   test "leaves the project as it was", %{folder: folder} do

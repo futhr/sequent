@@ -33,7 +33,8 @@ defmodule Sequent.Program do
   @doc """
   Starts a program. It belongs to the calling process and goes away with it.
 
-  `:new` and `:old` are lists of `.beam` file contents that take the place of the code path. `:unread` is a list
+  `:new` and `:old` are lists of `.beam` file contents that take the place of the code path. `:files` does the same for one
+  version, as a map from modules to such contents, and each of them is read only when it is needed. `:unread` is a list
   of modules whose code is not looked at. A call into one of them is an unknown. `:own` lists the modules of the
   project. Positions in answers point into them.
   """
@@ -63,6 +64,10 @@ defmodule Sequent.Program do
       for module <- versions.old -- versions.new,
           do: store_problem(program, :new, module, :not_in_version)
     end
+
+    files = Keyword.get(opts, :files, %{})
+    for {module, binary} <- files, do: put(program, {:beam, :new, module}, binary)
+    versions = Map.update!(versions, :new, &Enum.sort(&1 ++ Map.keys(files)))
 
     own = if modules = opts[:own], do: MapSet.new(modules)
     %{program | versions: versions, own: own}
@@ -215,7 +220,13 @@ defmodule Sequent.Program do
 
   defp ensure_read(program, side, module) do
     unless :ets.member(program.table, {:module, side, module}) do
-      case Reader.module(module) do
+      read =
+        case recall(program, {:beam, side, module}) do
+          {:ok, binary} -> Reader.beam(binary)
+          :error -> Reader.module(module)
+        end
+
+      case read do
         {:ok, read} -> store(program, side, module, read)
         {:error, problem} -> store_problem(program, side, module, problem)
       end

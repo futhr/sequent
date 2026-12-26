@@ -17,9 +17,10 @@ defmodule Sequent.Engine.Session do
 
   alias Sequent.Engine.Command
   alias Sequent.Engine.Pinned
+  alias Sequent.Store
 
   @enforce_keys [:path, :steps, :guard]
-  defstruct [:path, :steps, :guard, :port, :monitor, asked: 0, exhausted: 0]
+  defstruct [:path, :steps, :guard, :port, :monitor, :store, asked: 0, exhausted: 0]
 
   @type t :: %__MODULE__{
           path: Path.t(),
@@ -27,6 +28,7 @@ defmodule Sequent.Engine.Session do
           guard: pos_integer(),
           port: port() | nil,
           monitor: reference() | nil,
+          store: Store.t() | nil,
           asked: non_neg_integer(),
           exhausted: non_neg_integer()
         }
@@ -67,6 +69,7 @@ defmodule Sequent.Engine.Session do
     * `:steps` - counted limit for each question, #{@default_steps} by default;
     * `:guard` - time limit for each question in milliseconds, #{@default_guard} by default. It exists
       only for an engine that is stuck;
+    * `:store` - a `Sequent.Store` with answers from earlier runs. `Sequent.Engine` uses it;
     * `:path` - another program, for tests.
   """
   @spec new(keyword()) :: {:ok, t()} | {:error, Pinned.problem()}
@@ -77,7 +80,12 @@ defmodule Sequent.Engine.Session do
       steps = Keyword.get(opts, :steps, @default_steps)
 
       {:ok,
-       %__MODULE__{path: path, steps: steps, guard: Keyword.get(opts, :guard, @default_guard)}}
+       %__MODULE__{
+         path: path,
+         steps: steps,
+         guard: Keyword.get(opts, :guard, @default_guard),
+         store: opts[:store]
+       }}
     end
   end
 
@@ -104,6 +112,13 @@ defmodule Sequent.Engine.Session do
 
   defp limit(nil), do: []
   defp limit(steps), do: ["(set-option :rlimit-per ", Integer.to_string(steps), ")\n"]
+
+  @doc "Counts a question that was answered without the engine, as if it had been asked."
+  @spec counted(t(), :closed | :open | :budget) :: t()
+  def counted(session, :budget),
+    do: %{session | asked: session.asked + 1, exhausted: session.exhausted + 1}
+
+  def counted(session, _), do: %{session | asked: session.asked + 1}
 
   @doc "Ends the engine. The session can still be used, and starts a new one."
   @spec stop(t()) :: t()

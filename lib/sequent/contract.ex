@@ -56,6 +56,20 @@ defmodule Sequent.Contract do
     end
   end
 
+  @doc "Does a module that was read say `use Sequent`?"
+  @spec written?(Reader.t()) :: boolean()
+  def written?(read), do: is_map_key(read.clauses, {@options, 0})
+
+  @doc "Does a module that was read have a `@requires`?"
+  @spec requires?(Reader.t()) :: boolean()
+  def requires?(read) do
+    read.clauses
+    |> Map.keys()
+    |> Enum.any?(fn {name, _} ->
+      name |> Atom.to_string() |> String.starts_with?(@prefix <> "requires ")
+    end)
+  end
+
   @doc "All contracts and laws of a module, in the order in which they were written."
   @spec all(Program.t(), module()) :: [t()]
   def all(program, module) do

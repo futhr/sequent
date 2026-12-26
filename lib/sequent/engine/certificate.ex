@@ -145,6 +145,18 @@ defmodule Sequent.Engine.Certificate do
     end
   end
 
+  @doc "A digest of all rules that the checker knows."
+  @spec rules_digest() :: binary()
+  def rules_digest do
+    folder = Application.app_dir(:sequent, "priv/cpc")
+    files = folder |> Path.join("**/*.eo") |> Path.wildcard()
+
+    :crypto.hash(
+      :sha256,
+      for(file <- files, do: [Path.relative_to(file, folder), 0, File.read!(file), 0])
+    )
+  end
+
   defp verify(ethos, reference, proof_file, opts) do
     rules = Application.app_dir(:sequent, "priv/cpc/Cpc.eo")
 

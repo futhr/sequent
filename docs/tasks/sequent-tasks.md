@@ -117,7 +117,7 @@ nine tenths of what the typed prototype reached.
 
 > Specs: SQ.08, SQ.09.
 
-- [ ] Keys, cache, and reading only the modules that changed.
+- [x] Answers of earlier runs, for modules and for single questions, and reading only the modules that changed.
 - [ ] `--watch`, `--explain`, `Sequent.ExUnit`.
 - [ ] The caller handles every answer.
 - [ ] `@raises` for functions that raise on purpose, and `@example` for rare inputs.

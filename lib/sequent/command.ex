@@ -9,11 +9,14 @@ defmodule Sequent.Command do
   alias Sequent.Against.Changes
   alias Sequent.Check
   alias Sequent.Engine
+  alias Sequent.Index
+  alias Sequent.Kept
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Reader
   alias Sequent.Report
   alias Sequent.Revision
+  alias Sequent.Store
   alias Sequent.Sweep
 
   @switches [
@@ -24,6 +27,7 @@ defmodule Sequent.Command do
     sweep: :boolean,
     strict: :boolean,
     all: :boolean,
+    fresh: :boolean,
     runs: :integer,
     jobs: :integer,
     format: :string
@@ -139,6 +143,7 @@ defmodule Sequent.Command do
        %{
          root: File.cwd!(),
          lockfile: Path.expand(config[:lockfile]),
+         answers: build |> Path.dirname() |> Path.join("sequent/answers"),
          build: build,
          deps: Mix.Project.deps_path(),
          packages: packages,
@@ -194,8 +199,16 @@ defmodule Sequent.Command do
   defp compared(program, project, changes, new, old, options) do
     peer_options = [new: new, old: old, changed: Changes.modules(program)]
 
-    with_peer(project.libraries, peer_options, fn peer ->
-      Against.run(program, changes.edited, [peer: peer] ++ Keyword.take(options, [:runs, :jobs]))
+    with_store(project, options, fn store ->
+      question = {:against, options[:runs], changes.edited}
+      versions = for side <- [new, old], do: Enum.map(side, &Store.key/1)
+
+      Kept.all(store, {question, versions, Index.base(project.libraries)}, fn ->
+        with_peer(project.libraries, peer_options, fn peer ->
+          settings = [peer: peer, store: store] ++ Keyword.take(options, [:runs, :jobs])
+          Against.run(program, changes.edited, settings)
+        end)
+      end)
     end)
   end
 
@@ -271,75 +284,135 @@ defmodule Sequent.Command do
   # -- One version -------------------------------------------------------------------------------
 
   defp sweep(project, options, files, write) do
-    {program, modules} = current(project, files)
-    functions = Sweep.functions(program, modules)
+    one_version(project, options, fn run ->
+      modules = chosen(run.index, files, fn _ -> true end)
 
-    run = fn opts ->
-      with {:ok, answers} <- Sweep.run(program, functions, opts),
-           do: {:ok, %{answers: answers, unchecked: []}}
-    end
+      ask = fn missing, settings ->
+        Sweep.run(run.program, Sweep.functions(run.program, missing), settings)
+      end
 
-    shown? = &(options[:all] == true or &1.verdict in [:refuted, :aborted])
+      show = shown(run, write, &(options[:all] == true or &1.verdict in [:refuted, :aborted]))
 
-    with {:ok, answers} <- one_version(project, program, options, {shown?, run}, write),
-         do: if(options[:strict], do: strict_code(answers, []), else: 0)
+      with {:ok, answers} <- answers(run, {:sweep, modules}, ask, show) do
+        if not json?(options), do: write.(Report.summary(answers))
+        if options[:strict], do: strict_code(answers, []), else: 0
+      end
+    end)
   end
 
   defp check(project, options, files, write) do
-    {program, modules} = current(project, files)
+    one_version(project, options, fn run ->
+      case chosen(run.index, files, & &1.written) do
+        [] ->
+          write.([
+            "Nothing is written yet: no module says `use Sequent`.\n",
+            "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
+          ])
 
-    case Check.modules(program, modules) do
-      [] ->
-        write.([
-          "Nothing is written yet: no module says `use Sequent`.\n",
-          "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
-        ])
+          0
 
-        0
+        modules ->
+          check_modules(run, modules, write)
+      end
+    end)
+  end
 
-      modules ->
-        run = &Check.run(program, modules, &1)
-        shown? = &(options[:all] == true or &1.verdict != :proved)
+  defp check_modules(%{options: options} = run, modules, write) do
+    show = shown(run, write, &(options[:all] == true or &1.verdict != :proved))
 
-        with {:ok, answers} <- one_version(project, program, options, {shown?, run}, write),
-             do: strict_code(answers, Keyword.get_values(options, :allow))
+    ask = fn missing, settings ->
+      Check.run(run.program, missing, [{:around, around(run.index, missing)} | settings])
+    end
+
+    with {:ok, answers} <- answers(run, {:check, modules}, ask, show),
+         {:ok, unchecked} <- unchecked(run, modules) do
+      if not json?(options), do: write.([Report.summary(answers), Report.unchecked(unchecked)])
+      strict_code(answers, Keyword.get_values(options, :allow))
     end
   end
 
-  defp current(project, files) do
-    new = Revision.read(project.beams)
-    program = Program.new(new: new, own: names(new))
-    modules = Program.modules(program, :new)
-
-    if files == [],
-      do: {program, modules},
-      else: {program, Enum.filter(modules, &(Program.file(program, :new, &1) in files))}
+  # Everything that a check of one version needs.
+  defp one_version(project, options, fun) do
+    with_store(project, options, fn store ->
+      index = project.beams |> Revision.read() |> Index.new(project.libraries, store)
+      program = Program.new(files: index.beams, own: Map.keys(index.modules))
+      fun.(%{project: project, options: options, store: store, index: index, program: program})
+    end)
   end
 
-  # In a terminal, results show as they arrive. Elsewhere they keep the order of the source.
-  defp one_version(project, program, options, {shown?, run}, write) do
-    paths = project.beams |> Enum.map(&Path.dirname/1) |> Enum.uniq()
-    json? = options[:format] == "json"
-    live? = IO.ANSI.enabled?() and not json?
-    show = fn answer -> if shown?.(answer), do: write.(Report.claim(program, answer)) end
+  defp json?(options), do: options[:format] == "json"
 
-    result =
-      with_peer(paths ++ project.libraries, [], fn peer ->
-        extra = if live?, do: [on_answer: show], else: []
-        run.([peer: peer] ++ extra ++ Keyword.take(options, [:runs, :jobs]))
-      end)
+  defp chosen(index, files, which?) do
+    for {module, about} <- Enum.sort(index.modules),
+        which?.(about) and (files == [] or about.file in files),
+        do: module
+  end
 
-    with {:ok, %{answers: answers, unchecked: unchecked}} <- result do
-      ordered = Enum.sort_by(answers, &{&1.file, &1.line, &1.claim})
+  # What the functions of these modules ensure can help with a proof.
+  defp around(index, modules) do
+    for module <- index |> Index.reach(modules) |> Enum.sort(),
+        index.modules[module].written and module not in modules,
+        do: module
+  end
 
-      if json? do
-        Enum.each(ordered, &write.(Report.json(program, &1)))
-      else
-        if not live?, do: Enum.each(ordered, show)
-        write.([Report.summary(answers), Report.unchecked(unchecked)])
-      end
+  # Writes one answer, when it is one that is shown.
+  defp shown(run, write, shown?) do
+    if json?(run.options),
+      do: &write.(Report.json(run.program, &1)),
+      else: fn answer -> if shown?.(answer), do: write.(Report.claim(run.program, answer)) end
+  end
 
+  # Only modules about which something can have changed are looked at again. In a terminal, results show as they arrive.
+  # Elsewhere they keep the order of the source.
+  defp answers(run, {kind, modules}, ask, show) do
+    live? = IO.ANSI.enabled?() and not json?(run.options)
+    known = fn found -> if live?, do: found |> in_order() |> Enum.each(show) end
+    extra = if live?, do: [on_answer: show], else: []
+    fresh = fn missing -> with_code(run, extra, &(ask.(missing, &1) |> by_module(missing))) end
+    question = {{kind, run.options[:runs]}, modules}
+
+    with {:ok, found} <- Kept.run(run.index, run.store, question, known, fresh) do
+      answers = in_order(found)
+      if not live?, do: Enum.each(answers, show)
       {:ok, answers}
+    end
+  end
+
+  # Runs something for which the code of the project has to be there.
+  defp with_code(run, extra, fun) do
+    paths = run.project.beams |> Enum.map(&Path.dirname/1) |> Enum.uniq()
+
+    with_peer(paths ++ run.project.libraries, [], fn peer ->
+      settings = Keyword.take(run.options, [:runs, :jobs])
+      fun.([peer: peer, store: run.store] ++ extra ++ settings)
+    end)
+  end
+
+  defp by_module({:ok, answers}, modules) do
+    found = Enum.group_by(answers, fn %{claim: {_, {module, _, _}}} -> module end)
+    {:ok, Map.new(modules, &{&1, Map.get(found, &1, [])})}
+  end
+
+  defp by_module(error, _), do: error
+
+  defp in_order(found),
+    do: found |> Map.values() |> Enum.concat() |> Enum.sort_by(&{&1.file, &1.line, &1.claim})
+
+  # The calls of functions with a `@requires` in these modules that nobody looks at.
+  defp unchecked(run, modules) do
+    with_requires = for module <- modules, run.index.modules[module].requires, do: module
+
+    callers =
+      for {module, about} <- run.index.modules,
+          Enum.any?(with_requires, &(&1 in about.atoms)),
+          do: module
+
+    ask = fn missing -> {:ok, Map.new(missing, &{&1, Check.unchecked(run.program, [&1])})} end
+
+    with {:ok, found} <-
+           Kept.run(run.index, run.store, {:unchecked, callers}, fn _ -> :ok end, ask) do
+      calls = found |> Enum.sort() |> Enum.flat_map(&elem(&1, 1))
+      {:ok, Enum.filter(calls, fn {_, {module, _, _}} -> module in modules end)}
     end
   end
 
@@ -363,6 +436,19 @@ defmodule Sequent.Command do
   end
 
   # -- Shared ------------------------------------------------------------------------------------
+
+  # With `--fresh` nothing from earlier runs is used, and nothing is kept.
+  defp with_store(project, options, fun) do
+    if options[:fresh] do
+      fun.(nil)
+    else
+      store = Store.open(project.answers)
+      result = fun.(store)
+      # A folder that cannot be written to costs time in the next run, and nothing else.
+      _ = Store.save(store)
+      result
+    end
+  end
 
   defp with_peer(paths, options, fun) do
     case Peer.start(paths, options) do

@@ -13,51 +13,51 @@ defmodule Sequent.Check do
   alias Sequent.Program
   alias Sequent.Sweep
 
-  @typedoc """
-  The answers, and the calls that nobody looked at: a function that is not checked, and one with `@requires` that it calls.
+  @doc """
+  Answers all claims of some modules. Options are those of `Sequent.Laws.run/3` and `Sequent.Sweep.run/3`, and `:around`: other
+  modules whose functions these can reach. What those ensure is proved too, because it can help. There are no answers about
+  them.
   """
-  @type result :: %{answers: [Answer.t()], unchecked: [{mfa(), mfa()}]}
+  @spec run(Program.t(), [module()], keyword()) :: {:ok, [Answer.t()]} | {:error, term()}
+  def run(program, modules, opts \\ []) do
+    {around, opts} = Keyword.pop(opts, :around, [])
+    functions = automatic(program, modules)
+    asked = Laws.goals(program, modules)
+    helping = for [%{claim: {:ensures, _}} | _] = claim <- Laws.goals(program, around), do: claim
 
-  @doc "The modules that say `use Sequent`."
-  @spec modules(Program.t(), [module()]) :: [module()]
-  def modules(program, modules), do: Enum.filter(modules, &(Contract.options(program, &1) != nil))
+    with {:ok, written} <- Laws.run(program, asked, [{:helping, helping} | opts]),
+         opts = Keyword.put(opts, :ensured, written.ensured),
+         {:ok, automatic} <- Sweep.run(program, functions, opts),
+         do: {:ok, written.answers ++ automatic}
+  end
+
+  # The functions that are asked about although nothing was written for them.
+  defp automatic(program, modules) do
+    asked =
+      for module <- modules,
+          options = Contract.options(program, module),
+          options[:check] != :contracts,
+          do: module
+
+    Sweep.functions(program, asked)
+  end
 
   @doc """
-  Answers all claims of some modules. Options are those of `Sequent.Laws.run/3` and `Sequent.Sweep.run/3`.
+  The calls that nobody looks at. Each is a public function that is not checked, and a function with `@requires` that it calls. A
+  `@requires` helps only if every caller keeps it.
   """
-  @spec run(Program.t(), [module()], keyword()) :: {:ok, result()} | {:error, term()}
-  def run(program, modules, opts \\ []) do
-    automatic =
-      for module <- modules, Contract.options(program, module)[:check] != :contracts, do: module
+  @spec unchecked(Program.t(), [module()]) :: [{mfa(), mfa()}]
+  def unchecked(program, modules) do
+    checked = automatic(program, modules)
 
-    functions = Sweep.functions(program, automatic)
-
-    with {:ok, written} <- Laws.run(program, Laws.goals(program, modules), opts),
-         opts = Keyword.put(opts, :ensured, written.ensured),
-         {:ok, automatic} <- Sweep.run(program, functions, opts) do
-      {:ok, %{answers: written.answers ++ automatic, unchecked: unchecked(program, functions)}}
-    end
+    for module <- modules,
+        {name, arity} <- program |> Program.exports(:new, module) |> Enum.sort(),
+        function = {:new, module, name, arity},
+        function not in checked,
+        callee <- program |> inside(function) |> Enum.sort(),
+        Contract.of(program, callee, :requires) != [],
+        do: {mfa(function), mfa(callee)}
   end
-
-  # A `@requires` helps only if every caller keeps it. These are the callers that are not asked about.
-  defp unchecked(program, checked) do
-    all = Program.modules(program, :new)
-
-    if Enum.any?(all, &requires?(program, &1)) do
-      for module <- all,
-          {name, arity} <- program |> Program.exports(:new, module) |> Enum.sort(),
-          function = {:new, module, name, arity},
-          function not in checked,
-          callee <- program |> inside(function) |> Enum.sort(),
-          Contract.of(program, callee, :requires) != [],
-          do: {mfa(function), mfa(callee)}
-    else
-      []
-    end
-  end
-
-  defp requires?(program, module),
-    do: program |> Contract.all(module) |> Enum.any?(&(&1.kind == :requires))
 
   # What a public function calls, also through private functions of its module.
   defp inside(program, {_, module, _, _} = function) do

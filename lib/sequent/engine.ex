@@ -9,6 +9,7 @@ defmodule Sequent.Engine do
   alias Sequent.Engine.Certificate
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Session
+  alias Sequent.Store
 
   @type outcome :: :proved | :open | :budget | {:rejected, String.t()} | {:failed, term()}
 
@@ -29,34 +30,84 @@ defmodule Sequent.Engine do
   the program that writes the proof, so a success needs no further step. `retry: false` leaves it out.
 
   With `certificate: :later` the answer is `:proved` as soon as the engine says so. Then the caller owes a call of
-  `certified?/2` before anything is built on it that is shown to anybody.
+  `certified?/3` before anything is built on it that is shown to anybody.
+
+  When the session has a `Sequent.Store`, a question that was asked before is not asked again.
   """
   @spec prove(Session.t(), iodata(), keyword()) :: {outcome(), Session.t()}
   def prove(session, problem, opts \\ []) do
     later? = opts[:certificate] == :later
 
-    case Session.ask(session, problem, opts) do
+    case ask(session, problem, opts) do
       {:closed, session} when later? -> {:proved, session}
-      {:closed, session} -> {certify(problem, opts, :open), session}
-      {:budget, session} -> {retry(problem, opts), session}
+      {:closed, session} -> {certify(session, problem, opts, :open), session}
+      {:budget, session} -> {retry(session, problem, opts), session}
       {answer, session} -> {answer, session}
     end
   end
 
   @doc "Is there an accepted certificate for a question that the engine closed?"
-  @spec certified?(iodata(), keyword()) :: boolean()
-  def certified?(problem, opts \\ []), do: certify(problem, opts, :open) == :proved
+  @spec certified?(Session.t(), iodata(), keyword()) :: boolean()
+  def certified?(session, problem, opts \\ []),
+    do: certify(session, problem, opts, :open) == :proved
 
-  defp retry(problem, opts) do
-    if Keyword.get(opts, :retry, true), do: certify(problem, opts, :budget), else: :budget
+  defp retry(session, problem, opts) do
+    if Keyword.get(opts, :retry, true),
+      do: certify(session, problem, opts, :budget),
+      else: :budget
   end
 
-  defp certify(problem, opts, otherwise) do
-    case Certificate.check(problem, opts) do
-      :accepted -> :proved
-      {:no_proof, _} -> otherwise
-      other -> other
+  # An answer depends on the text and on the counted limit. One that came from the clock is not kept.
+  defp ask(session, problem, opts) do
+    steps = opts[:steps] || session.steps
+    key = Store.key(["question ", Integer.to_string(steps), "\n", problem])
+
+    case Store.fetch(session.store, key) do
+      {:ok, answer} ->
+        {answer, Session.counted(session, answer)}
+
+      :error ->
+        {answer, session} = Session.ask(session, problem, opts)
+        if answer in [:closed, :open, :budget], do: Store.put(session.store, key, answer)
+        {answer, session}
     end
+  end
+
+  defp certify(session, problem, opts, otherwise) do
+    # The store is about the pinned programs.
+    store = if opts[:cvc5] || opts[:ethos], do: nil, else: session.store
+
+    key =
+      Store.key([
+        inspect({:certificate, opts[:steps]}),
+        Store.key(problem),
+        opts[:reference] || problem
+      ])
+
+    case Store.fetch(store, key) do
+      {:ok, true} -> :proved
+      {:ok, false} -> otherwise
+      :error -> store |> check(key, problem, opts) |> result(otherwise)
+    end
+  end
+
+  defp result(:accepted, _), do: :proved
+  defp result({:no_proof, _}, otherwise), do: otherwise
+  defp result(other, _), do: other
+
+  # Two seconds are far from any time limit. When it took longer, "no proof" may have come from the clock.
+  @surely_counted 2_000
+
+  defp check(store, key, problem, opts) do
+    {time, verdict} = :timer.tc(fn -> Certificate.check(problem, opts) end, :millisecond)
+
+    case verdict do
+      :accepted -> Store.put(store, key, true)
+      {:no_proof, _} when time < @surely_counted -> Store.put(store, key, false)
+      _ -> :ok
+    end
+
+    verdict
   end
 
   @doc """

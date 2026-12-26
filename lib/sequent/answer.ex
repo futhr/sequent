@@ -11,7 +11,7 @@ defmodule Sequent.Answer do
   | `:unknown` | No answer, with a kind of reason |
   | `:aborted` | The check did not finish, with a kind of reason |
 
-  For something that was written, `about` has its text as source and the names of its variables. `time` is what it took to look for a proof, in milliseconds.
+  For something that was written, `about` has its text as source and the names of its variables. `time` is what a comparison took, in milliseconds. It is 0 for everything else.
 
   An answer names every part of the program that the claim can reach and that was not understood.
   """
