@@ -89,8 +89,12 @@ end
 - **SQ02-R1** The reader accepts only `:elixir_v1` debug information in a version that it knows.
   Anything else gives `unknown`, kind `unsupported`, for that module, and names the compiler option
   that is missing.
-- **SQ02-R2** Modules with a `parse_transform`, NIF stubs, and functions wrapped by another
-  contract library are not read. Their functions are unknown parts.
+- **SQ02-R2** Where the source is not what runs, it is not read. A function that a native library can
+  replace has only a stand-in in the source. Such a function is an unknown part, counts as impure, and
+  is never run. `@nifs` says which functions these are. A module that names `load_nif` or `nif_error`
+  and has no such list loses all of its functions, but keeps its contracts. The same goes for a module
+  with a `parse_transform`, which is applied after the debug information was written. What other
+  libraries wrap around a function is ordinary code by then, and is read.
 - **SQ02-R3** Reading a BEAM file never loads the module and never creates atoms from anything but
   that file.
 - **SQ02-R4** Each function, private or public, can be asked about alone. One function with effects
@@ -180,7 +184,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | Test | Verifies | Covers |
 |------|----------|--------|
 | SQ02-T1 | BEAM files with no debug information, with Erlang code, and with a future version number | R1 |
-| SQ02-T2 | A module with a NIF stub and one with a parse transform stay unknown | R2 |
+| SQ02-T2 | Modules with a native library, with and without `@nifs`, one with a parse transform, and one that has only the name `load_nif`: no replaced function has code, or is run | R2 |
 | SQ02-T3 | Reading a module that is not loaded leaves it unloaded | R3 |
 | SQ02-T4 | A pure function next to a GenServer callback is answered | R4 |
 | SQ02-T5 | Equal bytecode for a sample module on every supported Elixir version | R5 R14 |

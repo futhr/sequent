@@ -11,6 +11,11 @@ defmodule Sequent.Reader do
   place has to be known.
 
   A module that was not written in Elixir has no clauses here, but its `@spec`s and types are read.
+
+  In two cases the program in the debug information is not the one that runs. A module can load a library that was written in C
+  or Rust, which then takes the place of some functions. What the source has for them is only a stand-in. `@nifs` says which
+  functions these are, and without it they can be all of them. And a `parse_transform` changes the program after it was written
+  to the debug information. Such functions have no clauses here either. So they count as unknown, and are never run.
   """
 
   alias Sequent.Contract
@@ -42,7 +47,13 @@ defmodule Sequent.Reader do
   @typedoc "A named type: its definition, its parameters, and whether it is `:opaque` to other modules."
   @type type :: {tuple(), [atom()], :type | :opaque | :typep}
 
-  @type problem :: :no_beam | :no_debug_info | {:unknown_debug_info, term()} | :not_elixir
+  @type problem ::
+          :no_beam
+          | :no_debug_info
+          | {:unknown_debug_info, term()}
+          | :not_elixir
+          | :native
+          | :transformed
 
   @doc """
   Reads a module from the code path.
@@ -126,17 +137,30 @@ defmodule Sequent.Reader do
 
   defp definitions(module, backend, data) do
     case backend.debug_info(:elixir_v1, module, data, []) do
-      {:ok, map} -> {:ok, map}
+      {:ok, map} -> if transformed?(map), do: {:error, :transformed}, else: {:ok, map}
       {:error, _} -> {:error, :not_elixir}
     end
   end
 
+  defp transformed?(map) do
+    Enum.any?(
+      map.compile_opts,
+      &match?({option, _} when option in [:parse_transform, :core_transform], &1)
+    )
+  end
+
   defp build(module, binary, map, problem) do
-    {:ok, {_, [exports: exports]}} = :beam_lib.chunks(binary, [:exports])
+    {:ok, {_, [exports: exports, atoms: atoms]}} =
+      :beam_lib.chunks(binary, [:exports, :atoms])
+
+    native = native(map, atoms)
 
     # A definition without clauses is a head that only names the arguments.
     clauses =
-      for {name, _, _, clauses} <- map.definitions, clauses != [], into: %{} do
+      for {name, _, _, clauses} <- map.definitions,
+          clauses != [],
+          not native?(native, name),
+          into: %{} do
         {name, clauses |> Enum.map(&without_log_positions/1) |> number_functions()}
       end
 
@@ -148,9 +172,22 @@ defmodule Sequent.Reader do
       specs: specs(binary),
       types: types(binary),
       digest: digest(binary),
-      problem: problem
+      problem: problem || if(native != [], do: :native)
     }
   end
+
+  # The functions that a native library can take the place of. Only code of the module itself can load one, so then one of these
+  # names is among its atoms.
+  defp native(map, atoms) do
+    case for({:nifs, names} <- Map.get(map, :attributes, []), name <- names, do: name) do
+      [] -> if Enum.any?(atoms, &(elem(&1, 1) in [:load_nif, :nif_error])), do: :all, else: []
+      names -> names
+    end
+  end
+
+  # Nothing calls what `Sequent.Contract` keeps, so the compiler left it out, and no library can replace it.
+  defp native?(:all, {name, _}), do: not Contract.kept?(name)
+  defp native?(names, name), do: name in names
 
   # Equal digests mean equal machine code.
   defp digest(binary) do
