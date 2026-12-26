@@ -115,6 +115,20 @@ defmodule Sequent.Eval.Call do
     end
   end
 
+  @doc """
+  Has the recursive functions in a condition read where it matters for the calls that a function makes to itself.
+
+  When a sorted list is not empty, its rest is sorted. That follows from the function that says what "sorted" means, but
+  only if it is read for the whole list and for the rest. So its equation is given for both. This needs a state with the
+  setting `:equations`.
+  """
+  @spec follow(State.t(), Program.function_id(), [Value.t()]) :: State.t()
+  def follow(state, function, arguments) do
+    {_, read} = read(state, function, arguments)
+    own = for %{function: ^function} = call <- read.calls, value <- call.arguments, do: value
+    put_in(state.equations.split, MapSet.new(arguments ++ own, & &1.term))
+  end
+
   @doc "The condition that a function's `@requires` holds for these arguments."
   @spec allowed(State.t(), Program.function_id(), [Value.t()]) :: {Term.t(), State.t()}
   def allowed(state, {_, module, name, arity} = function, arguments) do

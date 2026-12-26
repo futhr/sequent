@@ -54,12 +54,33 @@ defmodule Sequent.RequiredTest do
            } = verdicts(context.raises)
   end
 
+  test "a condition that calls itself is followed to the rest of a list", context do
+    raises = verdicts(context.raises)
+
+    for name <- ["true_insert", "true_all", "true_length"],
+        do: assert({name, raises[name]} == {name, :proved})
+
+    # One breaks the condition, and one puts something in front of a sorted list.
+    for name <- ["false_swapped", "false_in_front"],
+        do: assert({name, raises[name]} == {name, :unknown})
+
+    # This one keeps the condition and never ends, so everything rests on that.
+    assert %{verdict: :proved_if, assumptions: [{:returns, {Required, :false_longer, 1}, _}]} =
+             context.raises["false_longer"]
+  end
+
   test "claims about functions with conditions", context do
     false_ones = starting(context.written, "false_")
     assert map_size(false_ones) == 6
     assert for({name, %{verdict: verdict}} when verdict != :unknown <- false_ones, do: name) == []
     true_ones = context.written |> starting("true_") |> verdicts()
-    assert true_ones == %{"true_pay" => :proved, "true_twice" => :proved, "true_size" => :proved}
+
+    assert true_ones == %{
+             "true_pay" => :proved,
+             "true_twice" => :proved,
+             "true_size" => :proved,
+             "true_insert" => :proved
+           }
   end
 
   test "contracts never support themselves", context do

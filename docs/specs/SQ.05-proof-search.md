@@ -98,6 +98,8 @@ are constants in one module. A change to them is a change to this table.
 - **SQ05-R10** A recursive function is given to the engine as an equation for one call. There is one
   where an argument has a known shape, and one for each call on a variable of the claim. The engine
   never unfolds a function on its own, and no question has a quantifier.
+  A `@requires` that calls such a function gets the equation for the arguments and for those of each
+  smaller call, because the condition has to hold there too.
 - **SQ05-R11** Functions that do not recurse are opened before the search starts.
 - **SQ05-R12** A call is opened to the callee's body. Its contract is used instead only when the callee
   is `@trusted`, or when the contract is `proved` and the body alone was not enough. The verdict

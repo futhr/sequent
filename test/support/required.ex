@@ -99,4 +99,49 @@ defmodule Sequent.Test.Required do
 
   # It raises, so it is never `true`.
   law false_condition_raises(n :: integer()), requires: div(1, 0) == n, do: n == 7
+
+  # What "sorted" means is a function that calls itself. For the rest of a list it has to be looked at once more.
+  defghost sorted?([]), do: true
+  defghost sorted?([_]), do: true
+  defghost sorted?([a, b | rest]), do: a <= b and sorted?([b | rest])
+
+  @requires sorted?(list)
+  @ensures sorted?(result)
+  @spec true_insert([integer()], integer()) :: [integer()]
+  def true_insert(list, x)
+  def true_insert([], x), do: [x]
+  def true_insert([y | rest], x) when x <= y, do: [x, y | rest]
+  def true_insert([y | rest], x), do: [y | true_insert(rest, x)]
+
+  @requires Enum.all?(list, &(&1 > 0))
+  @spec true_all([integer()]) :: integer()
+  def true_all(list)
+  def true_all([]), do: 0
+  def true_all([x | rest]), do: x + true_all(rest)
+
+  # The first two change places, and then the list is not sorted any more.
+  @requires sorted?(list)
+  @spec false_swapped([integer()]) :: integer() | nil
+  def false_swapped(list)
+  def false_swapped([]), do: nil
+  def false_swapped([x]), do: x
+  def false_swapped([a, b | rest]), do: false_swapped([b, a | rest])
+
+  # The list stays sorted, and gets longer all the time.
+  @requires sorted?(list)
+  @spec false_longer([integer()]) :: integer() | nil
+  def false_longer(list)
+  def false_longer([]), do: nil
+  def false_longer([x | rest]), do: false_longer([x, x | rest])
+
+  # The rest is sorted, but with this in front it does not have to be.
+  @requires sorted?(list)
+  @spec false_in_front([integer()], integer()) :: integer()
+  def false_in_front(list, x)
+  def false_in_front([], x), do: x
+  def false_in_front([_ | rest], x), do: true_length([x | rest])
+
+  @requires sorted?(list)
+  @spec true_length([integer()]) :: non_neg_integer()
+  def true_length(list), do: length(list)
 end

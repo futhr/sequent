@@ -26,6 +26,7 @@ defmodule Sequent.Termination do
 
   alias Sequent.Answer
   alias Sequent.Claim
+  alias Sequent.Contract
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
@@ -113,14 +114,33 @@ defmodule Sequent.Termination do
   def check(program, function, session, ensured \\ false) do
     # With several clauses in a `@spec`, a smaller call could be one of another clause.
     case Program.signatures(program, function) do
-      [signature] -> check_one(program, function, signature, ensured, session)
-      _ -> {nil, session}
+      [signature] ->
+        case check_one(program, function, signature, {ensured, false}, session) do
+          {nil, session} -> further(program, function, signature, ensured, session)
+          found -> found
+        end
+
+      _ ->
+        {nil, session}
     end
   catch
     {:sequent, :out_of_fuel} -> {nil, session}
   end
 
-  defp check_one(program, {side, module, _, _} = function, {types, _, bounds}, ensured, session) do
+  # A smaller call has to pass the `@requires` too, and that can be hard to see.
+  defp further(program, function, signature, ensured, session) do
+    if Contract.of(program, function, :requires) == [],
+      do: {nil, session},
+      else: check_one(program, function, signature, {ensured, true}, Session.forgive(session))
+  end
+
+  defp check_one(
+         program,
+         {side, module, _, _} = function,
+         {types, _, bounds},
+         {ensured, follow?},
+         session
+       ) do
     scope = Form.scope(side, module, bounds)
 
     state =
@@ -128,7 +148,8 @@ defmodule Sequent.Termination do
         trust_specs: true,
         generic_specs: true,
         trust_ends: true,
-        trust_ensures: ensured
+        trust_ensures: ensured,
+        equations: follow?
       )
 
     {arguments, state} =
@@ -137,6 +158,7 @@ defmodule Sequent.Termination do
         {Types.given(value, {type, scope}), state}
       end)
 
+    state = if follow?, do: Call.follow(state, function, arguments), else: state
     {allowed, state} = Call.allowed(state, function, arguments)
     {_, state} = state |> State.fact(allowed) |> Call.read(function, arguments)
 

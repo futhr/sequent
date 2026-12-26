@@ -289,9 +289,23 @@ defmodule Sequent.Sweep do
       {strict, session}
     else
       {trusting, session} = ask(program, asked, signature, true, session)
-      {Map.merge(strict, trusting, fn _, a, b -> if better?(b, a), do: b, else: a end), session}
+      best = best(strict, trusting)
+
+      if Enum.any?(best, fn {_, answer} -> condition_open?(answer) end) do
+        asked = %{asked | settings: [{:equations, true} | asked.settings]}
+        {split, session} = ask(program, asked, signature, true, session)
+        {best(best, split), session}
+      else
+        {best, session}
+      end
     end
   end
+
+  defp best(before, now),
+    do: Map.merge(before, now, fn _, a, b -> if better?(b, a), do: b, else: a end)
+
+  # The condition of a call is in the way. `Sequent.Eval.Call.follow/3` says what helps with that.
+  defp condition_open?(answer), do: Enum.any?(answer.sites, &State.broken_contract?(&1.reason))
 
   defp better?(b, a), do: score(b) < score(a)
   defp score(answer), do: {Answer.rank(answer.verdict), length(answer.sites)}
@@ -305,6 +319,7 @@ defmodule Sequent.Sweep do
     {arguments, state} =
       Enum.map_reduce(types, state, fn type, state -> Types.input(state, {type, scope}) end)
 
+    state = if state.settings.equations, do: Call.follow(state, function, arguments), else: state
     {allowed, state} = Call.allowed(state, function, arguments)
     {empty?, session} = Claim.empty?(session, state, allowed)
 

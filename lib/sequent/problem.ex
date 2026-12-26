@@ -118,19 +118,29 @@ defmodule Sequent.Problem do
   # -- What the goal can reach -------------------------------------------------------------------
 
   defp relevant(items, goals) do
-    index = index(items)
+    index = index(items, defined(items))
     reached = goals |> Enum.flat_map(&Term.symbols/1) |> reach(index, %{})
     maps? = Enum.any?(items, &builds_map?(&1, reached))
     Enum.filter(items, &keep?(&1, reached, maps?))
   end
 
+  # A fact can be no more than a name, such as "the `@requires` holds". What it is about stands in the definition.
+  defp defined(items) do
+    for {:define, symbol, _, term} <- items, into: %{}, do: {symbol, Term.symbols(term)}
+  end
+
+  defp about({symbol, arguments} = term, defined) when is_map_key(defined, term),
+    do: [{symbol, arguments} | defined[term]]
+
+  defp about(term, _), do: Term.symbols(term)
+
   # For each symbol, the symbols that come with it: those in its definition and in its facts.
-  defp index(items) do
+  defp index(items, defined) do
     Enum.reduce(items, %{}, fn
       {:declare, _, _, _}, index -> index
       {:define, symbol, _, term}, index -> link(index, [symbol], Term.symbols(term))
       {:fact, :maps, _}, index -> index
-      {:fact, nil, term}, index -> link(index, Term.symbols(term), Term.symbols(term))
+      {:fact, nil, term}, index -> link(index, about(term, defined), about(term, defined))
       {:fact, owner, term}, index -> link(index, [owner], Term.symbols(term))
     end)
   end
