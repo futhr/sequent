@@ -23,7 +23,7 @@ defmodule Sequent.Types.Form do
   | `{:function, arity, result}` | both can be `nil` |
   | `{:union, types}` | |
   | `{:partly, type, wider, narrower}` | not understood; it lies between two types that are |
-  | `{:made, collection, function}` | not from a `@spec`: what a function returns for the elements of a collection |
+  | `{:made, how, collection, function}` | not from a `@spec`: what a function returns for each element of a collection, or the elements of the lists that it returns |
   """
 
   alias Sequent.Program
@@ -59,7 +59,8 @@ defmodule Sequent.Types.Form do
           | {:function, arity() | nil, typed() | nil}
           | {:union, [typed()]}
           | {:partly, type(), typed(), typed()}
-          | {:made, collection :: Sequent.Value.t(), function :: Sequent.Value.t()}
+          | {:made, :each | :joined, collection :: Sequent.Value.t(),
+             function :: Sequent.Value.t()}
 
   # Aliases that lead only to other aliases stop here.
   @longest_chain 50

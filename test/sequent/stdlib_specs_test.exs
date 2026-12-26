@@ -50,12 +50,9 @@ defmodule Sequent.StdlibSpecsTest do
   # Two sources: the table of the evaluator, and the real functions on random collections.
   test "walking a proper collection fails only when the given function does", %{program: program} do
     for {{module, name, arity}, {position, callback, returns}} <- Lists.walks() do
-      result =
-        if returns == :boolean,
-          do: {:form, {:union, [{:form, {:literal, true}}, {:form, {:literal, false}}]}},
-          else: {:form, :any}
-
       list = {:form, {:list, {:form, :any}, false}}
+      boolean = {:form, {:union, [{:form, {:literal, true}}, {:form, {:literal, false}}]}}
+      result = %{any: {:form, :any}, boolean: boolean, list: list}[returns]
       collection = if module == Enum, do: {:form, {:union, [list, {:form, :map}]}}, else: list
 
       types =

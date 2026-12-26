@@ -194,7 +194,7 @@ defmodule Sequent.Types do
     read(state, narrower, value, deeper(mode, value))
   end
 
-  defp shape(state, {_, {:made, _, _}}, _, mode),
+  defp shape(state, {_, {:made, _, _, _}}, _, mode),
     do: not_understood(state, {:type, 0, :term, []}, mode)
 
   defp shape(state, {_, {:literal, literal}}, value, _) do
@@ -445,10 +445,11 @@ defmodule Sequent.Types do
       {:literal, _} ->
         {false, state}
 
-      {:list_of, {:form, {:made, collection, function}}} when elem(mode, 0) == :goal ->
+      {:list_of, {:form, {:made, how, collection, function}}} when elem(mode, 0) == :goal ->
         {item, possible, state} = Lists.some_element(state, collection)
         {made, raised, state} = Call.aside(state, function, [item])
-        {fits, state} = read(state, element, made, deeper(mode, value))
+        wanted = if how == :each, do: element, else: {:form, {:list, element, false}}
+        {fits, state} = read(state, wanted, made, deeper(mode, value))
         {Term.all([Value.is(:C, value), Term.any([Term.negate(possible), raised, fits])]), state}
 
       {:list_of, known} ->

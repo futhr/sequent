@@ -263,24 +263,16 @@ defmodule Sequent.Eval do
   defp read(state, {:for, meta, parts} = code) when is_list(parts) do
     {options, steps} = List.pop_at(parts, -1)
     state = State.at(state, meta)
+    kind = collects(options)
 
     # Reading the loop step by step needs all its lists. Otherwise the state from before is used again.
-    known = if collects(options) != nil, do: comprehension(state, steps, options[:do])
-
-    case known do
+    case kind && comprehension(state, steps, options[:do]) do
       {elements, inner} ->
-        {result, inner} = collect(inner, collects(options), Enum.reverse(elements))
+        {result, inner} = collect(inner, kind, Enum.reverse(elements))
         {result, %{inner | env: state.env}}
 
       nil ->
-        {value, state} = not_understood(state, :for, code)
-        list? = Term.any([Value.is(:N, value), Value.is(:C, value)])
-
-        {value,
-         if(collects(options) == :list,
-           do: State.fact(state, Term.any([state.raised, list?])),
-           else: state
-         )}
+        open_comprehension(state, kind, steps, code)
     end
   end
 
@@ -517,6 +509,53 @@ defmodule Sequent.Eval do
     |> State.raise_if(Term.negate(fits), {:raises, {Map, :new, 1}})
     |> State.map(Enum.map(pairs, &elem(&1, 1)))
   end
+
+  # Over a list that is not known to its end, a comprehension is the same as `Enum.map/2` and `Enum.flat_map/2`. A
+  # comprehension that makes a map stops at the first element that is no pair, so there the body must have no effects.
+  defp open_comprehension(state, kind, steps, {:for, _, parts} = code) do
+    body = List.last(parts)[:do]
+    pure? = fn -> Purity.pure_code?(state.program, state.side, state.module, body) end
+
+    cond do
+      kind == nil or Enum.any?(steps, &match?({:<<>>, _, _}, &1)) ->
+        not_understood(state, :for, code)
+
+      kind == :list ->
+        expr(state, as_calls(steps, body))
+
+      pure?.() ->
+        {list, state} = expr(state, as_calls(steps, body))
+        Call.named(state, {state.side, :maps, :from_list, 1}, [list])
+
+      true ->
+        not_understood(state, :for, code)
+    end
+  end
+
+  defp as_calls([{:<-, _, [{name, _, context} = variable, list]}], body)
+       when is_atom(name) and is_atom(context),
+       do: on_each(:map, list, [{:->, [], [[variable], body]}])
+
+  defp as_calls([{:<-, _, [pattern, list]} | rest], body) do
+    other = {:->, [], [[{:_, [], nil}], []]}
+    on_each(:flat_map, list, [{:->, [], [[pattern], as_calls(rest, body)]}, other])
+  end
+
+  defp as_calls([filter | rest], body) do
+    stop =
+      {:->, [], [[{:when, [], [{:sequent_kept, [], nil}, falsy({:sequent_kept, [], nil})]}], []]}
+
+    {:case, [], [filter, [do: [stop, {:->, [], [[{:_, [], nil}], as_calls(rest, body)]}]]]}
+  end
+
+  defp as_calls([], body), do: [body]
+
+  defp falsy(value) do
+    is = fn literal -> {{:., [], [:erlang, :"=:="]}, [], [value, literal]} end
+    {{:., [], [:erlang, :orelse]}, [], [is.(nil), is.(false)]}
+  end
+
+  defp on_each(name, list, clauses), do: {{:., [], [Enum, name]}, [], [list, {:fn, [], clauses}]}
 
   # The elements in reverse order, or `nil` when a list is not known to its end.
   defp comprehension(state, steps, body), do: comprehension(state, steps, body, [])

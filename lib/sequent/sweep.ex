@@ -16,6 +16,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Engine
   alias Sequent.Eval.Call
   alias Sequent.Program
+  alias Sequent.Specs
   alias Sequent.State
   alias Sequent.Trial
   alias Sequent.Types
@@ -57,17 +58,19 @@ defmodule Sequent.Sweep do
   def run(program, functions, opts \\ []) do
     report = Keyword.get(opts, :on_answer, fn _ -> :ok end)
 
-    # An answer without assumptions is final at once. The others wait for the `@spec`s that they lean on.
+    # An answer that leans on no `@spec` is final at once. The others wait until those are settled.
     early = fn answers -> answers |> Enum.reject(&leans?/1) |> Enum.each(report) end
 
-    with {:ok, found} <- checked(program, functions, early, opts),
-         {:ok, helpers} <- helpers(program, found, MapSet.new(functions), opts) do
-      kept = kept_specs(found ++ helpers)
-      answers = Enum.map(found, &{leans?(&1), settle(&1, kept)})
-      for {true, answer} <- answers, do: report.(answer)
-      {:ok, Enum.map(answers, &elem(&1, 1))}
+    with {:ok, answers} <- checked(program, functions, early, opts),
+         {:ok, kept} <- settle_specs(program, answers, opts) do
+      settled? = &match?({:spec, function} when is_map_key(kept, function), &1)
+      final = Enum.map(answers, &{leans?(&1), Specs.drop(&1, settled?)})
+      for {true, answer} <- final, do: report.(answer)
+      {:ok, Enum.map(final, &elem(&1, 1))}
     end
   end
+
+  defp leans?(answer), do: Specs.needed([answer]) != []
 
   defp checked(program, functions, report, opts) do
     with {:ok, answers} <-
@@ -80,65 +83,29 @@ defmodule Sequent.Sweep do
     end
   end
 
-  # -- Assumed `@spec`s --------------------------------------------------------------------------
+  defp settle_specs(program, answers, opts) do
+    needed = answers |> Specs.needed() |> Enum.map(&Specs.on_side(program, :new, &1))
 
-  defp leans?(answer), do: Enum.any?(answer.assumptions, &match?({:spec, _}, &1))
-
-  defp leans_on(answers),
-    do: for(answer <- answers, {:spec, function} <- answer.assumptions, uniq: true, do: function)
-
-  # Checks the `@spec`s that answers lean on, then those that these lean on, and so on.
-  defp helpers(program, answers, seen, opts) do
-    missing =
-      for {module, name, arity} <- leans_on(answers),
-          function = {:new, module, name, arity},
-          function not in seen and Program.own?(program, module) and
-            Program.defined?(program, function),
-          do: function
-
-    if missing == [] do
-      {:ok, []}
-    else
-      seen = MapSet.union(seen, MapSet.new(missing))
-
-      with {:ok, found} <- checked(program, Enum.sort(missing), fn _ -> :ok end, opts),
-           {:ok, more} <- helpers(program, found, seen, opts),
-           do: {:ok, found ++ more}
-    end
-  end
-
-  # The largest set of functions of which each keeps its `@spec` when the others in the set do. All of them then keep it:
-  # a first result that breaks a `@spec` would have to come from calls that kept theirs.
-  defp kept_specs(answers) do
-    candidates =
-      for %{claim: {:keeps_spec, function}, verdict: verdict} = answer <- answers,
-          verdict in [:proved, :proved_if, :proved_if_returns],
+    known =
+      for %{claim: {:keeps_spec, {m, f, a}}} = answer <- answers,
           into: %{},
-          do: {function, answer.assumptions}
+          do: {{:new, m, f, a}, answer}
 
-    closed(candidates)
+    with {:ok, kept} <- Specs.settle(program, needed, known, &keep_specs(program, &1, opts)),
+         do:
+           {:ok, Map.new(kept, fn {_, module, name, arity} -> {{module, name, arity}, true} end)}
   end
 
-  defp closed(candidates) do
-    supported =
-      Map.filter(candidates, fn {_, assumptions} ->
-        Enum.all?(assumptions, &match?({:spec, f} when is_map_key(candidates, f), &1))
-      end)
-
-    if map_size(supported) == map_size(candidates), do: candidates, else: closed(supported)
-  end
-
-  defp settle(answer, kept) do
-    assumptions =
-      Enum.reject(
-        answer.assumptions,
-        &match?({:spec, function} when is_map_key(kept, function), &1)
-      )
-
-    verdict =
-      if answer.verdict == :proved_if and assumptions == [], do: :proved, else: answer.verdict
-
-    %{answer | assumptions: assumptions, verdict: verdict}
+  @doc "Answers only the claim that these functions keep their `@spec`s, by function. A function can be of either side."
+  @spec keep_specs(Program.t(), [Program.function_id()], keyword()) ::
+          {:ok, %{Program.function_id() => Answer.t()}} | {:error, term()}
+  def keep_specs(program, functions, opts) do
+    with {:ok, answers} <-
+           Engine.map(functions, opts, fn function, session ->
+             {answers, session} = check(program, function, session, opts)
+             {{function, List.last(answers)}, session}
+           end),
+         do: {:ok, Map.new(answers)}
   end
 
   @doc "Answers the claims about one function."

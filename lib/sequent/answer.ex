@@ -60,11 +60,14 @@ defmodule Sequent.Answer do
 
     * `{:returns, what, position}` - this call returns;
     * `{:spec, function}` - this function keeps its `@spec`;
+    * `{:same, function}` - this function behaves as it did in the earlier version;
     * `{:walk, function, position}` - walking the value has no effects.
   """
   @type assumption ::
-          {:returns, term(), position()} | {:spec, mfa()} | {:walk, term(), position()}
-  @type position :: {module(), non_neg_integer()}
+          {:returns, term(), State.position()}
+          | {:spec, mfa()}
+          | {:same, mfa()}
+          | {:walk, term(), State.position()}
 
   @typedoc "A real call that shows a failure: its arguments and what happened."
   @type example :: %{arguments: [term()], outcome: Sequent.Runner.outcome()}

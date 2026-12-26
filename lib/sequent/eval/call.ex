@@ -519,10 +519,17 @@ defmodule Sequent.Eval.Call do
        when name in @same_elements,
        do: %{value | known: known}
 
-  # What `map` returns is a list of what the function returned.
-  defp known_elements(value, _, {module, :map}, arguments) when module in [Enum, :lists] do
+  # `map` gives a list of what the function returned, and `flat_map` joins the lists that it returned.
+  defp known_elements(value, _, {module, name}, arguments)
+       when {module, name} in [
+              {Enum, :map},
+              {:lists, :map},
+              {Enum, :flat_map},
+              {:lists, :flatmap}
+            ] do
     [collection, function] = if module == Enum, do: arguments, else: Enum.reverse(arguments)
-    %{value | known: {:list_of, {:form, {:made, collection, function}}}}
+    how = if name == :map, do: :each, else: :joined
+    %{value | known: {:list_of, {:form, {:made, how, collection, function}}}}
   end
 
   # The same for the keys, the values and the pairs of a map.

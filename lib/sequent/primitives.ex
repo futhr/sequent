@@ -23,6 +23,9 @@ defmodule Sequent.Primitives do
   @others %{is_float: 0, is_pid: 1, is_function: 2, is_reference: 3, is_port: 4}
 
   # Conversions: the kind of the argument that always works, and the kind of the result.
+  # Tuples up to this size are compared element by element when a program asks for their size.
+  @small_tuple 6
+
   @conversions %{
     integer_to_binary: {:I, :B},
     integer_to_list: {:I, :list},
@@ -243,8 +246,18 @@ defmodule Sequent.Primitives do
   defp erlang(state, :tuple_size, 1, [%Value{known: {:tuple, values}}]),
     do: State.literal(state, length(values))
 
+  # The size of a small tuple says how many elements there are, and the other way round.
   defp erlang(state, :tuple_size, 1, [x]) do
-    size(state, :tuple_size, x, Value.is(:T, x))
+    {size, state} = size(state, :tuple_size, x, Value.is(:T, x))
+
+    state =
+      Enum.reduce(0..@small_tuple, state, fn n, state ->
+        shape = Types.tuple_parts(x, n).condition
+        same = Term.equal(Term.equal(int(size), n), shape)
+        State.fact(state, Term.any([Term.negate(Value.is(:T, x)), same]))
+      end)
+
+    {size, state}
   end
 
   defp erlang(state, :map_size, 1, [%Value{known: {:map, fields}}]),

@@ -326,6 +326,7 @@ defmodule Sequent.Primitives.Lists do
     {Enum, :find_index, 2} => {0, 1, :any},
     {Enum, :find_value, 2} => {0, 1, :any},
     {Enum, :find_value, 3} => {0, 2, :any},
+    {Enum, :flat_map, 2} => {0, 1, :list},
     {Enum, :frequencies, 1} => {0, nil, :any},
     {Enum, :frequencies_by, 2} => {0, 1, :any},
     {Enum, :group_by, 2} => {0, 1, :any},
@@ -347,6 +348,7 @@ defmodule Sequent.Primitives.Lists do
     {:lists, :dropwhile, 2} => {1, 0, :boolean},
     {:lists, :enumerate, 1} => {0, nil, :any},
     {:lists, :filter, 2} => {1, 0, :boolean},
+    {:lists, :flatmap, 2} => {1, 0, :list},
     {:lists, :foreach, 2} => {1, 0, :any},
     {:lists, :map, 2} => {1, 0, :any},
     {:lists, :partition, 2} => {1, 0, :boolean},
@@ -361,7 +363,9 @@ defmodule Sequent.Primitives.Lists do
   }
 
   @doc "The library functions about which `failure_facts/4` says something. For tests."
-  @spec walks() :: %{mfa() => {non_neg_integer(), non_neg_integer() | nil, :any | :boolean}}
+  @spec walks() :: %{
+          mfa() => {non_neg_integer(), non_neg_integer() | nil, :any | :boolean | :list}
+        }
   def walks, do: @walks
 
   @doc """
@@ -383,13 +387,17 @@ defmodule Sequent.Primitives.Lists do
     else
       {element, fits, state} = some_element(state, collection)
       {value, raised, state} = Call.aside(state, Enum.at(arguments, callback), [element])
-      wrong = if returns == :boolean, do: Term.negate(Types.boolean?(value)), else: false
+      {wrong, state} = wrong(state, returns, value)
       cause = Term.all([fits, Term.any([raised, wrong])])
       State.fact(state, Term.any([Term.negate(fails), Term.negate(walked), cause]))
     end
   end
 
   def failure_facts(state, _, _, _), do: state
+
+  defp wrong(state, :any, _), do: {false, state}
+  defp wrong(state, :boolean, value), do: {Term.negate(Types.boolean?(value)), state}
+  defp wrong(state, :list, value), do: improper(state, value)
 
   defp walkable(state, :lists, collection) do
     {improper, state} = improper(state, collection)
@@ -412,10 +420,14 @@ defmodule Sequent.Primitives.Lists do
   @spec some_element(State.t(), Value.t()) :: {Value.t(), Term.t(), State.t()}
   def some_element(state, collection) do
     case collection.known do
-      {:list_of, {:form, {:made, source, function}}} ->
+      {:list_of, {:form, {:made, :each, source, function}}} ->
         {element, fits, state} = some_element(state, source)
         {value, raised, state} = Call.aside(state, function, [element])
         {value, Term.all([fits, Term.negate(raised)]), state}
+
+      {:list_of, {:form, {:made, :joined, _, _}}} ->
+        {symbol, state} = State.fresh(state, :V)
+        {Value.new(symbol), true, state}
 
       {:list_of, type} ->
         {symbol, state} = State.fresh(state, :V)
