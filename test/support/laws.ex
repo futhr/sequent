@@ -86,6 +86,7 @@ defmodule Sequent.Test.Laws do
   # -- Equality ----------------------------------------------------------------------------------
 
   def sure_strict_is_loose(x, y), do: x !== y or x == y
+  def sure_loose_both_ways(x, y), do: x == y == (y == x)
   def sure_loose_on_atoms(x, y), do: not (is_atom(x) and x == y) or x === y
   def sure_equal_integers(x, y), do: not (is_integer(x) and is_integer(y) and x == y) or x === y
   def sure_zeros(_, _), do: 0.0 == -0.0 and 0.0 !== -0.0

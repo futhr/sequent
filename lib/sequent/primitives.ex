@@ -409,7 +409,8 @@ defmodule Sequent.Primitives do
       same == true -> true
       Value.is(:I, x) == true and Value.is(:I, y) == true -> same
       no_number?(x) or no_number?(y) -> same
-      true -> {:loose, [x.term, y.term]}
+      # The order does not matter, and so both ways are the same question.
+      true -> {:loose, Enum.sort([x.term, y.term])}
     end
   end
 
