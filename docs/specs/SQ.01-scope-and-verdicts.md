@@ -84,7 +84,6 @@ An `unknown` has one of these kinds:
 | `refuted_assumption` | A proof was found, but it takes something for granted that failed for a real input |
 | `not_checkable` | The `@spec` to be proved has a part that Sequent cannot read in full |
 | `wrong_example` | The function does not accept its own `@example` |
-| `not_confirmed` | The engine gave an example, and the real code did not fail on it |
 | `unsupported` | The module cannot be read |
 | `stale_hint` | A stored hint no longer fits the code, [SQ.10](SQ.10-model-assisted-hints.md) |
 

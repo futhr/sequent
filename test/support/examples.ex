@@ -16,11 +16,11 @@ defmodule Sequent.Test.Examples do
   @spec bad_rare(integer()) :: integer()
   def bad_rare(code), do: div(code, 9973)
 
-  # The same without an example, so nothing can be tried.
-  @requires rem(code, 9973) == 17 and code > 100_000
+  # Without an example nothing can be tried, because no input is found that passes.
+  @requires :erlang.crc32(text) == 12_345
   @ensures result != 16
-  @spec alone_rare(integer()) :: integer()
-  def alone_rare(code), do: div(code, 9973)
+  @spec alone_rare(String.t()) :: integer()
+  def alone_rare(text), do: byte_size(text)
 
   # The second one is what breaks it, and it is made with the code of this module.
   @example bad_struct(%__MODULE__{code: 1, kind: :plain})

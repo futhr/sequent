@@ -14,6 +14,7 @@ defmodule Sequent.Induction do
   depends on whether a function in the claim ends: "returns" is a part of what the claim says.
   """
 
+  alias Sequent.Candidate
   alias Sequent.Claim
   alias Sequent.Facts
   alias Sequent.Goal
@@ -77,6 +78,26 @@ defmodule Sequent.Induction do
     {outcome == :proved, session}
   catch
     {:sequent, :out_of_fuel} -> {false, session}
+  end
+
+  @doc """
+  Up to `count` lists of values with which the claim could fail, or with `:allowed`, that pass its conditions. They come from
+  the engine, so they are a hint and no evidence, see `Sequent.Candidate`.
+  """
+  @spec candidates(Program.t(), Goal.t(), Claim.session(), :failing | :allowed, pos_integer()) ::
+          {[[term()]], Claim.session()}
+  def candidates(program, goal, session, which, count) do
+    {variables, state} = start(program, goal, [])
+    {reading, state} = Goal.read(state, goal, variables)
+
+    condition =
+      if which == :allowed,
+        do: reading.given,
+        else: Term.all([reading.given, Term.negate(Term.all([reading.returns, reading.holds]))])
+
+    Candidate.find(session, state, Enum.zip(variables, goal.types), condition, count)
+  catch
+    {:sequent, :out_of_fuel} -> {[], session}
   end
 
   # So many functions are followed one by one.

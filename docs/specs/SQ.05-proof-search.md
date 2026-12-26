@@ -81,8 +81,9 @@ are constants in one module. A change to them is a change to this table.
 - **SQ05-R5** A failing input is made smaller before it is shown. The smaller one fails too.
 - **SQ05-R6** Inputs that fail `@requires` are not counted. The report gives the number that passed,
   and how many calls returned. When none did, it does not say that any passed.
-- **SQ05-R7** An example from the engine is a hint. It is run on the real code. If the run does not
-  confirm it, the answer is `unknown`, kind `not_confirmed`.
+- **SQ05-R7** When a claim stays open, the engine is asked for arguments with which it could fail. They are a hint
+  and are run on the real code. Only when that run fails is the claim `refuted`. Otherwise nothing changes, because the engine
+  knows less than the VM and may have made up what a call returns.
 
 ### Closing cases
 
@@ -147,6 +148,14 @@ are constants in one module. A change to them is a change to this table.
 - **SQ05-R21** A claim that ends in `==` is first tried with `===`. Identical values are equal, so this
   proves more, and everything that is computed from identical values is identical too.
 
+### Arguments from the engine
+
+- **SQ05-R22** When fewer than 20 random inputs pass `@requires`, the engine is asked for the missing ones. They count only
+  if the real condition lets them pass.
+- **SQ05-R23** Values of the engine are made into values of Elixir: a joined text from its parts, and any other
+  text from letters of the right number. A part that does not fit its type is replaced by one that does, giving up as little
+  as possible. Arguments that do not certainly fit the `@spec` in the end are not run.
+
 ## Evidence
 
 Changes to the first prototype, and their effect on 86 public induction problems:
@@ -183,7 +192,7 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T2 | Calls that loop, fill memory, and end just over the limit, on a quiet and on a busy machine | R2 R3 |
 | SQ05-T3 | A function with an effect is never run | R4 |
 | SQ05-T4 | A planted bug is shown with a small input; the counts in the report are right | R5 R6 |
-| SQ05-T5 | An example that the real code does not confirm gives `unknown` | R7 |
+| SQ05-T5 | Rare failures are found; an engine that makes things up never causes `refuted` | R7 |
 | SQ05-T6 | A tiny budget gives `budget`; a fake engine that hangs gives `guard`; the simpler question never proves what the full one does not | R8 R9 |
 | SQ05-T7 | A function that calls itself with the same arguments does not hang the search | R10 R11 |
 | SQ05-T8 | A verdict that used a contract lists it, and falls when the contract does | R12 |
@@ -193,6 +202,8 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved` | R19 |
 | SQ05-T13 | The renamed and reordered copy of the claim set gives the same verdicts | R20 |
 | SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | R21 |
+| SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | R22 |
+| SQ05-T16 | A value of each kind comes back from the engine; one that contains itself is left out; every one fits its type | R23 |
 
 ## Sources
 

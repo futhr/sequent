@@ -37,7 +37,8 @@ defmodule Sequent.Laws do
   Answers each claim. A claim about a function with several clauses in its `@spec` is a list of goals, one for each, and
   gets one answer.
 
-  Each claim is first tried with random arguments. A failure that is found this way is real. `ensured` are the functions that
+  Each claim is first tried with random arguments, and one that stays open also with arguments from the engine. A failure that
+  is found this way is real. `ensured` are the functions that
   keep all of their `@ensures`, without any assumption. Other checks can build on those.
 
   Options: `:runs`, how often each claim is tried; `:peer`, a `Sequent.Peer` in which that is done; `:on_answer`, a function
@@ -70,7 +71,7 @@ defmodule Sequent.Laws do
     Twin.prepare(program, for([goal | _] <- claims, do: goal.module), opts[:peer])
 
     in_order(claims, & &1, opts, fn goals, found, session ->
-      {tried, runs} = wrong_example(program, hd(goals), opts) || try_out(program, goals, opts)
+      {{tried, runs, trials}, session} = try_out(program, goals, session, opts)
 
       {results, session} =
         cond do
@@ -92,6 +93,7 @@ defmodule Sequent.Laws do
             )
         end
 
+      {results, session} = try_again(program, {goals, results}, trials, session)
       {results, session} = with_result(program, goals, {results, runs}, session)
 
       {%{goals: goals, results: results, runs: runs}, session}
@@ -174,30 +176,66 @@ defmodule Sequent.Laws do
     if Keyword.get(opts, :runs, @runs) > 0 do
       case Trial.examples(program, function, opts[:peer]) do
         %{refused: []} -> nil
-        %{refused: lines} -> {{:wrong_example, lines}, nil}
+        %{refused: lines} -> {:wrong_example, lines}
       end
     end
   end
 
-  defp try_out(program, goals, opts) do
-    trials =
-      for goal <- goals,
-          trial = Trial.goal(program, goal, Keyword.get(opts, :runs, @runs), opts[:peer]),
-          do: {goal, trial}
+  # What came out at once, how many calls were made, and what is needed to try more, by goal.
+  defp try_out(program, goals, session, opts) do
+    if wrong = wrong_example(program, hd(goals), opts) do
+      {{wrong, nil, %{}}, session}
+    else
+      trials =
+        for goal <- goals,
+            trial = Trial.goal(program, goal, Keyword.get(opts, :runs, @runs), opts[:peer]),
+            do: {goal, trial}
 
-    found =
-      Enum.find_value(trials, fn {goal, trial} ->
-        example = Trial.example(program, trial, &Trial.broken?(&1, goal))
-        example && {:refuted, example}
+      {trials, session} = enough(program, trials, session)
+      counts = for {_, trial} <- trials, do: Trial.counts(trial)
+
+      tried =
+        if counts != [] and Enum.all?(counts, &(&1.tried == 0)),
+          do: :empty,
+          else: Enum.find_value(trials, fn {goal, trial} -> broken(program, goal, trial) end)
+
+      {{tried, if(counts != [], do: sum(counts)), Map.new(trials)}, session}
+    end
+  end
+
+  # When few random arguments pass the conditions, the engine is asked for some that do.
+  defp enough(program, trials, session) do
+    Enum.map_reduce(trials, session, fn {goal, trial}, session ->
+      find = &Induction.candidates(program, goal, &2, :allowed, &1)
+      {trial, session} = Trial.enough(program, trial, session, find)
+      {{goal, trial}, session}
+    end)
+  end
+
+  defp broken(program, goal, trial) do
+    example = Trial.example(program, trial, &Trial.broken?(&1, goal))
+    example && {:refuted, example}
+  end
+
+  # The engine often knows values with which an open claim could fail. Whether it does is seen by running the code.
+  defp try_again(program, {goals, results}, trials, session) do
+    {again, session} =
+      goals
+      |> Enum.zip(results)
+      |> Enum.map_reduce(session, fn
+        {goal, {:open, _}}, session when is_map_key(trials, goal) ->
+          {inputs, session} = Induction.candidates(program, goal, session, :failing, 1)
+
+          {inputs != [] && broken(program, goal, Trial.again(program, trials[goal], inputs)),
+           session}
+
+        _, session ->
+          {nil, session}
       end)
 
-    counts = for {_, trial} <- trials, do: Trial.counts(trial)
-
-    cond do
-      counts == [] -> {nil, nil}
-      # Arguments were made, and none of them passed.
-      Enum.all?(counts, &(&1.tried == 0)) -> {:empty, sum(counts)}
-      true -> {found, sum(counts)}
+    case Enum.find(again, & &1) do
+      nil -> {results, session}
+      refuted -> {[refuted], session}
     end
   end
 

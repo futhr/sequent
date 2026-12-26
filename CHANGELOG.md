@@ -22,6 +22,8 @@ and the kind of claim to check again.
 - `mix sequent` checks them, together with "never raises" and "keeps its `@spec`" for each public function. It runs
   every claim on random input first and shows the smallest input that breaks it. What is left is proved, by induction where
   a function calls itself.
+- Failures that random input does not hit, such as `a == 2 * b + 4321`, are calculated by the solver and then confirmed by running
+  the code. It also finds input for a narrow `@requires`.
 - Of the inputs that are tried, a quarter have only small numbers, so that two of them are often equal.
 - Missing steps of a proof are looked for: equations that hold in all runs are proved first and then used.
 - A law can use other laws of its module: `law sort_sorts(xs :: [integer()]), uses: [:insert_keeps_order], do: ...`.
@@ -33,6 +35,6 @@ and the kind of claim to check again.
 - `.sequent.exs` lists claims that a project accepts without a proof, each with a reason. An entry that is not needed any more is
   reported.
 - `@raises SomeError` names the exceptions that a function raises on purpose. "Never raises" is then about all others.
-- `@example call(1, 2)` gives an input that is tried first. It helps where random inputs rarely pass `@requires`.
+- `@example call(1, 2)` gives an input that is tried first. It helps where neither random input nor the solver finds one that passes `@requires`.
 - `Sequent.ExUnit` makes a test of each claim about a module, for projects that check everything with `mix test`.
 - `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest.

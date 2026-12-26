@@ -24,7 +24,7 @@ defmodule Sequent.Trial do
   alias Sequent.Types.Member
 
   @enforce_keys [:types, :result, :call, :outcomes]
-  defstruct [:types, :result, :call, :outcomes]
+  defstruct [:types, :result, :call, :outcomes, few?: false]
 
   @typedoc """
   What happened to a call. `:not_allowed` means that the arguments did not pass `@requires`. With an `@ensures`, `:judged`
@@ -39,13 +39,16 @@ defmodule Sequent.Trial do
           types: [Form.typed()],
           result: Form.typed() | nil,
           call: ([[term()]] -> [outcome()]),
-          outcomes: [{[term()], outcome()}]
+          outcomes: [{[term()], outcome()}],
+          few?: boolean()
         }
 
   # Smaller inputs are tried this many at a time.
   @together 20
   # With `@requires`, this many times as many arguments are made, because some will not pass.
   @spare 5
+  # When fewer than this pass, more are asked for.
+  @few 20
 
   @doc """
   Runs a function `count` times. Gives `nil` when it cannot be run: it has effects, it is private and its module has no
@@ -237,7 +240,8 @@ defmodule Sequent.Trial do
     if made do
       inputs = Enum.take(written ++ made, count)
       outcomes = Enum.zip(inputs, call.(inputs))
-      %__MODULE__{types: types, result: result, call: call, outcomes: outcomes}
+      few? = about.filter and length(inputs) < min(@few, count)
+      %__MODULE__{types: types, result: result, call: call, outcomes: outcomes, few?: few?}
     end
   end
 
@@ -280,6 +284,36 @@ defmodule Sequent.Trial do
     do: fn inputs -> Runner.each(inputs, &apply(module, name, &1)) end
 
   defp calls(function, peer), do: fn inputs -> peer |> Peer.run([{function, inputs}]) |> hd() end
+
+  @doc """
+  The same trial with other arguments. Those that do not certainly fit the types are left out, and those that do not pass
+  `@requires`. A failure with them would say nothing about the function.
+  """
+  @spec again(Program.t(), t(), [[term()]]) :: t()
+  def again(program, trial, inputs) do
+    inputs = Enum.filter(inputs, &fits?(program, &1, trial.types))
+
+    outcomes =
+      for {_, outcome} = tried when outcome != :not_allowed <-
+            Enum.zip(inputs, trial.call.(inputs)),
+          do: tried
+
+    %{trial | outcomes: outcomes}
+  end
+
+  @doc """
+  The same trial with more arguments, when few random ones passed `@requires`. `find` gets the number that is missing, and gives
+  arguments that may pass. Whatever else it gives is handed on.
+  """
+  @spec enough(Program.t(), t(), acc, (pos_integer(), acc -> {[[term()]], acc})) :: {t(), acc}
+        when acc: term()
+  def enough(program, %{few?: true} = trial, acc, find) do
+    {inputs, acc} = find.(@few - length(trial.outcomes), acc)
+    more = again(program, trial, inputs)
+    {%{trial | outcomes: trial.outcomes ++ more.outcomes}, acc}
+  end
+
+  def enough(_, trial, acc, _), do: {trial, acc}
 
   # -- What came out -----------------------------------------------------------------------------
 

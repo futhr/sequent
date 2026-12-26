@@ -52,7 +52,7 @@ If the second clause forgets to lower the limit, the answer is `refuted` with
 | `@trusted "reason"` | Skip the proof. Everything that relies on it becomes `proved_if`. Random runs still happen |
 | `@raises ArgumentError` | This function may raise that on purpose. "Never raises" then covers only other failures |
 | `@covers "PAY-6"` | The requirement that the next claim comes from. Shown in messages and receipts |
-| `@example pick([3], 5)` | An allowed input, for when random ones rarely pass `@requires` |
+| `@example pick([3], 5)` | An allowed input, for a `@requires` that hardly any other one passes |
 
 Two names exist only inside contracts and laws. `implies(a, b)` is "if `a`, then `b`", and does not
 look at `b` when `a` is false. `failed?(call)` is true when that call answered `{:error, _}` during

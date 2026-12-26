@@ -64,14 +64,19 @@ defmodule Sequent.Problem do
   @doc """
   The question "does the claim always hold?", given what the state knows.
 
-  `assuming:` adds conditions under which the claim is asked.
+  `assuming:` adds conditions under which the claim is asked. `example: true` says of each key in the question that a map
+  without keys does not have it. A proof does without that, but the values with which a claim fails would make no sense.
   """
   @spec holds(State.t(), Term.t(), keyword()) :: t()
   def holds(state, claim, opts \\ []) do
     goals = [Term.negate(claim) | Keyword.get(opts, :assuming, [])]
     items = state.items |> Enum.reverse() |> relevant(goals)
 
-    text = [@prelude, text(items, goals)]
+    text = [
+      @prelude,
+      text(items, if(opts[:example], do: goals ++ no_keys(items, goals), else: goals))
+    ]
+
     simple = {Enum.map(items, &simpler/1), Enum.map(goals, &some_number/1)}
 
     simpler =
@@ -80,6 +85,21 @@ defmodule Sequent.Problem do
 
     %__MODULE__{text: text, reference: text, simpler: simpler}
   end
+
+  defp no_keys(items, goals) do
+    keys = [items, goals] |> keys([]) |> Enum.uniq()
+    for key <- keys, do: {:=, [{:select, [:nomap, key]}, :none]}
+  end
+
+  defp keys([first | rest], found), do: keys(rest, keys(first, found))
+  defp keys({:define, _, _, term}, found), do: keys(term, found)
+  defp keys({:fact, _, term}, found), do: keys(term, found)
+
+  defp keys({operator, [_, key | _] = arguments}, found) when operator in [:select, :store],
+    do: keys(arguments, [key | found])
+
+  defp keys({_, arguments}, found) when is_list(arguments), do: keys(arguments, found)
+  defp keys(_, found), do: found
 
   defp text(items, goals) do
     [

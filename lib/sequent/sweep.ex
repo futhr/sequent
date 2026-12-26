@@ -8,10 +8,12 @@ defmodule Sequent.Sweep do
     * what it returns fits the `@spec`.
 
   Each function is first run with random arguments. A failure that is found this way is real, and is shown with the
-  arguments. Then its code is read, and the engine is asked.
+  arguments. Then its code is read, and the engine is asked. When a claim stays open, the engine often knows arguments with
+  which it could fail. Those are run too, see `Sequent.Candidate`.
   """
 
   alias Sequent.Answer
+  alias Sequent.Candidate
   alias Sequent.Claim
   alias Sequent.Contract
   alias Sequent.Engine
@@ -21,6 +23,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Program
   alias Sequent.Specs
   alias Sequent.State
+  alias Sequent.Term
   alias Sequent.Termination
   alias Sequent.Trial
   alias Sequent.Twin
@@ -30,6 +33,8 @@ defmodule Sequent.Sweep do
   alias Sequent.Types.Member
 
   @runs 400
+  # So many places where a function may fail are tried with arguments from the engine.
+  @most_tries 3
 
   @doc """
   The functions of some modules that a sweep asks about.
@@ -188,7 +193,8 @@ defmodule Sequent.Sweep do
       program
       |> Generic.signatures(id)
       |> Enum.map_reduce(Session.forgive(session), fn signature, session ->
-        failures = real_failures(program, function, signature, except, opts)
+        {failures, session} =
+          real_failures(program, function, signature, except, session, opts)
 
         settings = [
           generic_specs: id != function,
@@ -203,6 +209,7 @@ defmodule Sequent.Sweep do
           settings: settings,
           result?: result?,
           silent?: result? and silent?(failures.runs),
+          try: failures[:try],
           on_purpose: on_purpose(except, claims)
         }
 
@@ -310,7 +317,7 @@ defmodule Sequent.Sweep do
     # Whether a `@spec` is kept can be known without knowing that the function returns.
     enough = if asked.result?, do: [:proved], else: [:proved, :proved_if_returns]
 
-    if Enum.all?(strict, fn {_, answer} -> answer.verdict in enough end) do
+    if Enum.all?(strict, fn {_, answer} -> answer.verdict in [:refuted | enough] end) do
       {strict, session}
     else
       {trusting, session} = ask(program, asked, signature, true, session)
@@ -332,20 +339,14 @@ defmodule Sequent.Sweep do
   # The condition of a call is in the way. `Sequent.Eval.Call.follow/3` says what helps with that.
   defp condition_open?(answer), do: Enum.any?(answer.sites, &State.broken_contract?(&1.reason))
 
+  defp better?(_, %{verdict: :refuted}), do: false
+  defp better?(%{verdict: :refuted}, _), do: true
   defp better?(b, a), do: score(b) < score(a)
   defp score(answer), do: {Answer.rank(answer.verdict), length(answer.sites)}
 
-  defp ask(program, asked, {types, result, bounds}, trust_specs, session) do
-    {side, module, _, _} = function = asked.function
-    scope = Form.scope(side, module, bounds)
+  defp ask(program, asked, {_, result, _} = signature, trust_specs, session) do
     settings = [{:trust_specs, trust_specs} | asked.settings]
-    state = %{State.new(program, settings) | side: side, module: module}
-
-    {arguments, state} =
-      Enum.map_reduce(types, state, fn type, state -> Types.input(state, {type, scope}) end)
-
-    state = if state.settings.equations, do: Call.follow(state, function, arguments), else: state
-    {allowed, state} = Call.allowed(state, function, arguments)
+    {arguments, allowed, scope, state} = start(program, asked.function, signature, settings)
     {empty?, session} = Claim.empty?(session, state, allowed)
 
     if empty? do
@@ -355,6 +356,17 @@ defmodule Sequent.Sweep do
     end
   catch
     {:sequent, :out_of_fuel} -> {unknown(asked, :budget, :reading), session}
+  end
+
+  # Values for the arguments, each with its type, and the condition that they are allowed.
+  defp start(program, {side, module, _, _} = function, {types, _, bounds}, settings) do
+    scope = Form.scope(side, module, bounds)
+    state = %{State.new(program, settings) | side: side, module: module}
+    types = Enum.map(types, &{&1, scope})
+    {arguments, state} = Enum.map_reduce(types, state, &Types.input(&2, &1))
+    state = if state.settings.equations, do: Call.follow(state, function, arguments), else: state
+    {allowed, state} = Call.allowed(state, function, arguments)
+    {Enum.zip(arguments, types), allowed, scope, state}
   end
 
   # `@trusted` says that no proof is wanted. What leans on this function then says so.
@@ -378,7 +390,7 @@ defmodule Sequent.Sweep do
 
   defp ask_read(state, asked, arguments, {result, scope}, session) do
     function = asked.function
-    {value, state} = Call.read(state, function, arguments)
+    {value, state} = Call.read(state, function, Enum.map(arguments, &elem(&1, 0)))
 
     {returns, session} =
       if asked.result?,
@@ -398,8 +410,40 @@ defmodule Sequent.Sweep do
     {kept, session} =
       if asked.silent?, do: with_result(state, kept, result, session), else: {kept, session}
 
-    {Map.take(%{never_raises: returns, keeps_spec: kept}, asked.claims), session}
+    wrong = Term.all([Term.negate(state.raised), Term.negate(fits)])
+
+    %{never_raises: returns, keeps_spec: kept}
+    |> Map.take(asked.claims)
+    |> Enum.map_reduce(session, &refuted_or_not(&2, state, asked, {arguments, wrong}, &1))
+    |> then(fn {answers, session} -> {Map.new(answers), session} end)
   end
+
+  # The engine often knows with which arguments a claim could fail. Whether it does is seen by running the code.
+  defp refuted_or_not(session, _, %{try: nil}, _, answered), do: {answered, session}
+
+  defp refuted_or_not(session, state, asked, {arguments, wrong}, {claim, answer}) do
+    conditions =
+      case {claim, answer.verdict} do
+        {:never_raises, :unknown} ->
+          answer.sites |> own() |> Enum.map(& &1.when) |> Enum.take(@most_tries)
+
+        {:keeps_spec, :unknown} ->
+          [wrong]
+
+        _ ->
+          []
+      end
+
+    Enum.reduce_while(conditions, {{claim, answer}, session}, fn condition, {answered, session} ->
+      {inputs, session} = Candidate.find(session, state, arguments, condition)
+
+      if example = inputs != [] && asked.try.(claim, inputs),
+        do: {:halt, {{claim, refuted(asked.function, claim, example, %{runs: nil})}, session}},
+        else: {:cont, {answered, session}}
+    end)
+  end
+
+  defp own(sites), do: Enum.reject(sites, &State.unknown_reason?(&1.reason))
 
   # No run gave a result. If there never is one, then nothing was said about it, unless that is just what the `@spec` says.
   defp with_result(state, %{verdict: verdict} = kept, result, session)
@@ -420,23 +464,44 @@ defmodule Sequent.Sweep do
 
   # -- Running it --------------------------------------------------------------------------------
 
-  # The first real failure for each claim, made smaller.
-  defp real_failures(program, function, signature, except, opts) do
+  # The first real failure for each claim, made smaller, and how to try more arguments.
+  defp real_failures(program, function, signature, except, session, opts) do
     runs = Keyword.get(opts, :runs, @runs)
     wrong = if runs > 0, do: Trial.examples(program, function, opts[:peer]).refused, else: []
 
     case Trial.run(program, function, signature, runs, opts[:peer]) do
       nil ->
-        %{runs: nil, wrong: wrong}
+        {%{runs: nil, wrong: wrong}, session}
 
       trial ->
-        %{
-          never_raises: Trial.example(program, trial, &raises?(&1, except)),
-          keeps_spec: Trial.example(program, trial, &breaks_spec?(program, trial.result, &1)),
-          runs: Trial.counts(trial),
-          wrong: wrong
-        }
+        {trial, session} = enough(program, function, signature, trial, session)
+
+        failure = fn
+          :never_raises, trial ->
+            Trial.example(program, trial, &raises?(&1, except))
+
+          :keeps_spec, trial ->
+            Trial.example(program, trial, &breaks_spec?(program, trial.result, &1))
+        end
+
+        {%{
+           never_raises: failure.(:never_raises, trial),
+           keeps_spec: failure.(:keeps_spec, trial),
+           runs: Trial.counts(trial),
+           try: &failure.(&1, Trial.again(program, trial, &2)),
+           wrong: wrong
+         }, session}
     end
+  end
+
+  # When few random arguments pass `@requires`, the engine is asked for some that do.
+  defp enough(program, function, signature, trial, session) do
+    Trial.enough(program, trial, session, fn count, session ->
+      {arguments, allowed, _, state} = start(program, function, signature, trust_specs: true)
+      Candidate.find(session, state, arguments, allowed, count)
+    end)
+  catch
+    {:sequent, :out_of_fuel} -> {trial, session}
   end
 
   defp raises?({:raised, _, _} = outcome, except), do: not Errors.raised?(outcome, except)

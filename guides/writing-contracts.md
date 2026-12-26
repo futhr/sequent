@@ -41,23 +41,24 @@ end
 although nothing is written above it: a call that breaks a `@requires` counts as a failure of the caller. Callers that nobody asks about
 are listed at the end of the report.
 
-Some conditions are so narrow that hardly any random input passes. Then give one that does, with `@example`:
+Before anything is proved, a claim is tried with random arguments that pass the condition. When few of them do, the solver calculates more. It
+manages `people * 7 == cents + 3`, but not everything:
 
 ```elixir
-defmodule References do
+defmodule Labels do
   use Sequent
 
-  # The last part of a reference is there to find typing errors.
-  @requires reference > 0 and rem(reference, 9973) == 1
-  @example without_check(159_569)
-  @ensures result >= 0
-  @spec without_check(integer()) :: integer()
-  def without_check(reference), do: div(reference, 9973)
+  # The number on a label is there to find typing errors.
+  @requires :erlang.crc32(text) == number
+  @example read("box", 145_311_802)
+  @ensures result == text
+  @spec read(String.t(), non_neg_integer()) :: String.t()
+  def read(text, number) when is_integer(number), do: text
 end
 ```
 
-It is a call of the function below it, and it is tried before all others. There can be several. What the function returns is not part of the
-example. That is what `@ensures` is for.
+When Sequent says that it found no input that passes, write one down with `@example`. It is a call of the function below it, and it is
+tried before all others. There can be several. What the function returns is not part of the example. That is what `@ensures` is for.
 
 Nothing checks a `@requires` when your program runs. For values that come from outside, such as a form or a request, write a guard or
 return an error.
