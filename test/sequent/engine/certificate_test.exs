@@ -84,7 +84,7 @@ defmodule Sequent.Engine.CertificateTest do
   end
 
   test "a checker or prover that hangs is a failure" do
-    slow = FakeEngine.script("while true; do :; done")
+    slow = FakeEngine.hanging()
     assert Certificate.check(@closed, ethos: slow, guard: 300) == {:failed, :timeout}
   end
 end

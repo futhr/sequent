@@ -16,6 +16,13 @@ defmodule Sequent.Test.FakeEngine do
     path
   end
 
+  @doc """
+  An engine that never answers. It ends when the VM is gone, so a test run that is cut off leaves nothing behind.
+  """
+  @spec hanging(String.t()) :: Path.t()
+  def hanging(step \\ ":"),
+    do: script("while kill -0 $PPID 2>/dev/null; do #{step}; done")
+
   @doc "An engine that gives the same answer to every question, in the right form."
   @spec answering(String.t()) :: Path.t()
   def answering(answer) do

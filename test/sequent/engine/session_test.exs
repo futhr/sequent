@@ -86,7 +86,7 @@ defmodule Sequent.Engine.SessionTest do
     end
 
     test "a hang is a failure, and the process is gone afterwards" do
-      path = FakeEngine.script("while true; do read -r line; done")
+      path = FakeEngine.hanging("read -r line")
       session = session(path: path, guard: 1)
       assert {{:failed, :timeout}, %{port: nil}} = Session.ask(session, @closed)
       refute FakeEngine.running?(path)
@@ -138,7 +138,7 @@ defmodule Sequent.Engine.SessionTest do
   end
 
   test "a time limit kills a program that does not end" do
-    path = FakeEngine.script("while true; do :; done")
+    path = FakeEngine.hanging()
     assert Command.run(path, [], 50) == {:error, :timeout}
     refute FakeEngine.running?(path)
   end
