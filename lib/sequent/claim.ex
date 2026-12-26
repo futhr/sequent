@@ -32,15 +32,18 @@ defmodule Sequent.Claim do
   def holds(session, _, true, _), do: {:proved, session}
 
   def holds(session, state, claim, opts) do
-    if session.exhausted >= @most_exhausted do
-      {:budget, session}
-    else
-      problem = Problem.holds(state, claim)
+    if session.exhausted >= @most_exhausted,
+      do: {:budget, session},
+      else: asked(session, Problem.holds(state, claim), opts)
+  end
 
-      case simpler(session, problem, opts) do
-        {:proved, session} -> {:proved, session}
-        {_, session} -> in_full(session, problem, opts)
-      end
+  defp asked(%{exhausted: exhausted} = session, _, _) when exhausted >= @most_exhausted,
+    do: {:budget, session}
+
+  defp asked(session, problem, opts) do
+    case simpler(session, problem, opts) do
+      {:proved, session} -> {:proved, session}
+      {_, session} -> in_full(session, problem, opts)
     end
   end
 
@@ -161,13 +164,7 @@ defmodule Sequent.Claim do
   defp by_site(session, state, answer, outcome) do
     sites = grouped(state.sites)
 
-    {remaining, session} =
-      Enum.flat_map_reduce(sites, session, fn site, session ->
-        case holds(session, state, Term.negate(site.when), certificate: :later) do
-          {:proved, session} -> {[], session}
-          {_, session} -> {[site], session}
-        end
-      end)
+    {remaining, session} = reachable(session, state, sites)
 
     case decided(state, answer, outcome, remaining) do
       %{verdict: :unknown} = answer ->
@@ -179,6 +176,30 @@ defmodule Sequent.Claim do
           more -> {decided(state, answer, outcome, in_order(more ++ remaining)), session}
         end
     end
+  end
+
+  # Places at which something can go wrong, as far as the engine can tell. The questions do not depend on each other, so
+  # others can help with them.
+  defp reachable(session, state, sites) do
+    problem = &Problem.holds(state, Term.negate(&1.when))
+
+    {problems, session} =
+      Engine.ahead(session, sites, fn site ->
+        %{simpler: simpler, text: text} = problem = problem.(site)
+        {problem, if(simpler, do: [simpler, text], else: [text])}
+      end)
+
+    {remaining, session} =
+      sites
+      |> Enum.zip(problems || Stream.map(sites, problem))
+      |> Enum.flat_map_reduce(session, fn {site, problem}, session ->
+        case asked(session, problem, certificate: :later) do
+          {:proved, session} -> {[], session}
+          {_, session} -> {[site], session}
+        end
+      end)
+
+    {remaining, %{session | ahead: %{}}}
   end
 
   defp decided(state, answer, outcome, remaining) do
@@ -207,8 +228,10 @@ defmodule Sequent.Claim do
   end
 
   # The places among these for which there is no certificate that they cannot be reached.
-  defp uncertain(session, state, sites),
-    do: Enum.reject(sites, &certified?(session, state, Term.negate(&1.when)))
+  defp uncertain(session, state, sites) do
+    certified = Engine.each(session, sites, &certified?(session, state, Term.negate(&1.when)))
+    for {site, false} <- Enum.zip(sites, certified), do: site
+  end
 
   @doc """
   Can it be shown that no input passes a condition? Then a claim about those that do says nothing.

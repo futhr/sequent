@@ -214,6 +214,7 @@ flowchart LR
 | `Sequent.Laws` | Answers what was written, and settles what the proofs lean on | SQ.05, SQ.06 |
 | `Sequent.Termination`, `.Measure` | Which functions return, and the numbers that show it | SQ.06 |
 | `Sequent.Engine`, `.Session`, `.Command`, `.Pinned`, `.Setup` | cvc5 and Ethos: sessions, versions, installation | SQ.07 |
+| `Sequent.Engine.Crew` | Idle workers that help with a large function | SQ.07 |
 | `Sequent.Engine.Certificate` | Has a proof written, scanned and checked | SQ.07 |
 | `Sequent.Store`, `Sequent.Index`, `Sequent.Kept` | Answers of earlier runs: the file, what each module can reach, and which modules need new ones | SQ.08 |
 | `Sequent.Sweep` | Questions that need nothing written | SQ.09 |

@@ -109,6 +109,12 @@ flowchart LR
   For an `unknown`, the engine alone says which places are left out. Nothing is claimed about them, and half of the time that such
   claims took went into certificates that nobody needed.
 
+### Large functions
+
+- **SQ07-R24** One function can need hundreds of questions. Workers that have nothing else to do then help with them, each with an
+  engine of its own. Their answers are laid ready, and the worker that needs them goes through its questions one after the other as if it
+  had asked each of them just then. So the result, and the count of what ran out of steps, are the same as without help.
+
 ## Defaults
 
 | Setting | First value |
@@ -173,6 +179,7 @@ misbehaves on command.
 | SQ07-T13 | Verdicts are the same with and without Z3 installed, except that more may be refuted | R22 |
 | SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | R9 R11 R13 |
 | SQ07-T15 | A claim with a place that can fail asks for no certificate; one that is proved has one for each place that was left out; an engine that lies about a place proves nothing | R16 R23 |
+| SQ07-T16 | The same answers and counts with and without helpers, also when most questions run out of steps; nobody helps while everybody is busy | R13 R24 |
 
 ## Sources
 

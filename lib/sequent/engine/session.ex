@@ -16,12 +16,25 @@ defmodule Sequent.Engine.Session do
   """
 
   alias Sequent.Engine.Command
+  alias Sequent.Engine.Crew
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Reply
   alias Sequent.Store
 
   @enforce_keys [:path, :steps, :guard]
-  defstruct [:path, :steps, :guard, :port, :monitor, :store, asked: 0, exhausted: 0]
+  defstruct [
+    :path,
+    :steps,
+    :guard,
+    :port,
+    :monitor,
+    :store,
+    :crew,
+    ahead: %{},
+    asked: 0,
+    exhausted: 0,
+    sent: 0
+  ]
 
   @type t :: %__MODULE__{
           path: Path.t(),
@@ -30,9 +43,17 @@ defmodule Sequent.Engine.Session do
           port: port() | nil,
           monitor: reference() | nil,
           store: Store.t() | nil,
+          crew: Crew.t() | nil,
+          ahead: %{Store.key() => answer()},
           asked: non_neg_integer(),
-          exhausted: non_neg_integer()
+          exhausted: non_neg_integer(),
+          sent: non_neg_integer()
         }
+
+  @doc "A session like this one for a helper, with an engine of its own and without helpers."
+  @spec fresh(t()) :: t()
+  def fresh(session),
+    do: %{session | port: nil, monitor: nil, crew: nil, ahead: %{}, asked: 0, exhausted: 0}
 
   @doc """
   Starts counting again how many questions reached the counted limit. The count is in `exhausted`, and the caller decides
@@ -106,7 +127,7 @@ defmodule Sequent.Engine.Session do
       {{:failed, :expired}, session}
     else
       session = started(session)
-      tag = "sequent-#{session.asked}"
+      tag = "sequent-#{session.sent}"
       deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
 
       session.port
@@ -126,7 +147,7 @@ defmodule Sequent.Engine.Session do
   @spec values(t(), iodata(), (values() -> [String.t()])) :: {{:ok, values()} | :none, t()}
   def values(session, problem, more) do
     session = started(session)
-    tag = "sequent-#{session.asked}"
+    tag = "sequent-#{session.sent}"
     deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
     text = ["(set-option :produce-models true)\n", problem, "\n(echo \"", tag, "\")\n"]
 
@@ -148,7 +169,7 @@ defmodule Sequent.Engine.Session do
     if texts == [] do
       {{:ok, known}, reset(session)}
     else
-      tag = "sequent-#{session.asked}-values-#{rounds}"
+      tag = "sequent-#{session.sent}-values-#{rounds}"
       question = ["(get-value (", Enum.intersperse(texts, " "), "))\n(echo \"", tag, "\")\n"]
 
       with {:ok, reply} <- send_and_wait(session.port, question, tag, deadline),
@@ -186,10 +207,11 @@ defmodule Sequent.Engine.Session do
 
   defp started(%__MODULE__{port: nil} = session) do
     port = Command.open(session.path, arguments(session))
-    %{session | port: port, monitor: Command.detach(port), asked: session.asked + 1}
+    started(%{session | port: port, monitor: Command.detach(port)})
   end
 
-  defp started(session), do: %{session | asked: session.asked + 1}
+  # `sent` only makes the tags differ. `asked` also counts answers that came from elsewhere.
+  defp started(session), do: %{session | asked: session.asked + 1, sent: session.sent + 1}
 
   defp arguments(session) do
     # The last one: a value that occurs twice is written twice, and not given a name.
@@ -201,7 +223,7 @@ defmodule Sequent.Engine.Session do
   defp interpret({:ok, "sat"}, session, _), do: {:open, reset(session)}
 
   defp interpret({:ok, "unknown"}, session, deadline) do
-    tag = "sequent-#{session.asked}-reason"
+    tag = "sequent-#{session.sent}-reason"
     question = ["(get-info :reason-unknown)\n(echo \"", tag, "\")\n"]
 
     case send_and_wait(session.port, question, tag, deadline) do

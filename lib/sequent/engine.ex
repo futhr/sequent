@@ -7,6 +7,7 @@ defmodule Sequent.Engine do
   """
 
   alias Sequent.Engine.Certificate
+  alias Sequent.Engine.Crew
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Session
   alias Sequent.Store
@@ -78,19 +79,84 @@ defmodule Sequent.Engine do
     end
   end
 
-  # An answer depends on the text and on the counted limit. One that came from the clock is not kept.
-  defp ask(session, problem, opts) do
+  # So many questions that ran out of steps are enough. What comes after them is mostly not asked.
+  @enough 3
+
+  @doc """
+  Asks many questions before anybody needs the answers, together with workers that have nothing to do.
+
+  For each item `texts` gives a result, and the questions that belong to it. They are asked until one of them is closed. The
+  answers are only put aside. When `prove/3` is called with such a question it finds the answer there, and everything
+  else goes on as if it had been asked just then.
+
+  Gives the results, or `nil` when there is nobody to help. Then nothing was asked.
+  """
+  @spec ahead(Session.t(), [item], (item -> {result, [iodata()]})) ::
+          {[result] | nil, Session.t()}
+        when item: term(), result: term()
+  def ahead(session, items, texts) do
+    exhausted = :atomics.new(1, [])
+
+    ask = fn item, session ->
+      {result, texts} = texts.(item)
+      {answers, session} = until_closed(texts, session, exhausted, [])
+      {{result, answers}, session}
+    end
+
+    case Crew.each(session, items, ask) do
+      {:ok, done, asked} ->
+        {results, answers} = Enum.unzip(done)
+        # The questions are counted when somebody needs them.
+        counts = Map.take(session, [:asked, :exhausted])
+        ahead = answers |> Enum.concat() |> Map.new()
+        {results, asked |> Map.merge(counts) |> Map.put(:ahead, ahead)}
+
+      :alone ->
+        {nil, session}
+    end
+  end
+
+  defp until_closed([], session, _, done), do: {done, session}
+
+  defp until_closed([text | rest], session, exhausted, done) do
+    if :atomics.get(exhausted, 1) >= @enough do
+      {done, session}
+    else
+      {answer, session} = ask(session, text, [])
+      if answer == :budget, do: :atomics.add(exhausted, 1, 1)
+      done = [{question_key(session, text, []), answer} | done]
+
+      if answer == :closed,
+        do: {done, session},
+        else: until_closed(rest, session, exhausted, done)
+    end
+  end
+
+  @doc "Runs a function for each item, together with workers that have nothing to do. It must not ask the engine."
+  @spec each(Session.t(), [item], (item -> result)) :: [result] when item: term(), result: term()
+  def each(session, items, fun) do
+    case Crew.each(session, items, &{fun.(&1), &2}) do
+      {:ok, results, _} -> results
+      :alone -> Enum.map(items, fun)
+    end
+  end
+
+  # An answer depends on the text and on the counted limit.
+  defp question_key(session, problem, opts) do
     steps = opts[:steps] || session.steps
-    key = Store.key(["question ", Integer.to_string(steps), "\n", problem])
+    Store.key(["question ", Integer.to_string(steps), "\n", problem])
+  end
 
-    case Store.fetch(session.store, key) do
-      {:ok, answer} ->
-        {answer, Session.counted(session, answer)}
+  # An answer that came from the clock is not kept.
+  defp ask(session, problem, opts) do
+    key = question_key(session, problem, opts)
 
-      :error ->
-        {answer, session} = Session.ask(session, problem, opts)
-        if answer in [:closed, :open, :budget], do: Store.put(session.store, key, answer)
-        {answer, session}
+    with :error <- Map.fetch(session.ahead, key), :error <- Store.fetch(session.store, key) do
+      {answer, session} = Session.ask(session, problem, opts)
+      if answer in [:closed, :open, :budget], do: Store.put(session.store, key, answer)
+      {answer, session}
+    else
+      {:ok, answer} -> {answer, Session.counted(session, answer)}
     end
   end
 
@@ -142,7 +208,9 @@ defmodule Sequent.Engine do
         when item: term(), result: term()
   def map(items, opts, fun) do
     with {:ok, session} <- Session.new(opts) do
-      jobs = opts |> Keyword.get(:jobs, default_jobs()) |> min(length(items)) |> max(1)
+      most = max(Keyword.get(opts, :jobs, default_jobs()), 1)
+      jobs = most |> min(length(items)) |> max(1)
+      session = %{session | crew: Crew.new(jobs, most)}
       queue = :atomics.new(1, [])
       items = List.to_tuple(items)
 
@@ -165,6 +233,7 @@ defmodule Sequent.Engine do
     index = :atomics.add_get(queue, 1, 1)
 
     if index > tuple_size(items) do
+      Crew.done(session.crew)
       Session.stop(session)
       done
     else
