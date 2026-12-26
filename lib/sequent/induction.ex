@@ -101,6 +101,17 @@ defmodule Sequent.Induction do
     {:sequent, :out_of_fuel} -> {[], session}
   end
 
+  @doc "The positions of the variables that a loop in the claim goes through as a list."
+  @spec lists(Program.t(), Goal.t(), keyword()) :: [non_neg_integer()]
+  def lists(program, goal, opts \\ []) do
+    {variables, state} = start(program, goal, opts)
+    {_, state} = Goal.question(state, goal, variables)
+    gone_through = for {_, call} <- state.equations.read, value <- call.lists, do: value.term
+    for {variable, at} <- Enum.with_index(variables), variable.term in gone_through, do: at
+  catch
+    {:sequent, :out_of_fuel} -> []
+  end
+
   # So many functions are followed one by one.
   @most_ways 4
 

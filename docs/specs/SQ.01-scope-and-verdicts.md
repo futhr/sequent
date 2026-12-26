@@ -214,6 +214,7 @@ flowchart LR
 | `Sequent.Size` | Whether a value is small, also when its parts are shared | SQ.05 |
 | `Sequent.Goal` | A claim about all values of some variables, read for them or for smaller ones | SQ.05 |
 | `Sequent.Induction` | The fixed list of inductions | SQ.05 |
+| `Sequent.Short` | An open claim, tried for all short lists | SQ.05 |
 | `Sequent.Facts`, `.Search` | Equations between functions: found by running them, proved, and said where they are of use | SQ.05 |
 | `Sequent.Check` | One run of all claims of some modules, for the command and for tests | SQ.09 |
 | `Sequent.Laws` | Answers what was written, and settles what the proofs lean on | SQ.05, SQ.06 |

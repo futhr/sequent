@@ -21,6 +21,7 @@ The next lines name what stood in the way:
 
 | It says | What it means | What helps |
 |---------|---------------|------------|
+| *Proved as long as no list has more than 4 elements* | The claim holds for every short list. The proof for longer ones was not found | Often enough. For more, [say what the loop returns](#say-what-a-helper-returns) |
 | *The proof may need to know more about:* a list | A call that may return anything or raise, or a loop | Handle the result of the call with a last clause, or move it out of the function. For a loop, [say what it returns](#say-what-a-helper-returns) |
 | *No proof was found, although every part of the code is understood* | A step is missing | [Write the step down](#write-the-missing-step-down) |
 | *The proof was not found within its limits* | The question is too large | [Make the function smaller](#make-the-function-smaller) |

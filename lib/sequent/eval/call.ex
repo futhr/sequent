@@ -492,8 +492,16 @@ defmodule Sequent.Eval.Call do
       _ ->
         {value, raises, state} = pure_unknown(state, function, arguments)
         decisive = decisive(state, definition, arguments)
+        lists = for at <- Shapes.lists(state.program, definition), do: Enum.at(arguments, at)
 
-        entry = %{value: value, raises: raises, arguments: arguments, decisive: decisive}
+        entry = %{
+          value: value,
+          raises: raises,
+          arguments: arguments,
+          decisive: decisive,
+          lists: lists
+        }
+
         state = put_equation(state, key, entry)
 
         {value, state} =

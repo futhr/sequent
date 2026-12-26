@@ -9,6 +9,7 @@ defmodule Sequent.Goal do
   The same claim is read for its variables, and in a proof by induction also for smaller values.
   """
 
+  alias Sequent.Calls
   alias Sequent.Contract
   alias Sequent.Eval.Call
   alias Sequent.Program
@@ -30,6 +31,7 @@ defmodule Sequent.Goal do
     :file,
     :line,
     :text,
+    :versions,
     names: [],
     uses: []
   ]
@@ -38,6 +40,9 @@ defmodule Sequent.Goal do
   `requires` and `body` are the functions that hold the expressions, and `clauses` is the code of the body. `function` is
   the one that an `@ensures` belongs to. `text` is the expression as source, and `names` are those of the variables. `uses` are the names of
   other laws of the module that may be used in a proof.
+
+  With `versions`, the claim is that these two functions do the same: both return the same value, or neither returns. Then `body` and
+  `clauses` say nothing. A version can have clauses of its own, when it is only a piece of a function.
   """
   @type t :: %__MODULE__{
           claim: Sequent.Answer.claim(),
@@ -50,9 +55,14 @@ defmodule Sequent.Goal do
           file: String.t() | nil,
           line: non_neg_integer() | nil,
           text: String.t() | nil,
+          versions: {version(), version()} | nil,
           names: [String.t()],
           uses: [atom()]
         }
+
+  @typedoc "One of two functions that are compared, with its code when that is not the code of the program."
+  @type version ::
+          Program.function_id() | {Program.function_id(), [Sequent.Reader.clause()]}
 
   @typedoc """
   What the claim says for some values: `given` is the condition under which it says anything, `returns` that everything in
@@ -128,15 +138,31 @@ defmodule Sequent.Goal do
   @doc """
   New variables of the right types.
 
-  A variable that is a function stands for every pure function that returns for all arguments of its type.
+  In a law, a variable that is a function stands for every pure function that returns for all arguments of its type.
+
+  `lists` says by position which variables are lists of a known length, as the type of their elements and how many there are.
   """
-  @spec variables(State.t(), t()) :: {[Value.t()], State.t()}
-  def variables(state, goal) do
-    Enum.map_reduce(goal.types, %{state | side: :new, module: goal.module}, fn type, state ->
-      {value, state} = Types.input(state, type)
-      {if(goal.function, do: value, else: Types.given(value, type)), state}
+  @spec variables(State.t(), t(), %{non_neg_integer() => {Form.typed(), non_neg_integer()}}) ::
+          {[Value.t()], State.t()}
+  def variables(state, goal, lists \\ %{}) do
+    goal.types
+    |> Enum.with_index()
+    |> Enum.map_reduce(%{state | side: :new, module: goal.module}, fn {type, at}, state ->
+      case lists do
+        %{^at => {element, length}} ->
+          {elements, state} =
+            Enum.map_reduce(1..length//1, state, fn _, state -> Types.input(state, element) end)
+
+          State.list(state, elements)
+
+        _ ->
+          {value, state} = Types.input(state, type)
+          {if(law?(goal), do: Types.given(value, type), else: value), state}
+      end
     end)
   end
+
+  defp law?(goal), do: goal.function == nil and goal.versions == nil
 
   @doc """
   Reads the claim for the variables that a question is about. The question is only about those that pass `requires`, so from
@@ -162,6 +188,13 @@ defmodule Sequent.Goal do
     {%{given: given, returns: Term.negate(raised), holds: Value.same(value, yes)}, state}
   end
 
+  defp body(state, %{versions: {new, old}}, values) do
+    {one, first, state} = State.apart(state, &version(&1, new, values))
+    {two, second, state} = State.apart(state, &version(&1, old, values))
+    same = Term.all([Term.equal(first, second), Term.any([first, Value.same(one, two)])])
+    State.boolean(state, same)
+  end
+
   defp body(state, %{function: nil} = goal, values),
     do: Call.read(state, goal.body, values, goal.clauses)
 
@@ -176,13 +209,25 @@ defmodule Sequent.Goal do
     end
   end
 
+  defp version(state, {{side, module, _, _} = function, clauses}, values),
+    do: Call.read(%{state | side: side, module: module}, function, values, clauses)
+
+  # A loop is followed by its equation. Any other function is read, so that nobody has to believe its `@spec`.
+  defp version(state, {side, module, _, _} = function, values) do
+    state = %{state | side: side, module: module}
+
+    if Calls.recursive?(state.program, function),
+      do: Call.named(state, function, values),
+      else: Call.read(state, function, values)
+  end
+
   @doc """
   The condition that these values can stand in for the variables. It can be false for some that can.
 
   In a law, a variable that is a function is one that is pure and always returns, so the value has to be such a function too.
   """
   @spec fits(State.t(), t(), [Value.t()]) :: {Term.t(), State.t()}
-  def fits(state, %{function: nil} = goal, values) do
+  def fits(state, %{function: nil, versions: nil} = goal, values) do
     {conditions, state} =
       goal.types
       |> Enum.zip(values)

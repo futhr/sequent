@@ -97,7 +97,7 @@ defmodule Sequent.Program do
   Elixir's or Erlang's standard library.
   """
   @spec own?(t(), module()) :: boolean()
-  def own?(%{own: nil}, module), do: not Library.standard?(module)
+  def own?(%{own: nil}, module), do: module != :erlang and not Library.standard?(module)
 
   def own?(%{own: own} = program, module) do
     note(program, :own, module)

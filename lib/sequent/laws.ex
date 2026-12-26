@@ -17,6 +17,7 @@ defmodule Sequent.Laws do
   alias Sequent.Program
   alias Sequent.Purity
   alias Sequent.Purity.Passed
+  alias Sequent.Short
   alias Sequent.Specs
   alias Sequent.State
   alias Sequent.Sweep
@@ -95,13 +96,13 @@ defmodule Sequent.Laws do
             )
         end
 
-      {results, stuck_at, session} = try_again(program, {goals, results}, trials, session)
+      {results, hints, session} = try_again(program, {goals, results}, trials, session)
       {results, session} = with_result(program, goals, {results, runs}, session)
 
       for {:refuted, example} <- results,
           do: Earlier.keep(session.store, hd(goals).claim, example)
 
-      {%{goals: goals, results: results, runs: runs, stuck_at: stuck_at}, session}
+      {Map.merge(hints, %{goals: goals, results: results, runs: runs}), session}
     end)
   end
 
@@ -227,21 +228,42 @@ defmodule Sequent.Laws do
       goals
       |> Enum.zip(results)
       |> Enum.map_reduce(session, fn
-        {goal, {:open, _}}, session when is_map_key(trials, goal) ->
-          {inputs, session} = Induction.candidates(program, goal, session, :failing, 1)
-          {Trial.confirm(program, trials[goal], inputs, &Trial.broken?(&1, goal)), session}
+        {goal, {:open, _}}, session ->
+          {short, session} = Short.look(program, goal, session)
+
+          {inputs, session} =
+            if is_map_key(trials, goal) and short.inputs == [],
+              do: Induction.candidates(program, goal, session, :failing, 1),
+              else: {short.inputs, session}
+
+          {{confirmed(program, goal, trials[goal], inputs), short.up_to}, session}
 
         _, session ->
-          {nil, session}
+          {{nil, :all}, session}
       end)
+
+    {tried, lengths} = Enum.unzip(tried)
 
     results =
       Enum.find_value(tried, results, fn tried ->
         match?({:failed, _}, tried) && [{:refuted, elem(tried, 1)}]
       end)
 
-    {results, Enum.find_value(tried, &(match?({:passed, _}, &1) && elem(&1, 1))), session}
+    # An atom is larger than any number.
+    shortest = if nil in lengths, do: :all, else: Enum.min(lengths, fn -> :all end)
+
+    hints = %{
+      stuck_at: Enum.find_value(tried, &(match?({:passed, _}, &1) && elem(&1, 1))),
+      up_to: if(shortest != :all, do: shortest)
+    }
+
+    {results, hints, session}
   end
+
+  defp confirmed(_, _, nil, _), do: nil
+
+  defp confirmed(program, goal, trial, inputs),
+    do: Trial.confirm(program, trial, inputs, &Trial.broken?(&1, goal))
 
   defp sum(counts), do: Enum.reduce(counts, &Map.merge(&1, &2, fn _, a, b -> a + b end))
 
@@ -427,7 +449,7 @@ defmodule Sequent.Laws do
       true ->
         results
         |> hd()
-        |> other(%{answer | stuck_at: found.stuck_at})
+        |> other(%{answer | stuck_at: found.stuck_at, up_to: found.up_to})
         |> with_not_used(program, goal)
     end
   end

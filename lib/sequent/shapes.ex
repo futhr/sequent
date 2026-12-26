@@ -75,6 +75,36 @@ defmodule Sequent.Shapes do
     end)
   end
 
+  @doc """
+  The positions of the arguments that some clause takes for a list.
+
+      iex> program = Sequent.Program.new()
+      iex> Sequent.Shapes.lists(program, {:new, Keyword, :fetch, 2})
+      [0]
+      iex> Sequent.Shapes.lists(program, {:new, String, :duplicate, 2})
+      []
+  """
+  @spec lists(Program.t(), Program.function_id()) :: [non_neg_integer()]
+  def lists(program, {side, module, name, arity} = function) do
+    Program.remember(program, {:lists, side, module, name, arity}, fn ->
+      for(
+        {_, patterns, guards, _} <- Program.clauses(program, function) || [],
+        hints = guards(%{}, guards),
+        {pattern, at} <- Enum.with_index(patterns),
+        list?(pattern(pattern, hints)),
+        do: at
+      )
+      |> Enum.uniq()
+      |> Enum.sort()
+    end)
+  end
+
+  defp list?({:form, {:list, _, _}}), do: true
+  defp list?({:form, {:literal, []}}), do: true
+  defp list?({:form, {:union, forms}}), do: Enum.any?(forms, &list?/1)
+  defp list?({:list, _, _}), do: true
+  defp list?(_), do: false
+
   defp decisive({_, patterns, guards, body}) do
     {_, looked_at} = Macro.prewalk(body, [], &{&1, looked_at(&1) ++ &2})
     tested = variables(guards) ++ looked_at

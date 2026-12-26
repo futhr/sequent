@@ -249,6 +249,7 @@ defmodule Sequent.Bench.History do
           ms: answer.time,
           commit_ms: div(microseconds, 1000),
           runs: answer.runs,
+          up_to: answer.up_to,
           example: example(answer)
         }
       end

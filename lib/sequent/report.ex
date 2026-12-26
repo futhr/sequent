@@ -129,7 +129,7 @@ defmodule Sequent.Report do
           "It was not run, because it has effects, or calls something that may have them."
       end
 
-    [runs | missing(program, answer)]
+    [runs | up_to(answer)] ++ missing(program, answer)
   end
 
   defp footer(changes, same) do
@@ -213,6 +213,7 @@ defmodule Sequent.Report do
       end
 
     runs(answer) ++
+      up_to(answer) ++
       not_used(answer) ++
       missing(program, answer, @all) ++ stuck ++ sites(program, answer, @all)
   end
@@ -321,6 +322,7 @@ defmodule Sequent.Report do
 
   defp claim_lines(program, :unknown, answer) do
     runs(answer) ++
+      up_to(answer) ++
       not_used(answer) ++
       missing(program, answer) ++ stuck(program, answer) ++ sites(program, answer)
   end
@@ -371,6 +373,15 @@ defmodule Sequent.Report do
   end
 
   defp values(program, answer), do: [call(program, answer, answer.stuck_at)]
+
+  # Runs say something about some lists, and this about all short ones.
+  defp up_to(%{up_to: nil}), do: []
+
+  defp up_to(%{up_to: length, claim: {:same, _}}),
+    do: ["Proved to be the same as long as no list has more than #{length} elements."]
+
+  defp up_to(%{up_to: length}),
+    do: ["Proved as long as no list has more than #{length} elements."]
 
   defp not_used(%{detail: {:not_used, names}}) do
     for name <- names do
@@ -689,6 +700,7 @@ defmodule Sequent.Report do
       example: example(function, answer.example),
       stuck_at: if(answer.stuck_at, do: Message.call(function, answer.stuck_at)),
       runs: answer.runs,
+      up_to: answer.up_to,
       assumptions: answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq(),
       sites:
         for(site <- answer.sites, do: located_part(program, Message.site(site.reason), site.at)),

@@ -15,6 +15,8 @@ defmodule Sequent.Answer do
 
   `stuck_at` has arguments for which the engine could not show an open claim, although the real code did not fail with them.
 
+  `up_to` says that an open claim holds as long as no list has more elements than this, see `Sequent.Short`.
+
   An answer names every part of the program that the claim can reach and that was not understood.
   """
 
@@ -31,6 +33,7 @@ defmodule Sequent.Answer do
     :about,
     :example,
     :stuck_at,
+    :up_to,
     sites: [],
     unknowns: [],
     assumptions: [],
@@ -119,6 +122,7 @@ defmodule Sequent.Answer do
           about: %{text: String.t() | nil, names: [String.t()]} | nil,
           example: example() | nil,
           stuck_at: [term()] | nil,
+          up_to: pos_integer() | nil,
           sites: [State.site()],
           unknowns: [State.unknown()],
           assumptions: [assumption()],

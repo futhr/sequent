@@ -143,8 +143,10 @@ are constants in one module. A change to them is a change to this table.
 
 ### Open claims
 
-- **SQ05-R19** A claim about lists that stays open is tried for lists up to the default length. The
-  answer is still `unknown`, with the remark "holds up to n elements".
+- **SQ05-R19** A claim about lists that stays open is tried for all short lists, whatever their elements are: up to four elements for one list, three
+  for two lists, two for three. Nothing that was not proved is used. The answer is still `unknown`, with the remark that the claim is proved as long as no
+  list has more elements than that. At the first length for which it fails, the engine names the elements, and the
+  real code is run with them. There is no remark when no list matters for the claim.
 - **SQ05-R20** The same claim gives the same verdict and the same strategy when functions or arguments
   are renamed or reordered.
 - **SQ05-R21** A claim that ends in `==` is first tried with `===`. Identical values are equal, so this
@@ -209,7 +211,7 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T9 | One claim for each kind of induction, and one for each that must not be offered | R13 R14 |
 | SQ05-T10 | A false law whose smaller instance does not return is not proved | R15 |
 | SQ05-T11 | A false fact on the list is never used; two laws that name each other are refused | R16 R17 R18 |
-| SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved` | R19 |
+| SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved`; one that fails for a short list is refuted with it | R19 |
 | SQ05-T13 | The renamed and reordered copy of the claim set gives the same verdicts | R20 |
 | SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | R21 |
 | SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | R22 |
