@@ -13,7 +13,9 @@ defmodule Sequent.RequiredTest do
     program = Program.new(own: [Required])
     functions = Sweep.functions(program, [Required])
     {:ok, swept} = Sweep.run(program, functions, jobs: 4, runs: 0)
-    {:ok, written} = Laws.run(program, Laws.goals(program, [Required]), jobs: 4)
+
+    {:ok, %{answers: written}} =
+      Laws.run(program, Laws.goals(program, [Required]), jobs: 4, runs: 0)
 
     raises =
       for %{claim: {:never_raises, {_, name, _}}} = answer <- swept, do: {"#{name}", answer}

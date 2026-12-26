@@ -11,7 +11,10 @@ defmodule Sequent.InductionTest do
   # Nothing is run here, so that only the reasoning stands between a false law and `proved`.
   setup_all do
     program = Program.new(own: [Inductions])
-    {:ok, answers} = Laws.run(program, Laws.goals(program, [Inductions]), jobs: 4)
+
+    {:ok, %{answers: answers}} =
+      Laws.run(program, Laws.goals(program, [Inductions]), jobs: 4, runs: 0)
+
     %{answers: for(%{claim: {_, {_, name, _}}} = answer <- answers, do: {"#{name}", answer})}
   end
 

@@ -1,36 +1,53 @@
 defmodule Sequent.Trial do
   @moduledoc """
-  Runs a function on random arguments that fit its `@spec`, and looks for a call that goes wrong.
+  Runs functions, laws and contracts on random arguments that fit their types, and looks for a call that goes wrong.
 
-  Only pure functions are run. The arguments depend on nothing but the function and its code, so a failure
-  that was found once is found again.
+  Only code that can do no harm is run. The arguments depend on nothing but the function and its code, so a failure that was
+  found once is found again.
+
+  Arguments that do not pass `@requires` are left out. A private function, a contract and a law are run in the twin of their
+  module, see `Sequent.Twin`. A public function is always run itself.
   """
 
   alias Sequent.Contract
   alias Sequent.Generate
+  alias Sequent.Goal
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Purity
+  alias Sequent.Purity.Passed
   alias Sequent.Reader
   alias Sequent.Runner
+  alias Sequent.Twin
   alias Sequent.Types.Form
 
   @enforce_keys [:types, :result, :call, :outcomes]
   defstruct [:types, :result, :call, :outcomes]
 
+  @typedoc """
+  What happened to a call. `:not_allowed` means that the arguments did not pass `@requires`. With an `@ensures`, `:judged`
+  has the result and what the condition gave for it.
+  """
+  @type outcome ::
+          Runner.outcome()
+          | :not_allowed
+          | {:judged, result :: term(), {:returned, term()} | {:raised, String.t()}}
+
   @type t :: %__MODULE__{
           types: [Form.typed()],
-          result: Form.typed(),
-          call: ([[term()]] -> [Runner.outcome()]),
-          outcomes: [{[term()], Runner.outcome()}]
+          result: Form.typed() | nil,
+          call: ([[term()]] -> [outcome()]),
+          outcomes: [{[term()], outcome()}]
         }
 
   # Smaller inputs are tried this many at a time.
   @together 20
+  # With `@requires`, this many times as many arguments are made, because some will not pass.
+  @spare 5
 
   @doc """
-  Runs a function `count` times. Gives `nil` when it cannot be run: it is private, it has effects, or its `@spec` has a
-  part for which no values can be made.
+  Runs a function `count` times. Gives `nil` when it cannot be run: it has effects, it is private and its module has no
+  twin, or its `@spec` has a part for which no values can be made.
 
   With a `Sequent.Peer` it runs in that VM, and otherwise in this one.
   """
@@ -41,21 +58,109 @@ defmodule Sequent.Trial do
           non_neg_integer(),
           Peer.t() | nil
         ) :: t() | nil
+  def run(_, _, _, 0, _), do: nil
+
   def run(program, {side, module, name, arity} = function, {types, result, bounds}, count, peer) do
     scope = Form.scope(side, module, bounds)
-    types = Enum.map(types, &{&1, scope})
-    literals = Generate.literals(program, function)
-    options = [seed: {module, name, arity}, count: count, literals: literals]
+    requires = conditions(program, function)
+    twin = if side == :new, do: Twin.of(program, module)
+    public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
 
-    with [] <- Contract.of(program, function, :requires),
-         true <- MapSet.member?(Program.exports(program, side, module), {name, arity}),
-         true <- Purity.pure?(program, function),
-         {:ok, inputs} <- Generate.values(program, types, options) do
-      call = calls({module, name, arity}, peer)
-      outcomes = Enum.zip(inputs, call.(inputs))
-      %__MODULE__{types: types, result: {result, scope}, call: call, outcomes: outcomes}
-    else
-      _ -> nil
+    call =
+      cond do
+        not Purity.pure?(program, function) -> nil
+        public? and requires == [] -> calls({module, name, arity}, peer)
+        twin == nil -> nil
+        true -> planned(plan(twin, requires, {if(public?, do: module, else: twin), name}), peer)
+      end
+
+    if call do
+      types = Enum.map(types, &{&1, scope})
+      about = %{seed: {module, name, arity}, code: [function | requires], filter: requires != []}
+
+      trial(
+        program,
+        {types, {result, scope}},
+        about,
+        count,
+        {call, passing(twin, requires, peer)}
+      )
+    end
+  end
+
+  @doc """
+  Runs a law or an `@ensures` `count` times, as `run/5` does for a function.
+  """
+  @spec goal(Program.t(), Goal.t(), non_neg_integer(), Peer.t() | nil) :: t() | nil
+  def goal(_, _, 0, _), do: nil
+
+  def goal(program, %Goal{} = goal, count, peer) do
+    twin = Twin.of(program, goal.module)
+    code = Enum.reject([goal.function, goal.body | goal.requires], &is_nil/1)
+
+    if twin && Enum.all?(code, &runnable?(program, &1)) do
+      about = %{seed: goal.claim, code: code, filter: goal.requires != []}
+      calls = {planned(goal_plan(program, twin, goal), peer), passing(twin, goal.requires, peer)}
+      trial(program, {goal.types, nil}, about, count, calls)
+    end
+  end
+
+  defp goal_plan(_, twin, %{function: nil} = goal),
+    do: plan(twin, goal.requires, {twin, elem(goal.body, 2)})
+
+  defp goal_plan(program, twin, %{function: {side, module, name, arity}} = goal) do
+    public? = MapSet.member?(Program.exports(program, side, module), {name, arity})
+    plan = plan(twin, goal.requires, {if(public?, do: module, else: twin), name})
+    %{plan | ensures: elem(goal.body, 2)}
+  end
+
+  # The functions that are passed in are made by `Sequent.Generate`, and are pure.
+  defp runnable?(program, function),
+    do: Purity.pure?(program, function) or Passed.positions(program, function) != nil
+
+  defp conditions(program, function),
+    do: for(contract <- Contract.of(program, function, :requires), do: contract.function)
+
+  defp plan(twin, requires, call),
+    do: %{twin: twin, requires: Enum.map(requires, &elem(&1, 2)), call: call, ensures: nil}
+
+  defp trial(program, {types, result}, about, count, {call, passing}) do
+    many = if about.filter, do: count * @spare, else: count
+    literals = Generate.all_literals(program, about.code)
+
+    case Generate.values(program, types, seed: about.seed, count: many, literals: literals) do
+      {:ok, inputs} ->
+        inputs = if about.filter, do: inputs |> passing.() |> Enum.take(count), else: inputs
+        outcomes = Enum.zip(inputs, call.(inputs))
+        %__MODULE__{types: types, result: result, call: call, outcomes: outcomes}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp passing(twin, requires, peer) do
+    call = planned(plan(twin, requires, nil), peer)
+
+    fn inputs ->
+      for {input, {:returned, _}} <- Enum.zip(inputs, call.(inputs)), do: input
+    end
+  end
+
+  # -- Making the calls --------------------------------------------------------------------------
+
+  defp planned(plan, peer) do
+    call = calls({Twin, :perform, 2}, peer)
+
+    fn inputs ->
+      for outcome <- call.(Enum.map(inputs, &[plan, &1])) do
+        case outcome do
+          {:returned, {:called, value}} -> {:returned, value}
+          {:returned, {:called, value, judged}} -> {:judged, value, judged}
+          {:returned, :not_allowed} -> :not_allowed
+          other -> other
+        end
+      end
     end
   end
 
@@ -64,22 +169,41 @@ defmodule Sequent.Trial do
 
   defp calls(function, peer), do: fn inputs -> peer |> Peer.run([{function, inputs}]) |> hd() end
 
+  # -- What came out -----------------------------------------------------------------------------
+
   @doc "A call for which `wrong?` holds, made as small as possible, or `nil`."
-  @spec example(Program.t(), t(), (Runner.outcome() -> boolean())) ::
-          Sequent.Answer.example() | nil
+  @spec example(Program.t(), t(), (outcome() -> boolean())) :: Sequent.Answer.example() | nil
   def example(program, trial, wrong?) do
     with {arguments, _} <- Enum.find(trial.outcomes, fn {_, outcome} -> wrong?.(outcome) end) do
       first_wrong = fn candidates -> candidates |> trial.call.() |> Enum.find_index(wrong?) end
       search = &Generate.first_of(&1, @together, first_wrong)
       smaller = Generate.shrink_with(program, trial.types, arguments, search)
-      %{arguments: smaller, outcome: hd(trial.call.([smaller]))}
+
+      case hd(trial.call.([smaller])) do
+        {:judged, value, judged} ->
+          %{arguments: smaller, outcome: {:returned, value}, judged: judged}
+
+        outcome ->
+          %{arguments: smaller, outcome: outcome}
+      end
     end
   end
+
+  @doc "Does this outcome show that a law or an `@ensures` does not hold? Only exactly `true` will do."
+  @spec broken?(outcome(), Goal.t()) :: boolean()
+  def broken?({:judged, _, judged}, _), do: judged != {:returned, true}
+  def broken?({:returned, value}, %{function: nil}), do: value !== true
+  def broken?({:raised, _, _}, %{function: nil}), do: true
+  def broken?(_, _), do: false
 
   @doc "How many calls were made, and how many of them returned."
   @spec counts(t()) :: %{tried: non_neg_integer(), returned: non_neg_integer()}
   def counts(trial) do
-    returned = Enum.count(trial.outcomes, &match?({_, {:returned, _}}, &1))
+    returned = Enum.count(trial.outcomes, &returned?(elem(&1, 1)))
     %{tried: length(trial.outcomes), returned: returned}
   end
+
+  defp returned?({:returned, _}), do: true
+  defp returned?({:judged, _, _}), do: true
+  defp returned?(_), do: false
 end

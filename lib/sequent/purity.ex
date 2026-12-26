@@ -24,6 +24,46 @@ defmodule Sequent.Purity do
   end
 
   @doc """
+  What makes a function impure: a function from outside of the project that is not pure, or what `Sequent.Calls` says about a
+  call that is not known. `nil` for a pure function.
+  """
+  @spec blame(Program.t(), Program.function_id()) :: Calls.t() | nil
+  def blame(program, {side, module, name, arity}),
+    do: first(program, [{Program.side_of(program, side, module), module, name, arity}], [])
+
+  defp first(_, [], _), do: nil
+  defp first(_, [{:not_known, what} | _], _), do: what
+
+  defp first(program, [{side, module, name, arity} = function | rest], seen) do
+    mfa = {module, name, arity}
+
+    cond do
+      function in seen or pure?(program, function) ->
+        first(program, rest, seen)
+
+      not Program.own?(program, module) ->
+        mfa
+
+      calls = Calls.of(program, function) ->
+        next =
+          for call <- calls do
+            case call do
+              {module, name, arity} ->
+                {Program.side_of(program, side, module), module, name, arity}
+
+              other ->
+                {:not_known, other}
+            end
+          end
+
+        first(program, rest ++ next, [function | seen])
+
+      true ->
+        mfa
+    end
+  end
+
+  @doc """
   Can this function be run on made-up arguments without harm?
 
   Pure functions can. So can those that keep something in the process dictionary, because each call has a process of

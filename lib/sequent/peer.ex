@@ -72,6 +72,10 @@ defmodule Sequent.Peer do
   @spec stop(t()) :: :ok
   def stop(peer), do: :peer.stop(peer.node)
 
+  @doc "Loads more modules, and gives the names of those for which that worked."
+  @spec add(t(), [{module(), binary()}]) :: [module()]
+  def add(peer, modules), do: :peer.call(peer.node, Sequent.Twin, :load, [modules], @patience)
+
   @doc "Runs functions on inputs. The result has a list of outcomes for each function."
   @spec run(t(), [{mfa(), [[term()]]}]) :: [[Runner.outcome()]]
   def run(peer, work), do: :peer.call(peer.node, __MODULE__, :perform, [[], work], @patience)

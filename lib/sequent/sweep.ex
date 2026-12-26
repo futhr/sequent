@@ -13,6 +13,7 @@ defmodule Sequent.Sweep do
 
   alias Sequent.Answer
   alias Sequent.Claim
+  alias Sequent.Contract
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
@@ -21,6 +22,7 @@ defmodule Sequent.Sweep do
   alias Sequent.State
   alias Sequent.Termination
   alias Sequent.Trial
+  alias Sequent.Twin
   alias Sequent.Types
   alias Sequent.Types.Form
   alias Sequent.Types.Member
@@ -52,8 +54,9 @@ defmodule Sequent.Sweep do
   An answer may lean on the `@spec` of another function in the project. That `@spec` is then checked too, even when the
   function is private. If it holds, the assumption is dropped from the answer.
 
-  Options: `:runs`, how often each function is run; `:peer`, a `Sequent.Peer` in which it runs; `:on_answer`, a function that is called with each answer as soon as
-  it is final; and those of `Sequent.Engine.map/3`.
+  Options: `:runs`, how often each function is run; `:peer`, a `Sequent.Peer` in which it runs; `:ensured`, the functions
+  that are known to keep their `@ensures`; `:on_answer`, a function that is called with each answer as soon as it is final;
+  and those of `Sequent.Engine.map/3`.
   """
   @spec run(Program.t(), [Program.function_id()], keyword()) ::
           {:ok, [Answer.t()]} | {:error, term()}
@@ -62,6 +65,8 @@ defmodule Sequent.Sweep do
 
     # An answer that cannot get better is final at once. The others wait until all that they lean on is settled.
     early = fn answers -> answers |> Enum.filter(&final?/1) |> Enum.each(report) end
+
+    Twin.prepare(program, with_requires(program, functions), opts[:peer])
 
     with {:ok, answers} <- checked(program, functions, early, opts),
          {:ok, needs} <- Termination.collect(program, waiting(answers), opts),
@@ -80,6 +85,14 @@ defmodule Sequent.Sweep do
       for {false, answer} <- final, do: report.(answer)
       {:ok, Enum.map(final, &elem(&1, 1))}
     end
+  end
+
+  # A function with `@requires` runs in the twin of its module, because the condition is only there.
+  defp with_requires(program, functions) do
+    for {_, module, _, _} = function <- functions,
+        Contract.of(program, function, :requires) != [],
+        uniq: true,
+        do: module
   end
 
   defp final?(%{verdict: :refuted}), do: true
@@ -149,7 +162,8 @@ defmodule Sequent.Sweep do
       |> Program.signatures(function)
       |> Enum.map_reduce(Session.forgive(session), fn signature, session ->
         failures = real_failures(program, function, signature, opts)
-        read(program, function, signature, failures, session)
+        ensured = Keyword.get(opts, :ensured, false)
+        read(program, {function, ensured}, signature, failures, session)
       end)
 
     answers =
@@ -187,7 +201,7 @@ defmodule Sequent.Sweep do
 
   # -- Reading the code --------------------------------------------------------------------------
 
-  defp read(program, function, signature, failures, session) do
+  defp read(program, {function, _} = asked, signature, failures, session) do
     claims = [:never_raises, :keeps_spec]
 
     refuted =
@@ -196,16 +210,29 @@ defmodule Sequent.Sweep do
           into: %{},
           do: {claim, refuted(function, claim, example, failures)}
 
-    if map_size(refuted) == length(claims) do
-      {refuted, session}
-    else
-      {answers, session} = strictest(program, function, signature, session)
+    cond do
+      map_size(refuted) == length(claims) ->
+        {refuted, session}
 
-      answers =
-        Map.new(answers, fn {claim, answer} -> {claim, %{answer | runs: failures.runs}} end)
+      # Arguments were made, and none of them passed.
+      match?(%{tried: 0}, failures.runs) ->
+        {both(function, :empty_requires, nil), session}
 
-      {Map.merge(answers, refuted), session}
+      true ->
+        proved_or_not(program, asked, signature, {failures, refuted}, session)
     end
+  end
+
+  defp proved_or_not(program, {function, _} = asked, signature, {failures, refuted}, session) do
+    {answers, session} =
+      if Contract.of(program, function, :trusted) == [],
+        do: strictest(program, asked, signature, session),
+        else: {trusted(function), session}
+
+    answers =
+      Map.new(answers, fn {claim, answer} -> {claim, %{answer | runs: failures.runs}} end)
+
+    {Map.merge(answers, refuted), session}
   end
 
   defp refuted(function, claim, example, failures) do
@@ -221,13 +248,13 @@ defmodule Sequent.Sweep do
 
   # First nothing is assumed about functions of the project. If that is not enough, their `@spec`s are believed, and each
   # one that was used is named in the answer.
-  defp strictest(program, function, signature, session) do
-    {strict, session} = ask(program, function, signature, false, session)
+  defp strictest(program, asked, signature, session) do
+    {strict, session} = ask(program, asked, signature, false, session)
 
     if Enum.all?(strict, fn {_, answer} -> answer.verdict == :proved end) do
       {strict, session}
     else
-      {trusting, session} = ask(program, function, signature, true, session)
+      {trusting, session} = ask(program, asked, signature, true, session)
       {Map.merge(strict, trusting, fn _, a, b -> if better?(b, a), do: b, else: a end), session}
     end
   end
@@ -235,10 +262,11 @@ defmodule Sequent.Sweep do
   defp better?(b, a), do: score(b) < score(a)
   defp score(answer), do: {Answer.rank(answer.verdict), length(answer.sites)}
 
-  defp ask(program, function, {types, result, bounds}, trust_specs, session) do
+  defp ask(program, {function, ensured}, {types, result, bounds}, trust_specs, session) do
     {side, module, _, _} = function
     scope = Form.scope(side, module, bounds)
-    state = %{State.new(program, trust_specs: trust_specs) | side: side, module: module}
+    settings = [trust_specs: trust_specs, trust_ensures: ensured]
+    state = %{State.new(program, settings) | side: side, module: module}
 
     {arguments, state} =
       Enum.map_reduce(types, state, fn type, state -> Types.input(state, {type, scope}) end)
@@ -253,6 +281,18 @@ defmodule Sequent.Sweep do
     end
   catch
     {:sequent, :out_of_fuel} -> {both(function, :budget, :reading), session}
+  end
+
+  # `@trusted` says that no proof is wanted. What leans on this function then says so.
+  defp trusted({_, module, name, arity} = function) do
+    Map.new([:never_raises, :keeps_spec], fn claim ->
+      {claim,
+       %Answer{
+         claim: claim(claim, function),
+         verdict: :proved_if,
+         assumptions: [{:trusted, {module, name, arity}}]
+       }}
+    end)
   end
 
   defp both(function, kind, detail) do

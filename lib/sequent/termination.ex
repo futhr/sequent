@@ -59,7 +59,11 @@ defmodule Sequent.Termination do
     if missing == [] do
       {:ok, for({function, %{} = needs} <- known, into: %{}, do: {function, needs})}
     else
-      ask = fn function, session -> check(program, function, Session.forgive(session)) end
+      ensured = Keyword.get(opts, :ensured, false)
+
+      ask = fn function, session ->
+        check(program, function, Session.forgive(session), ensured)
+      end
 
       with {:ok, results} <- Engine.map(missing, opts, ask) do
         next = for %{ends: ends} <- results, function <- ends, do: function
@@ -90,22 +94,25 @@ defmodule Sequent.Termination do
     if length(next) == length(ending), do: next, else: settle(needs, kept, next)
   end
 
-  @doc "What one function needs in order to return, or `nil` if that was not found."
-  @spec check(Program.t(), Program.function_id(), Claim.session()) ::
+  @doc """
+  What one function needs in order to return, or `nil` if that was not found. `ensured` are functions that are known to keep
+  their `@ensures`.
+  """
+  @spec check(Program.t(), Program.function_id(), Claim.session(), MapSet.t() | false) ::
           {needs() | nil, Claim.session()}
-  def check(program, function, session) do
+  def check(program, function, session, ensured \\ false) do
     # With several clauses in a `@spec`, a smaller call could be one of another clause.
     case Program.signatures(program, function) do
-      [signature] -> check(program, function, signature, session)
+      [signature] -> check_one(program, function, signature, ensured, session)
       _ -> {nil, session}
     end
   catch
     {:sequent, :out_of_fuel} -> {nil, session}
   end
 
-  defp check(program, {side, module, _, _} = function, {types, _, bounds}, session) do
+  defp check_one(program, {side, module, _, _} = function, {types, _, bounds}, ensured, session) do
     scope = Form.scope(side, module, bounds)
-    state = State.new(program, trust_specs: true, trust_ends: true)
+    state = State.new(program, trust_specs: true, trust_ends: true, trust_ensures: ensured)
 
     {arguments, state} =
       Enum.map_reduce(types, %{state | side: side, module: module}, fn type, state ->
@@ -179,6 +186,7 @@ defmodule Sequent.Termination do
   @doc "The answer about a function that was found to return."
   @spec settled(Answer.t()) :: Answer.t()
   def settled(%Answer{kind: :empty_requires} = answer), do: answer
+  def settled(%Answer{assumptions: [{:trusted, _}]} = answer), do: answer
 
   def settled(%Answer{verdict: verdict} = answer) when verdict in [:refuted, :proved], do: answer
 

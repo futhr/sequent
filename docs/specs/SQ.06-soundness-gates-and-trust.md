@@ -52,8 +52,9 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 
 ### Emptiness
 
-- **SQ06-R9** At least one real input must pass `@requires`. If none is found, the claim is `unknown`,
-  kind `empty_requires`, and the message says that the condition may be empty.
+- **SQ06-R9** At least one real input must pass `@requires`, if values of the types can be made at all. If
+  none is found, the claim is `unknown`, kind `empty_requires`, and the message says that the
+  condition may be empty.
 - **SQ06-R10** The engine tries to prove `false` from the assumptions alone. If it succeeds, the claim is
   `unknown`, kind `empty_requires`.
 - **SQ06-R11** The engine tries to prove that no allowed input returns. If it succeeds, the claim is

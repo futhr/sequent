@@ -49,6 +49,7 @@ defmodule Sequent.Program do
         modules =
           for binary <- Keyword.get(opts, side, []), {:ok, module} <- [Reader.beam(binary)] do
             store(program, side, module.module, module)
+            put(program, {:beam, side, module.module}, binary)
             module.module
           end
 
@@ -122,6 +123,18 @@ defmodule Sequent.Program do
   @doc "The source file of a module, as the compiler recorded it."
   @spec file(t(), side(), module()) :: String.t() | nil
   def file(program, side, module), do: info(program, side, module).file
+
+  @doc "The contents of the `.beam` file that the newer code of a module comes from, or `nil`."
+  @spec beam(t(), module()) :: binary() | nil
+  def beam(program, module) do
+    with :error <- recall(program, {:beam, :new, module}),
+         {^module, binary, _} <- :code.get_object_code(module) do
+      binary
+    else
+      {:ok, binary} -> binary
+      :error -> nil
+    end
+  end
 
   @doc "Why a module could not be read, or `nil`."
   @spec problem(t(), side(), module()) :: Reader.problem() | :not_in_version | :unread | nil

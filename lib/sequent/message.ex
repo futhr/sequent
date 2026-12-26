@@ -143,6 +143,7 @@ defmodule Sequent.Message do
   @spec assumption(Sequent.Answer.assumption()) :: String.t()
   def assumption({:spec, function}), do: "#{function(function)} keeps its @spec"
   def assumption({:ensures, function}), do: "#{function(function)} keeps its @ensures"
+  def assumption({:trusted, function}), do: "#{function(function)} can be @trusted"
   def assumption({:same, function}), do: "#{function(function)} behaves as before"
   def assumption({:returns, {_, _, _} = function, _}), do: "#{function(function)} returns"
   def assumption({:returns, what, _}), do: "#{part(what)} returns"

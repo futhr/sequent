@@ -209,7 +209,7 @@ flowchart LR
 | `Sequent.Engine.Certificate` | Has a proof written, scanned and checked | SQ.07 |
 | `Sequent.Store` | Keys, cached answers, receipts | SQ.08 |
 | `Sequent.Sweep` | Questions that need nothing written | SQ.09 |
-| `Sequent.Claim`, `Sequent.Answer`, `Sequent.Trial` | One question about one function, what came out, and its random runs | SQ.01, SQ.05 |
+| `Sequent.Claim`, `Sequent.Answer`, `Sequent.Trial` | One question about one function, what came out, and its random runs, also of laws and contracts | SQ.01, SQ.05 |
 | `Sequent.Command`, `Sequent.Report`, `Sequent.Message` | The Mix task's work, its output and its wording | SQ.09 |
 | `Sequent.ExUnit` | Claims as ordinary tests | SQ.09 |
 | `Mix.Tasks.Sequent`, `Mix.Tasks.Sequent.Setup` | Command line | SQ.09, SQ.07 |

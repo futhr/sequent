@@ -144,7 +144,7 @@ defmodule Sequent.State do
     * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
     * `:trust_specs` - is a `@spec` of the project believed?
     * `:trust_ends` - is a function of the project taken to return for all arguments that its `@spec` allows?
-    * `:trust_ensures` - is a function of the project taken to keep its `@ensures`?
+    * `:trust_ensures` - is a function of the project taken to keep its `@ensures`? This can also be a set of functions;
     * `:distrusted_specs`, `:distrusted_ends`, `:distrusted_ensures` - functions for which these three are not done;
     * `:equations` - is a recursive function an unknown with equations, as a proof by induction needs it?
     * `:read_packages` - is the code of functions outside of the project read, when they have no model?

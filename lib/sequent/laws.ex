@@ -13,9 +13,15 @@ defmodule Sequent.Laws do
   alias Sequent.Goal
   alias Sequent.Induction
   alias Sequent.Program
+  alias Sequent.Purity
+  alias Sequent.Purity.Passed
   alias Sequent.Specs
   alias Sequent.Sweep
   alias Sequent.Termination
+  alias Sequent.Trial
+  alias Sequent.Twin
+
+  @runs 400
 
   @doc "The claims that are written in some modules, in their order."
   @spec goals(Program.t(), [module()]) :: [[Goal.t()]]
@@ -30,39 +36,94 @@ defmodule Sequent.Laws do
   Answers each claim. A claim about a function with several clauses in its `@spec` is a list of goals, one for each, and
   gets one answer.
 
-  Options: `:on_answer`, a function that is called with each answer, and those of `Sequent.Engine.map/3`.
+  Each claim is first tried with random arguments. A failure that is found this way is real. `ensured` are the functions that
+  keep all of their `@ensures`, without any assumption. Other checks can build on those.
+
+  Options: `:runs`, how often each claim is tried; `:peer`, a `Sequent.Peer` in which that is done; `:on_answer`, a function
+  that is called with each answer; and those of `Sequent.Engine.map/3`.
   """
-  @spec run(Program.t(), [[Goal.t()]], keyword()) :: {:ok, [Answer.t()]} | {:error, term()}
+  @spec run(Program.t(), [[Goal.t()]], keyword()) ::
+          {:ok, %{answers: [Answer.t()], ensured: MapSet.t(Program.function_id())}}
+          | {:error, term()}
   def run(program, claims, opts \\ []) do
     report = Keyword.get(opts, :on_answer, fn _ -> :ok end)
 
-    with {:ok, found} <- Engine.map(claims, opts, &prove(program, &1, [], &2)),
+    with {:ok, found} <- first_look(program, claims, opts),
          {:ok, found} <- with_ensures(program, found, opts),
          {:ok, settled} <- settle(program, found, opts),
          {:ok, found} <- without_doubts(program, found, settled, opts),
          {:ok, found} <- with_ensures(program, found, opts),
          {:ok, settled} <- settle(program, found, opts) do
-      asked = Enum.take(found, length(claims))
-      answers = for {[goal | _], results} <- asked, do: answer(goal, results, settled)
+      answers = found |> Enum.take(length(claims)) |> Enum.map(&answer(&1, settled))
       Enum.each(answers, report)
-      {:ok, answers}
+      {:ok, %{answers: answers, ensured: settled.ensures}}
     end
   end
 
-  defp prove(program, goals, settings, session) do
-    {results, session} =
-      Enum.map_reduce(
-        goals,
-        Session.forgive(session),
-        &Induction.prove(program, &1, &2, settings)
-      )
+  # -- One claim ---------------------------------------------------------------------------------
 
-    {{goals, results}, session}
+  # What is known about a claim: its goals, what came out for each, and how often it was tried.
+  defp first_look(program, claims, opts) do
+    Twin.prepare(program, for([goal | _] <- claims, do: goal.module), opts[:peer])
+
+    Engine.map(claims, opts, fn goals, session ->
+      {tried, runs} = try_out(program, goals, opts)
+
+      {results, session} =
+        cond do
+          tried != nil -> {[tried], session}
+          effect = effect(program, hd(goals)) -> {[{:unsupported, effect}], session}
+          trusted?(program, hd(goals)) -> {[:trusted], session}
+          true -> prove(program, goals, [], session)
+        end
+
+      {%{goals: goals, results: results, runs: runs}, session}
+    end)
   end
+
+  defp try_out(program, goals, opts) do
+    trials =
+      for goal <- goals,
+          trial = Trial.goal(program, goal, Keyword.get(opts, :runs, @runs), opts[:peer]),
+          do: {goal, trial}
+
+    found =
+      Enum.find_value(trials, fn {goal, trial} ->
+        example = Trial.example(program, trial, &Trial.broken?(&1, goal))
+        example && {:refuted, example}
+      end)
+
+    counts = for {_, trial} <- trials, do: Trial.counts(trial)
+
+    cond do
+      counts == [] -> {nil, nil}
+      # Arguments were made, and none of them passed.
+      Enum.all?(counts, &(&1.tried == 0)) -> {:empty, sum(counts)}
+      true -> {found, sum(counts)}
+    end
+  end
+
+  defp sum(counts), do: Enum.reduce(counts, &Map.merge(&1, &2, fn _, a, b -> a + b end))
+
+  # A contract is an expression that is read, and never a part of the program. So it may not do anything.
+  defp effect(program, goal) do
+    Enum.find_value([goal.body | goal.requires], fn function ->
+      if Passed.positions(program, function) == nil, do: Purity.blame(program, function)
+    end)
+  end
+
+  defp trusted?(_, %{function: nil}), do: false
+  defp trusted?(program, goal), do: Contract.of(program, goal.function, :trusted) != []
+
+  defp prove(program, goals, settings, session) do
+    Enum.map_reduce(goals, Session.forgive(session), &Induction.prove(program, &1, &2, settings))
+  end
+
+  # -- What the proofs lean on -------------------------------------------------------------------
 
   # Adds the claims of functions that a proof leans on and that nobody asked about.
   defp with_ensures(program, found, opts) do
-    there = for {[goal | _], _} <- found, uniq: true, do: goal.function
+    there = for %{goals: [goal | _]} <- found, uniq: true, do: goal.function
     needed = found |> states() |> Enum.flat_map(&leans(&1).ensures) |> Enum.uniq()
 
     case needed -- there do
@@ -75,12 +136,13 @@ defmodule Sequent.Laws do
               contract <- Contract.of(program, function, :ensures),
               do: Goal.all(program, contract)
 
-        with {:ok, more} <- Engine.map(claims, opts, &prove(program, &1, [], &2)),
+        with {:ok, more} <- first_look(program, claims, opts),
              do: with_ensures(program, found ++ more, opts)
     end
   end
 
-  defp states(found), do: for({_, results} <- found, {:proved, _, state} <- results, do: state)
+  defp states(found),
+    do: for(%{results: results} <- found, {:proved, _, state} <- results, do: state)
 
   # What a proof takes for granted.
   defp leans(state),
@@ -88,16 +150,16 @@ defmodule Sequent.Laws do
 
   # A proof may have used something that turned out not to hold. Often there is another one that does not need it.
   defp without_doubts(program, found, settled, opts) do
-    Engine.map(found, opts, fn {goals, results} = before, session ->
-      case Enum.flat_map(results, &doubts(&1, settled)) do
+    Engine.map(found, opts, fn before, session ->
+      case Enum.flat_map(before.results, &doubts(&1, settled)) do
         [] ->
           {before, session}
 
         doubts ->
-          {{_, again} = after_doubts, session} =
-            prove(program, goals, distrusted(doubts), session)
+          {results, session} = prove(program, before.goals, distrusted(doubts), session)
 
-          {if(Enum.all?(again, &proved?/1), do: after_doubts, else: before), session}
+          {if(Enum.all?(results, &proved?/1), do: %{before | results: results}, else: before),
+           session}
       end
     end)
   end
@@ -145,9 +207,9 @@ defmodule Sequent.Laws do
   # goes up from there. Two functions that lean on each other never count.
   defp ensures(found, settled) do
     needs =
-      for {function, claims} <- Enum.group_by(found, fn {[goal | _], _} -> goal.function end),
+      for {function, claims} <- Enum.group_by(found, &hd(&1.goals).function),
           function != nil,
-          results = Enum.flat_map(claims, &elem(&1, 1)),
+          results = Enum.flat_map(claims, & &1.results),
           Enum.all?(results, &sound?(&1, settled)),
           into: %{} do
         ensures = Enum.flat_map(results, fn {:proved, _, state} -> leans(state).ensures end)
@@ -165,28 +227,51 @@ defmodule Sequent.Laws do
 
   defp sound?(_, _), do: false
 
-  defp answer(goal, results, settled) do
+  # -- The answer --------------------------------------------------------------------------------
+
+  defp answer(%{goals: [goal | _], results: results, runs: runs}, settled) do
     answer = %Answer{
       claim: goal.claim,
       verdict: :unknown,
       kind: :open,
       file: goal.file,
-      line: goal.line
+      line: goal.line,
+      runs: runs
     }
 
     cond do
-      :empty in results ->
-        %{answer | kind: :empty_requires}
-
       Enum.all?(results, &proved?/1) ->
         assumptions = results |> Enum.flat_map(&left(&1, settled)) |> Enum.uniq() |> Enum.sort()
         verdict = if assumptions == [], do: :proved, else: :proved_if
         %{answer | verdict: verdict, kind: nil, assumptions: assumptions}
 
+      :empty in results ->
+        %{answer | kind: :empty_requires}
+
       true ->
-        answer
+        results |> hd() |> other(answer)
     end
   end
+
+  defp other({:refuted, example}, answer),
+    do: %{answer | verdict: :refuted, kind: nil, example: example}
+
+  defp other({:unsupported, effect}, answer), do: %{answer | kind: :unsupported, detail: effect}
+
+  defp other(:trusted, answer),
+    do: %{
+      answer
+      | verdict: :proved_if,
+        kind: nil,
+        assumptions: [{:trusted, elem(answer.claim, 1)}]
+    }
+
+  defp other({:open, state}, answer) do
+    unknowns = if state, do: state.unknowns, else: []
+    %{answer | unknowns: unknowns |> Enum.uniq() |> Enum.sort_by(&{&1.at.module, &1.at.line})}
+  end
+
+  defp other(_, answer), do: answer
 
   defp left({:proved, _, state} = result, settled) do
     doubts =

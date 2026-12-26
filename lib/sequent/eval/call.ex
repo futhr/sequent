@@ -766,7 +766,7 @@ defmodule Sequent.Eval.Call do
   # What a function ensures. The expression may call other functions, and what those ensure is not looked at.
   defp ensured(state, function, arguments, value, raises) do
     conditions =
-      if state.settings.trust_ensures and function not in state.settings.distrusted_ensures and
+      if keeps_ensures?(state, function) and
            not (state.stack |> Enum.drop(-1) |> Enum.any?(&contract?/1)),
          do: Contract.of(state.program, function, :ensures),
          else: []
@@ -796,6 +796,13 @@ defmodule Sequent.Eval.Call do
       )
     end
   end
+
+  defp keeps_ensures?(%{settings: %{trust_ensures: false}}, _), do: false
+
+  defp keeps_ensures?(%{settings: %{trust_ensures: true} = settings}, function),
+    do: function not in settings.distrusted_ensures
+
+  defp keeps_ensures?(%{settings: %{trust_ensures: known}}, function), do: function in known
 
   # The last on the stack is the claim that is being asked about.
   defp contract?(frame), do: frame.function |> elem(2) |> Contract.kept?()

@@ -64,6 +64,7 @@ defmodule Sequent.Answer do
     * `{:returns, what, position}` - this call returns;
     * `{:spec, function}` - this function keeps its `@spec`;
     * `{:ensures, function}` - this function keeps its `@ensures`;
+    * `{:trusted, function}` - all that is claimed about this function holds, as its `@trusted` says;
     * `{:same, function}` - this function behaves as it did in the earlier version;
     * `{:walk, function, position}` - walking the value has no effects.
   """
@@ -71,17 +72,19 @@ defmodule Sequent.Answer do
           {:returns, term(), State.position() | nil}
           | {:spec, mfa()}
           | {:ensures, mfa()}
+          | {:trusted, mfa()}
           | {:same, mfa()}
           | {:walk, term(), State.position()}
 
   @typedoc """
   A real call that shows a failure: its arguments and what happened. When two versions are compared, `before` is what
-  happened in the earlier one.
+  happened in the earlier one. For an `@ensures`, `judged` is what the condition gave for the result.
   """
   @type example :: %{
           required(:arguments) => [term()],
           required(:outcome) => Sequent.Runner.outcome(),
-          optional(:before) => Sequent.Runner.outcome()
+          optional(:before) => Sequent.Runner.outcome(),
+          optional(:judged) => {:returned, term()} | {:raised, String.t()}
         }
 
   @type t :: %__MODULE__{
