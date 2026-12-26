@@ -1,0 +1,177 @@
+defmodule Sequent.Engine.Certificate do
+  @moduledoc """
+  Turns an answer of the engine into something that does not rest on the engine.
+
+  cvc5 is a large program, and an answer of its own is not trusted. For each closed question it writes a
+  proof, in a new process and in its strictest mode. Ethos, a small checker, then reads that proof with
+  three demands:
+
+    * each step follows one of the pinned rules in `priv/cpc`;
+    * each assumption is an assertion or a definition of the problem that Sequent wrote;
+    * the last step is `false`.
+
+  What remains to be checked here is that the proof brings nothing of its own. A proof may contain only
+  the five commands in `allowed_commands/0`, so it cannot declare a symbol or include another set
+  of rules.
+  """
+
+  alias Sequent.Engine.Command
+  alias Sequent.Engine.Pinned
+
+  @type verdict ::
+          :accepted
+          | {:no_proof, String.t()}
+          | {:rejected, String.t()}
+          | {:failed, Pinned.problem() | :timeout}
+
+  @commands ~w[assume assume-push define step step-pop]
+  @default_steps 2_000_000
+  @default_guard 20_000
+
+  @doc "The only commands that a proof may contain."
+  @spec allowed_commands() :: [String.t()]
+  def allowed_commands, do: @commands
+
+  @doc """
+  Asks for a proof that the problem has no model, and has it checked.
+
+  Only `:accepted` counts. A problem that has a model, or for which cvc5 finds no proof in its strictest
+  mode, gives `:no_proof`.
+
+  Options:
+
+    * `:reference` - the problem without hints for the engine. The checker reads this text and not
+      `problem`, so this is the text that a certificate is about. By default they are the same;
+    * `:steps` and `:guard` - the counted limit, and the time limit for each of the two programs.
+  """
+  @spec check(iodata(), keyword()) :: verdict()
+  def check(problem, opts \\ []) do
+    with {:ok, cvc5} <- located(opts, :cvc5), {:ok, ethos} <- located(opts, :ethos) do
+      in_folder(fn folder ->
+        file = Path.join(folder, "problem.smt2")
+        File.write!(file, problem)
+        reference = Path.join(folder, "reference.smt2")
+        File.write!(reference, Keyword.get(opts, :reference, problem))
+
+        with {:ok, proof} <- prove(cvc5, file, opts), :ok <- scan(proof) do
+          proof_file = Path.join(folder, "proof.cpc")
+          File.write!(proof_file, proof)
+          verify(ethos, reference, proof_file, opts)
+        end
+      end)
+    else
+      {:error, problem} -> {:failed, problem}
+    end
+  end
+
+  defp located(opts, program) do
+    if path = opts[program], do: {:ok, path}, else: Pinned.locate(program)
+  end
+
+  defp prove(cvc5, file, opts) do
+    guard = Keyword.get(opts, :guard, @default_guard)
+
+    args = [
+      "--safe-mode=safe",
+      "--lang=smt2",
+      "--rlimit=#{Keyword.get(opts, :steps, @default_steps)}",
+      "--tlimit=#{guard}",
+      "--dump-proofs",
+      "--proof-print-reference",
+      file
+    ]
+
+    case Command.run(cvc5, args, guard + 2_000) do
+      {:ok, "unsat\n(\n" <> rest, 0} -> {:ok, without_last_bracket(rest)}
+      {:ok, other, _} -> {:no_proof, other |> String.trim() |> String.slice(0, 200)}
+      {:error, :timeout} -> {:failed, :timeout}
+    end
+  end
+
+  defp without_last_bracket(text) do
+    trimmed = String.trim_trailing(text)
+    size = byte_size(trimmed) - 1
+    if String.ends_with?(trimmed, "\n)"), do: binary_part(trimmed, 0, size), else: trimmed
+  end
+
+  @doc """
+  Checks that a proof contains only allowed commands, one for each line.
+
+      iex> Sequent.Engine.Certificate.scan("(assume @p1 false)\\n")
+      :ok
+
+      iex> Sequent.Engine.Certificate.scan("(include \\"mine.eo\\")\\n")
+      {:rejected, "the proof contains a command that is not allowed: (include \\"mine.eo\\")"}
+  """
+  @spec scan(String.t()) :: :ok | {:rejected, String.t()}
+  def scan(proof) do
+    lines = String.split(proof, "\n", trim: true)
+
+    case Enum.find(lines, &(not allowed?(&1))) do
+      nil when lines == [] ->
+        {:rejected, "the proof is empty"}
+
+      nil ->
+        :ok
+
+      line ->
+        {:rejected,
+         "the proof contains a command that is not allowed: " <> String.slice(line, 0, 80)}
+    end
+  end
+
+  # One balanced command for each line, so that nothing can hide behind an allowed one.
+  defp allowed?("(" <> rest = line) do
+    [command | _] = String.split(rest, [" ", ")"], parts: 2)
+    command in @commands and balanced?(line, 0)
+  end
+
+  defp allowed?(_), do: false
+
+  defp balanced?("(" <> rest, depth), do: balanced?(rest, depth + 1)
+  defp balanced?(")", 1), do: true
+  defp balanced?(")" <> rest, depth) when depth > 1, do: balanced?(rest, depth - 1)
+  defp balanced?(")" <> _, _), do: false
+  defp balanced?("\"" <> rest, depth), do: rest |> after_string() |> balanced?(depth)
+  # Quoted symbols and comments do not occur in these proofs, and could hide a bracket.
+  defp balanced?(<<sign, _::binary>>, _) when sign in [?|, ?;], do: false
+  defp balanced?(<<_, rest::binary>>, depth), do: balanced?(rest, depth)
+  defp balanced?("", _), do: false
+
+  defp after_string(text) do
+    case String.split(text, "\"", parts: 2) do
+      [_, rest] -> rest
+      _ -> ""
+    end
+  end
+
+  defp verify(ethos, reference, proof_file, opts) do
+    rules = Application.app_dir(:sequent, "priv/cpc/Cpc.eo")
+
+    args = [
+      "--include=#{rules}",
+      "--require-proof-of-false",
+      "--reference=#{reference}",
+      proof_file
+    ]
+
+    case Command.run(ethos, args, Keyword.get(opts, :guard, @default_guard)) do
+      {:ok, "correct\n", 0} -> :accepted
+      {:ok, output, _} -> {:rejected, output |> String.trim() |> String.slice(0, 500)}
+      {:error, :timeout} -> {:failed, :timeout}
+    end
+  end
+
+  defp in_folder(fun) do
+    name = "sequent-#{System.pid()}-#{System.unique_integer([:positive])}"
+    folder = Path.join(System.tmp_dir!(), name)
+    File.mkdir!(folder)
+    File.chmod!(folder, 0o700)
+
+    try do
+      fun.(folder)
+    after
+      File.rm_rf!(folder)
+    end
+  end
+end

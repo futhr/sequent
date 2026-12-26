@@ -1,0 +1,166 @@
+defmodule Sequent.Engine.Session do
+  @moduledoc """
+  A long-lived cvc5 process that answers one question after another.
+
+  Starting cvc5 takes longer than most questions, so a session is reused. Reuse must not change an
+  answer or mix two answers up. Four rules see to that:
+
+    * every reply ends with a tag that belongs to its question;
+    * the engine forgets everything between two questions;
+    * a counted limit decides when to give up, so a busy machine gives the same answer;
+    * after a time-out, a crash or a reply that is not understood, the process is killed and never
+      used again. The next question starts a new one.
+
+  A session belongs to the process that started it. If that process or the whole VM dies, the engine
+  sees its input close, and ends after at most one time limit.
+  """
+
+  alias Sequent.Engine.Command
+  alias Sequent.Engine.Pinned
+
+  @enforce_keys [:path, :steps, :guard]
+  defstruct [:path, :steps, :guard, :port, asked: 0]
+
+  @type t :: %__MODULE__{
+          path: Path.t(),
+          steps: pos_integer(),
+          guard: pos_integer(),
+          port: port() | nil,
+          asked: non_neg_integer()
+        }
+
+  @typedoc """
+  What the engine said about a question.
+
+    * `:closed` - the negated goal has no model, so the goal holds. It still needs a certificate.
+    * `:open` - it may not hold.
+    * `:budget` - the counted limit was reached.
+    * `{:failed, reason}` - no answer. This is never evidence of anything.
+  """
+  @type answer :: :closed | :open | :budget | {:failed, failure()}
+  @type failure :: :timeout | :expired | {:exit, non_neg_integer(), binary()} | {:reply, binary()}
+
+  @default_steps 200_000
+  @default_guard 10_000
+  # The engine gets this much longer to notice its own limit before it is killed from outside.
+  @longest_grace 2_000
+
+  @doc """
+  Prepares a session. The engine itself starts with the first question.
+
+  Options:
+
+    * `:steps` - counted limit for each question, #{@default_steps} by default;
+    * `:guard` - time limit for each question in milliseconds, #{@default_guard} by default. It exists
+      only for an engine that is stuck;
+    * `:path` - another program, for tests.
+  """
+  @spec new(keyword()) :: {:ok, t()} | {:error, Pinned.problem()}
+  def new(opts \\ []) do
+    located = if path = opts[:path], do: {:ok, path}, else: Pinned.locate(:cvc5)
+
+    with {:ok, path} <- located do
+      steps = Keyword.get(opts, :steps, @default_steps)
+
+      {:ok,
+       %__MODULE__{path: path, steps: steps, guard: Keyword.get(opts, :guard, @default_guard)}}
+    end
+  end
+
+  @doc """
+  Asks one question: a complete problem that ends with a single `(check-sat)`.
+
+  `:deadline`, in monotonic milliseconds, refuses a question whose time has already passed.
+  """
+  @spec ask(t(), iodata(), keyword()) :: {answer(), t()}
+  def ask(session, problem, opts \\ []) do
+    if expired?(opts[:deadline]) do
+      {{:failed, :expired}, session}
+    else
+      session = started(session)
+      tag = "sequent-#{session.asked}"
+      deadline = Command.deadline(session.guard + min(session.guard, @longest_grace) + 100)
+
+      session.port
+      |> send_and_wait([problem, "\n(echo \"", tag, "\")\n"], tag, deadline)
+      |> interpret(session, deadline)
+    end
+  end
+
+  @doc "Ends the engine. The session can still be used, and starts a new one."
+  @spec stop(t()) :: t()
+  def stop(%__MODULE__{port: nil} = session), do: session
+
+  def stop(session) do
+    Command.kill(session.port)
+    %{session | port: nil}
+  end
+
+  defp expired?(nil), do: false
+  defp expired?(deadline), do: Command.remaining(deadline) == 0
+
+  defp started(%__MODULE__{port: nil} = session) do
+    %{session | port: Command.open(session.path, arguments(session)), asked: session.asked + 1}
+  end
+
+  defp started(session), do: %{session | asked: session.asked + 1}
+
+  defp arguments(session) do
+    ~w[--incremental --lang=smt2 --quiet --arrays-exp] ++
+      ["--rlimit-per=#{session.steps}", "--tlimit-per=#{session.guard}"]
+  end
+
+  defp interpret({:ok, "unsat"}, session, _), do: {:closed, reset(session)}
+  defp interpret({:ok, "sat"}, session, _), do: {:open, reset(session)}
+
+  defp interpret({:ok, "unknown"}, session, deadline) do
+    tag = "sequent-#{session.asked}-reason"
+    question = ["(get-info :reason-unknown)\n(echo \"", tag, "\")\n"]
+
+    case send_and_wait(session.port, question, tag, deadline) do
+      {:ok, "(:reason-unknown incomplete)"} -> {:open, reset(session)}
+      {:ok, "(:reason-unknown resourceout)"} -> {:budget, reset(session)}
+      {:ok, "(:reason-unknown timeout)"} -> {{:failed, :timeout}, stop(session)}
+      {:ok, other} -> {{:failed, {:reply, other}}, stop(session)}
+      {:error, failure} -> {{:failed, failure}, stop(session)}
+    end
+  end
+
+  defp interpret({:ok, reply}, session, _), do: {{:failed, {:reply, reply}}, stop(session)}
+  defp interpret({:error, failure}, session, _), do: {{:failed, failure}, stop(session)}
+
+  defp reset(session) do
+    command(session.port, "(reset)\n")
+    session
+  end
+
+  defp send_and_wait(port, text, tag, deadline) do
+    command(port, text)
+    wait(port, "", tag, deadline)
+  end
+
+  # A program that has just ended closes its port, and the exit status tells why.
+  defp command(port, text) do
+    Port.command(port, text)
+  rescue
+    ArgumentError -> false
+  end
+
+  # The reply is everything before the tag. Anything after it means that the order was lost.
+  defp wait(port, reply, tag, deadline) do
+    receive do
+      {^port, {:data, data}} -> reply |> Kernel.<>(data) |> split(port, tag, deadline)
+      {^port, {:exit_status, status}} -> {:error, {:exit, status, String.trim(reply)}}
+    after
+      Command.remaining(deadline) -> {:error, :timeout}
+    end
+  end
+
+  defp split(reply, port, tag, deadline) do
+    case String.split(reply, "\"#{tag}\"\n") do
+      [answer, ""] -> {:ok, String.trim(answer)}
+      [_] -> wait(port, reply, tag, deadline)
+      _ -> {:error, {:reply, reply}}
+    end
+  end
+end
