@@ -287,6 +287,10 @@ defmodule Sequent.Types do
 
   # -- Reading a type ----------------------------------------------------------------------------
 
+  # Every value fits, however large it is. So this comes before anything that has a limit.
+  defp read(state, {:form, :any}, _, _), do: {true, state}
+  defp read(state, {{:type, _, any, []}, _}, _, _) when any in [:term, :any], do: {true, state}
+
   # One of two known values: each is looked at alone.
   defp read(state, type, %Value{known: {:either, condition, yes, no}}, mode) do
     {yes, state} = read(state, type, yes, mode)

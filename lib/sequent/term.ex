@@ -41,6 +41,8 @@ defmodule Sequent.Term do
       {:x, 1}
       iex> Sequent.Term.all([{:x, 1}, false])
       false
+      iex> Sequent.Term.all([{:x, 1}, {:not, [{:x, 1}]}])
+      false
   """
   @spec all([t()]) :: t()
   def all(terms), do: join(terms, :and, true, false)
@@ -72,7 +74,7 @@ defmodule Sequent.Term do
 
   defp join([final | _], _, _, final, _), do: :final
 
-  # What was joined before has neither duplicates nor `true` or `false` in it.
+  # What was joined before has neither duplicates nor opposites in it, and neither `true` nor `false`.
   defp join([{operator, inner} | rest], operator, neutral, final, []),
     do: join(rest, operator, neutral, final, :lists.reverse(inner))
 
@@ -80,9 +82,12 @@ defmodule Sequent.Term do
     do: join(rest, operator, neutral, final, join(inner, operator, neutral, final, found))
 
   defp join([term | rest], operator, neutral, final, found) do
-    if :lists.member(term, found),
-      do: join(rest, operator, neutral, final, found),
-      else: join(rest, operator, neutral, final, [term | found])
+    cond do
+      :lists.member(term, found) -> join(rest, operator, neutral, final, found)
+      # `if a == b` fails if this is neither true nor false. Without this line the engine would be asked about it each time.
+      :lists.member(negate(term), found) -> :final
+      true -> join(rest, operator, neutral, final, [term | found])
+    end
   end
 
   @doc """

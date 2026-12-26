@@ -9,6 +9,9 @@ defmodule Sequent.TermTest do
     assert Term.all([]) == true
     assert Term.any([]) == false
     assert Term.all([x, {:and, [x, {:x, 2}]}]) == {:and, [x, {:x, 2}]}
+    # One of two opposites holds, and never both.
+    assert Term.all([x, {:x, 2}, {:not, [x]}]) == false
+    assert Term.any([{:not, [{:x, 2}]}, {:or, [x, {:x, 2}]}]) == true
     assert Term.if_then(x, 1, 1) == 1
     assert Term.if_then(x, false, true) == {:not, [x]}
     assert Term.equal({:I, [1]}, {:I, [x]}) == {:=, [1, x]}
