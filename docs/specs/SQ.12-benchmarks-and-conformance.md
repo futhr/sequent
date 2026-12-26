@@ -29,7 +29,7 @@ repeat them.
 | Set | Content | Rule |
 |-----|---------|------|
 | Traps | False laws, each with a true twin, without random runs | No false one proved. Every twin proved |
-| Attack | About 220 false laws written by people who tried to break the prototype, on functions written for it | 0 proved |
+| Attack | 234 false laws from two attempts to break the prototype, each with an input that shows it: `test/fixtures/attack` ([R.07](../research/R.07-attack-on-the-prototype.md)) | 0 proved without random runs. A `proved_if` has to name an assumption that is false |
 | Edits | 72 small edits with a known answer: 33 harmless, 37 that change something, 2 harmless ones out of reach | No real change is `same`. All 33 harmless ones are |
 | Claims | 32 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, options. Each has a false twin | No twin proved, every twin refuted. All 32 true ones proved ([R.16](../research/R.16-claims-about-ordinary-code.md)) |
 | Planted bugs | Those functions with one small change | Refuted, or reported as not covered |

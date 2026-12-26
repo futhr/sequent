@@ -6,7 +6,14 @@
       files: %{
         included: ["lib/", "test/"],
         # These two files use every construct of the language, also those that nobody should write.
-        excluded: [~r"/_build/", ~r"/deps/", "test/support/language.ex", "test/support/laws.ex"]
+        excluded: [
+          # Laws that were written to break Sequent. How they look does not matter.
+          "test/fixtures/",
+          ~r"/_build/",
+          ~r"/deps/",
+          "test/support/language.ex",
+          "test/support/laws.ex"
+        ]
       },
       strict: true,
       color: true,

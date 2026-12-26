@@ -18,6 +18,8 @@ defmodule Sequent.MixProject do
       package: package(),
       docs: docs(),
       dialyzer: dialyzer(),
+      # Code that a test compiles by itself.
+      test_ignore_filters: [~r{^test/fixtures/}],
       # The command is tested as a program of its own, and what happens there is not counted here.
       test_coverage: [
         summary: [threshold: 90],

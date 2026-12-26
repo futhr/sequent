@@ -238,7 +238,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T16 | Model equals VM for every function of the reading set that can be run | R28 |
 | SQ03-T17 | A primitive that is wrong on purpose stops the run | R29 |
 | SQ03-T18 | The generator: the same seeds on each change, new ones each night. No false claim is proved, no claim is read differently from the VM, and a third of all claims is proved | R28 R30 |
-| SQ03-T19 | The attack laws of R.07 | R1 R7 R8 R10 R15 R19 R26 |
+| SQ03-T19 | The 234 attack laws of R.07, without random runs and with them | R1 R7 R8 R10 R15 R19 R26 |
 | SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
 | SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
 | SQ03-T22 | A private function called by its short name, by its full name, through `&` and through `apply`, compared with the VM. Two versions, of which the second makes a function private: every caller from outside is found | R37 |

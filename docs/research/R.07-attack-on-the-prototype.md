@@ -106,6 +106,7 @@ build, and following functions passed by name costs nothing measurable.
 Adopted.
 
 - Every construct has three outcomes: a value, no return, or not known.
-- The false laws of both reviewers and the generator become permanent tests.
+- The false laws of both reviewers and the generator become permanent tests. The library was asked about 234 of them: 0 proved. For 15 the answer
+  is "holds if this function returns", with the name of a function that does not.
 - The generator runs on every change to the evaluator or the gates, with new seeds each night.
 - An attack by someone who did not write the prover is repeated before each release.
