@@ -18,6 +18,7 @@ decision is changed by a new note, not by editing an old one.
 | [R.11](R.11-related-work-for-daily-use.md) | What made such tools useful every day? | Fixed questions, and the old version as the specification |
 | [R.12](R.12-separate-program-or-inside-the-vm.md) | Should the engine run inside the VM? | No. Separate programs, kept alive |
 | [R.13](R.13-induction-on-open-values.md) | Does induction need typed values? | No. One form of value for everything |
+| [R.14](R.14-comparing-versions-on-public-history.md) | How often does comparing versions give an answer? | For half of the edits. It stays, and induction comes next |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).

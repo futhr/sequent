@@ -11,9 +11,9 @@ A box is ticked when the work is done and its tests pass, not before.
 |---|-----------|------------------|--------|
 | E | Evaluation | Evidence that this can work | Done |
 | M0 | Foundation | A repository that checks itself | In progress |
-| M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | Planned |
-| M2 | Same behaviour as before | `mix sequent --against main` | Planned |
-| M3 | Contracts, laws and induction | Claims about money, permissions, state | Planned |
+| M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | In progress |
+| M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
+| M3 | Contracts, laws and induction | Claims about money, permissions, state | Next, induction first |
 | M4 | Daily use | Fast, cached, clear messages | Planned |
 | M5 | Use on real projects, then 0.1 | The first release | Planned |
 | M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
@@ -74,19 +74,26 @@ name and a position. Linux and macOS agree.
 
 > Specs: SQ.13, SQ.09.
 
-- [ ] The history set, fixed by its written rule before the first run.
-- [ ] The earlier version from Git, compiled without touching the working tree.
-- [ ] Functions known by content, assumptions between edited functions, replaced helpers.
+- [x] The history set, fixed by its written rule before the first run.
+- [x] The earlier version from Git, compiled without touching the working tree.
+- [x] Functions known by content, assumptions between edited functions, replaced helpers.
 - [ ] The tested list of library equalities.
-- [ ] Both real versions on random input. `different` only after a real run.
+- [x] Both real versions on random input. `different` only after a real run.
 - [ ] Comparison on short lists for rewritten loops.
-- [ ] `mix sequent --against`, exit codes, messages, JSON.
+- [x] A private function judged by its callers.
+- [x] `mix sequent --against`, exit codes, messages, JSON.
 
 **Exit test:** no `same` is wrong, on the edits and on the history set. At least a third of the edited
 functions in the history set are `same`. The median is under 200 ms for each function, proof included.
 
 **Stop if** fewer than a quarter are `same`. In the prototype it was 34% on the library it was tuned on
 and 20% on two others, so this is the main risk.
+
+**Result:** missed. No `same` was wrong and the median is under 200 ms, but only 54 of 247 are `same`: 22%,
+where a third was asked and a quarter was the limit. The review is
+[R.14](../research/R.14-comparing-versions-on-public-history.md). It keeps the comparison, moves induction to
+the front, and measures again on five libraries that nobody has looked at. Below a third there, the
+comparison is presented only as a way to find differences.
 
 ## M3 - Contracts, laws and induction
 

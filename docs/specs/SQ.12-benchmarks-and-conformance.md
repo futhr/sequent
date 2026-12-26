@@ -30,13 +30,14 @@ repeat them.
 |-----|---------|------|
 | Traps | False laws, each with a true twin, without random runs | No false one proved. Every twin proved |
 | Attack | About 220 false laws written by people who tried to break the prototype, on functions written for it | 0 proved |
-| Edits | 62 small edits with a known answer: 16 harmless, 46 that change something | No real change is `same`. All 16 harmless ones are |
+| Edits | 72 small edits with a known answer: 33 harmless, 37 that change something, 2 harmless ones out of reach | No real change is `same`. All 33 harmless ones are |
 | Claims | At least 30 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, parsers. Each has a false twin | No twin proved. Floor for the true ones: set by the first run, 25 at 0.1 |
 | Planted bugs | Those functions with one small change | Refuted, or reported as not covered |
 | Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
 | Generator | Random laws, new seeds each night | 0 false ones proved |
 | Reading | Every public function of `elixir`, `ex_unit`, `mix`, `decimal`, `jason` and `plug` | 99% read. No answer contradicted by a run |
-| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: set by the first run |
+| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 54 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
+| History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Not looked at until induction works. Then a third |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
 | New laws | At least 20 laws written by someone who did not write the prover | Reported from M7 |
 | TIP `isaplanner`, `prod` | Public induction problems, for tuning | Floors: set by the first run on open values. The typed prototype had 62 of 86 and 31 of 74 |
@@ -51,8 +52,8 @@ tag:
 1. Take every commit whose first line matches `refactor`, `simplify`, `clean up`, `cleanup`, `perf`,
    `optimi` or `rewrite`, without regard to case.
 2. Keep those that change a file under `lib/` and leave `mix.lock` alone.
-3. Drop those whose version, or whose parent, does not compile on the benchmark's Elixir. Count
-   them.
+3. Drop those whose version, or whose parent, does not compile within a minute on the benchmark's Elixir, and
+   merges. Count them.
 4. Of the rest, keep the newest 20.
 
 A commit is never removed because of its result.

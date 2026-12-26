@@ -33,6 +33,16 @@ mix sequent --fresh            ignore the cache
 mix sequent --format json      one JSON object per line
 ```
 
+| Option | Used with | Meaning |
+|--------|-----------|---------|
+| `--exact` | `--against` | Compare with the named revision, not with the last commit in common |
+| `--current-packages` | `--against` | Compare although `mix.lock` changed, with the packages of today on both sides |
+| `--allow open`, `--allow same_if` | `--against` | Do not fail because of such answers |
+| `--all` | `--sweep` | Show every answer, not only failures |
+| `--strict` | `--sweep` | Set the exit code by the answers |
+| `--runs N` | both | How often each function is run |
+| `--jobs N` | both | How many functions are checked at the same time. It changes no answer |
+
 `--mutate`, `--receipt` and `--check` follow in M7.
 
 | Exit code | Meaning |

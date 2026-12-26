@@ -192,12 +192,13 @@ flowchart LR
 | `Sequent.Program` | The code of one or two versions, shared by all workers | SQ.03, SQ.13 |
 | `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | From Elixir's compiled form to values, step by step | SQ.03 |
 | `Sequent.Primitives`, `.Lists`, `.Maps` | Models of Erlang's built-in and library functions | SQ.03 |
-| `Sequent.Types` | A `@spec` as an assumption or as a goal | SQ.04 |
+| `Sequent.Types`, `.Form`, `.Member` | A `@spec` as an assumption, as a goal, and as a test of a real value | SQ.04 |
+| `Sequent.Specs` | When a `@spec` may be believed | SQ.06 |
 | `Sequent.Term` | The terms that a question is made of | SQ.04 |
 | `Sequent.Value` | A term, and what is already known about it | SQ.04 |
 | `Sequent.State` | What one check has collected so far | SQ.04 |
 | `Sequent.Problem` | Selects what a goal needs, and writes the engine's text | SQ.04 |
-| `Sequent.Generate` | Random allowed inputs from a `@spec`, and shrinking | SQ.05 |
+| `Sequent.Generate`, `Sequent.Shapes` | Random inputs from a `@spec` or from what the code expects, and shrinking | SQ.05 |
 | `Sequent.Runner` | Runs pure code within limits | SQ.05 |
 | `Sequent.Induction` | The fixed list of inductions | SQ.05 |
 | `Sequent.Termination` | Measures | SQ.06 |
@@ -205,12 +206,14 @@ flowchart LR
 | `Sequent.Engine.Certificate` | Has a proof written, scanned and checked | SQ.07 |
 | `Sequent.Store` | Keys, cached answers, receipts | SQ.08 |
 | `Sequent.Sweep` | Questions that need nothing written | SQ.09 |
-| `Sequent.Report` | Messages and JSON | SQ.09 |
+| `Sequent.Claim`, `Sequent.Answer`, `Sequent.Trial` | One question about one function, what came out, and its random runs | SQ.01, SQ.05 |
+| `Sequent.Command`, `Sequent.Report`, `Sequent.Message` | The Mix task's work, its output and its wording | SQ.09 |
 | `Sequent.ExUnit` | Claims as ordinary tests | SQ.09 |
 | `Mix.Tasks.Sequent`, `Mix.Tasks.Sequent.Setup` | Command line | SQ.09, SQ.07 |
 | `Sequent.Identity` | Functions known by content | SQ.13 |
 | `Sequent.Revision` | An earlier version from Git, compiled | SQ.13 |
-| `Sequent.Against` | Two versions side by side | SQ.13 |
+| `Sequent.Against`, `.Changes`, `.Comparison`, `.Helpers`, `.Callers`, `.Trials` | Two versions side by side: what changed, one comparison, replaced helpers, callers, runs | SQ.13 |
+| `Sequent.Peer` | The second VM, in which the project's code runs | SQ.13, SQ.05 |
 | `Sequent.Rules` | Questions about rules known at run time | SQ.14 |
 
 ## Success metrics

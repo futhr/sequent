@@ -14,15 +14,20 @@ $ mix sequent --against main
 14 functions edited: 10 same, 1 same_if, 1 different, 2 open
 
 different  Price.label/1                                      lib/price.ex:48
-  Price.label(%{amount: 5, currency: nil}) returned "5 EUR" before, and "5 " now
+  Price.label(%{amount: 5, currency: nil})
+    before  returned "5 EUR"
+    now     returned "5 "
 ```
 
 You write nothing for this. The old version is the contract. `same` means proved for every input: the
-same result, and the same calls to the outside world in the same order. `open` means that the tool
-could not tell, so you know which two functions to read.
+same result, and the same calls to the outside world in the same order. `different` comes with a call that you
+can try. `open` means that the tool could not tell, so you know which functions to read.
 
-A prototype was tried on 52 refactoring commits with 433 edited functions. It proved 147 of them
-unchanged. Both versions of the pure ones then ran on 32,100 random inputs and never differed.
+**How often does it know?** On the refactoring commits of five public libraries, 247 edited functions: 22% `same`,
+7% the same under a condition that it names, 19% `different`, 52% `open`. Ordinary clean-up does much
+better than that, and loops that were rewritten for speed do much worse. No `same` was contradicted when both
+versions ran. [The details](docs/research/R.14-comparing-versions-on-public-history.md) include why this missed
+our own target.
 
 ## Does this code keep its promise?
 

@@ -8,7 +8,7 @@ sequent:
   created: "2026-12-26"
   updated: "2026-12-26"
   tags: ["equivalence", "refactoring", "diff"]
-  depends_on: ["SQ.03", "SQ.06", "R.10"]
+  depends_on: ["SQ.03", "SQ.06", "R.10", "R.14"]
 ---
 
 # SQ.13 - Same behaviour as before
@@ -26,7 +26,7 @@ For every input, both versions return exactly the same value, or both do not ret
 make the same calls to the outside world, with the same arguments and in the same order, as long as
 the outside world gives the same answers.
 
-Not compared: the kind and text of an error, the line in a log entry, time and memory. When a
+Not compared: the kind and text of an error, line numbers in a log entry or in quoted code, time and memory. When a
 function calls itself, the proof assumes that the inner calls agree. That is enough to show that
 two versions never return different values. It is not enough to show that a loop which used to
 end still ends. `same` therefore means "same, if both end".
@@ -51,16 +51,20 @@ end still ends. `same` therefore means "same, if both end".
   `HEAD` and the named revision have in common, so that other people's later work on `main` is not
   reported. On `main` itself that shows the changes that are not committed yet. `--exact` takes the
   named revision itself.
-- **SQ13-R2** The old side is written with `git archive` to `_build/sequent/against/<commit>`. The working
-  tree, the index and Git's own records are not touched.
+- **SQ13-R2** The old side is written below `_build/sequent/against` through an index of its own. The working
+  tree, the project's index and Git's records are not touched. `git archive` is not used, because it leaves out
+  files that a project marks with `export-ignore`.
 - **SQ13-R3** It is compiled there with the project's own dependencies, which are not compiled again. If
   `mix.lock` differs between the two versions, the answer is `aborted`, kind `deps_changed`. The
   message names the packages, and suggests the commit just after the change of `mix.lock` as the one
-  to compare with. Nothing is downloaded.
+  to compare with. Nothing is downloaded. `--current-packages` compares anyway, with the packages of
+  today on both sides. A package in the same repository that changed too gives `aborted`, kind `local_changed`.
 - **SQ13-R4** If the old side does not compile, the answer is `aborted`, kind `compile`, with the first
   error.
-- **SQ13-R5** The compiled old side is kept, by commit, Elixir version, OTP version and Mix environment.
-  The five most recent are kept, and older ones are removed.
+- **SQ13-R5** Only the compiled modules of the old side are kept, by commit, Elixir version, OTP version and
+  Mix environment. The five most recent stay, and older ones are removed. Paths of the folder in which they
+  were compiled are changed to those of the project. Otherwise every macro that notes its file would look
+  edited.
 - **SQ13-R6** Compiling an earlier version runs its macros and its configuration. That is the same trust
   as `mix compile` on that commit, and the guide says so.
 - **SQ13-R7** Old modules are read as data. They are never loaded into the VM that does the checking.
@@ -70,11 +74,12 @@ end still ends. `same` therefore means "same, if both end".
 - **SQ13-R8** A function counts as edited when its own compiled text changed. Its callees are compared by
   name for this, so a change deep down does not list every caller.
 - **SQ13-R9** Texts are compared exactly: `1` and `1.0` differ, and so do `x::binary` and `x::bitstring`.
-  Positions, variable names, and the position inside a log call do not count.
+  Positions and variable names do not count, and neither do the lines in a log call or in quoted code.
 - **SQ13-R10** Struct defaults and module attributes are part of the text of whatever uses them. A `@spec`
   is not: it is compared apart, and a change is listed as "the `@spec` changed".
 - **SQ13-R11** Added and removed functions are listed. A public function that was removed is reported as
-  `different`, with "no longer exists" in place of an input.
+  `different`, with "no longer exists" in place of an input. A module that changed and has no readable
+  Elixir code is `open`. A call into it is never taken to be the same in both versions.
 
 ### How it is shown
 
@@ -98,11 +103,13 @@ end still ends. `same` therefore means "same, if both end".
 
 ### Finding a difference
 
-- **SQ13-R20** Both real versions run on the same random inputs. The old one runs in a second VM, started
-  with OTP's `:peer`. Only pure functions are run, within the limits of
-  [SQ.05](SQ.05-proof-search.md).
+- **SQ13-R20** Both real versions run on the same random inputs, one after the other, in one second VM that is started
+  with OTP's `:peer`. Two VMs would not do: they can order the keys of a map differently. Only functions
+  that can do no harm are run, within the limits of [SQ.05](SQ.05-proof-search.md): pure ones, and those that use
+  nothing but the process dictionary besides.
 - **SQ13-R21** `different` is said only after both versions really gave different answers. An example from
-  the engine alone gives `open`.
+  the engine alone gives `open`. An example with two different values is preferred to one with an error, and for a
+  private function the report says that perhaps nothing calls it like this.
 
 ### Report
 
@@ -111,28 +118,46 @@ $ mix sequent --against main
 14 functions edited: 10 same, 1 same_if, 1 different, 2 open
 
 different  Price.label/1                                      lib/price.ex:48
-  Price.label(%{amount: 5, currency: nil}) returned "5 EUR" before, and "5 " now
+  Price.label(%{amount: 5, currency: nil})
+    before  returned "5 EUR"
+    now     returned "5 "
 
 open       Price.round_up/2                                   lib/price.ex:71
-  300 inputs gave the same answer. The proof needs what Decimal.round/3 does.
+  Not a difference: 400 inputs gave the same answer in both versions.
+  The proof may need to know more about:
+    Decimal.round/3 at lib/price.ex:72
+
+open       Price.publish/1                                    lib/price.ex:90
+  It was not run, because it has effects, or calls something that may have them.
+  The proof may need to know more about:
+    Phoenix.PubSub.broadcast/3 at lib/price.ex:88 before the edit
 
 same_if    Card.normalize/1                                   lib/card.ex:91
-  if Digits.clean/1 returns what its @spec says
+  if Digits.clean/1 keeps its @spec
 ```
 
 - **SQ13-R22** The order is `different`, `open`, `same_if`, and then a count of `same`.
 - **SQ13-R23** The exit code is 0 only when every edited function is `same`. `--allow open` and
   `--allow same_if` relax it.
 
+### Private functions, and where the search ends
+
+- **SQ13-R24** A private function that is not the same for every input is judged by its callers, with both versions of
+  it read in place. If all of them behave as before, it is `same`, and the report says how many were judged this
+  way. A caller that is private too is judged by its own callers. One without any caller is never
+  judged like this.
+- **SQ13-R25** A question is asked in several ways, from the one that assumes most to the one that reads most. After
+  two that used up their steps, the function is `open`.
+
 ## Limits
 
 - Dynamic calls, processes and other packages are the outside world. If a change reaches a function
   only through them, the edited function itself is still compared.
 - Walking a value is assumed to have no effects. A stream over a file breaks this.
-- A clause that was removed because no caller reaches it makes the function `open`. The tool does
-  not look at callers.
-- A new algorithm needs an induction that finds how the two loops relate. Expect `open`. Both are
-  compared on short lists, and the message says up to which length they agree.
+- A public function is judged for every input, also when nothing in the project calls it that way.
+- A loop that was written in another way needs an induction. Until [M3](../tasks/sequent-tasks.md) it is `open`.
+- In the refactoring commits of five public libraries, 22% of the edited functions were proved `same`
+  ([R.14](../research/R.14-comparing-versions-on-public-history.md)).
 
 ## Testing strategy
 
@@ -145,13 +170,15 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T5 | The guide has the warning; no old module is loaded after a run | R6 R7 |
 | SQ13-T6 | A commit without edits lists nothing; moving lines lists nothing; an edit deep down lists one function | R8 R9 |
 | SQ13-T7 | A changed attribute, struct default and `@spec`; an added and a removed function | R10 R11 |
-| SQ13-T8 | The 62 edits: no wrong `same`, every harmless one found | R9 R12 R15 R16 R19 |
+| SQ13-T8 | The 72 edits: no wrong `same`, all 33 harmless ones found, the 2 that are out of reach say so | R9 R12 R15 R16 R19 |
 | SQ13-T9 | A chain of assumptions with one false link gives no `same`, in any order | R13 R14 |
 | SQ13-T10 | An edit that is harmless only if a `@spec` holds: with a provable one, an unproved one and a false one | R17 R18 |
 | SQ13-T11 | The history set: `same` functions agree when both versions run | R13 R20 |
 | SQ13-T12 | Each library equality on random input | R19 |
 | SQ13-T13 | A wrong example from a fake engine gives `open` | R21 |
 | SQ13-T14 | Order and exit code for a project with one of each answer | R22 R23 |
+| SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | R24 |
+| SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | R25 |
 
 ## Sources
 
