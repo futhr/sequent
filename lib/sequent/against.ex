@@ -27,12 +27,13 @@ defmodule Sequent.Against do
   alias Sequent.Specs
   alias Sequent.Sweep
 
+  # The second one reads every edited function in place. It leans on nothing, and has to come before the limit is used up.
   @ways (for inputs <- [:any, :spec],
              {assume, trust_specs, read_packages} <- [
                {:edited, false, false},
+               {:itself, false, true},
                {:edited, false, true},
                {:edited, true, true},
-               {:itself, false, true},
                {:itself, true, true}
              ] do
            %{
@@ -211,7 +212,8 @@ defmodule Sequent.Against do
     end)
   end
 
-  # The first way that gives a proof. Without one, the first answer that had read all code says best what is missing.
+  # The first way that gives a proof. Without one, the first answer that had read all code but the edited functions says best what is
+  # missing.
   defp try_ways(program, function, ways, session) do
     ways =
       ways
@@ -223,7 +225,7 @@ defmodule Sequent.Against do
                                                                          {read?, first, session} ->
         {answer, session} = Comparison.compare(program, function, way, session)
         first = if read?, do: first, else: answer
-        read? = read? or way.read_packages
+        read? = read? or (way.read_packages and way.assume == :edited)
 
         cond do
           answer.verdict in [:proved, :proved_if] -> {:halt, {read?, answer, session}}
@@ -238,10 +240,11 @@ defmodule Sequent.Against do
   # A helper that is a mere name in both versions can be what makes them equal, as in `scale(x, 0)` and `x`. Reading all
   # helpers at once makes the question too large, so this reads one.
   defp with_helpers(ways, program, function) do
-    {most, rest} = Enum.split_while(ways, &(&1.inputs == :any and &1.assume == :edited))
+    {most, rest} = Enum.split_while(ways, &(&1.inputs == :any and not last_for_any?(&1)))
+    assumes? = Enum.any?(most, &(&1.assume == :edited))
 
     one_read =
-      for helper <- if(most == [], do: [], else: helpers(program, function)),
+      for helper <- if(assumes?, do: helpers(program, function), else: []),
           do: %{
             inputs: :any,
             assume: {:except, MapSet.new([helper])},
@@ -251,6 +254,8 @@ defmodule Sequent.Against do
 
     most ++ one_read ++ rest
   end
+
+  defp last_for_any?(way), do: way.assume == :itself and way.trust_specs
 
   defp helpers(program, {module, name, arity} = function) do
     [new, old] =

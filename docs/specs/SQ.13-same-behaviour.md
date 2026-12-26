@@ -147,15 +147,16 @@ same_if    Card.normalize/1                                   lib/card.ex:91
   it read in place. If all of them behave as before, it is `same`, and the report says how many were judged this
   way. A caller that is private too is judged by its own callers. One without any caller is never
   judged like this.
-- **SQ13-R25** A question is asked in several ways, from the one that assumes most to the one that reads most. After
-  two that used up their steps, the function is `open`.
+- **SQ13-R25** A question is asked in several ways. The first assumes most. The second reads every edited function in place and assumes nothing
+  about them. The others follow, and end with one that believes `@spec`s. After two that used up their steps, the function is `open`.
 
 ### Calls that do not name their target
 
 - **SQ13-R26** An answer depends on every changed function that can be reached through a call that does not name it: `compare/2` of the
-  module in `Enum.sort(list, Module)`, an implementation of a protocol, a function called by a module in a variable. This goes for calls inside the
-  library too. When only the module is not known, each public function of that name counts, and inside a protocol only its implementations. A module
-  that only one version has does not count, because it is no argument that both could be given. An implementation for a type that both have does.
+  module in `Enum.sort(list, Module)`, an implementation of a protocol, a function called by a module in a variable, the defaults of a
+  struct in `struct(module, fields)`. This goes for calls inside the library too. When only the module is not known, each public function of that name
+  counts, and inside a protocol only its implementations. A module that only one version has does not count, because it is no argument that both could be
+  given. An implementation for a type that both have does. What a library or a package runs with `apply/3` belongs to the outside world.
 
 ### Loops and edited places
 

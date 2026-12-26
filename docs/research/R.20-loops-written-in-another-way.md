@@ -21,7 +21,8 @@ and are not.
 Four things together do this: short forms are read as long ones, two loops are compared by induction, only the place that was edited is
 looked at, and what stays open is at least settled for short lists.
 
-A generator then rewrote 3,540 random pipelines. No answer was wrong, and 64% of the harmless edits were proved.
+A generator then rewrote 3,540 random pipelines. No answer was wrong, and 64% of the harmless edits were proved. On the refactoring commits of
+real libraries it changed almost nothing, and that is worth knowing too.
 
 While building it we found a mistake that was there from the start. A function that sorts with `Enum.sort(list, Price)` was
 called `same` without any condition although `Price.compare/2` had been changed. That is repaired, and it was the more important result of the
@@ -82,14 +83,33 @@ with 400 random lists.
 | Of these, with a difference | 0 |
 | Settled for short lists only | 252 |
 
-"Harmless" means here that no run showed a difference, so a few edits with a very rare one are counted as harmless and as missed.
+"Harmless" in the summary means that no run showed a difference, so a few edits with a very rare one are counted as harmless and as missed.
 
-It costs little. The refactoring history of `jason` and `decimal` took 54 and 66 seconds before and 53 and 72 after, which is about what two runs of the same code
-differ by. The limits are tight for this reason: 20,000 steps, and one induction step at a time. Larger ones took twice as long
-and found nothing more.
+The limits are tight, because whoever compares versions waits for the answer: 20,000 steps, and one induction step at a time. Larger ones took
+twice as long on the history set and found nothing more.
 
-On that history it helped less than on the list above. In `jason`, 3 of 41 open functions became `same_if`. In `decimal` nothing changed.
-People who tidy a loop often change something else in the same commit.
+### On real commits
+
+This is the history set of [R.14](R.14-comparing-versions-on-public-history.md), with everything that was built since then:
+
+| Library | Edited | `same` | `same_if` | `different` | `open` |
+|---------|-------:|-------:|----------:|------------:|-------:|
+| `decimal` | 67 | 2 | 3 | 17 | 45 |
+| `jason` | 66 | 5 | 10 | 13 | 38 |
+| `mint` | 60 | 36 | 2 | 4 | 18 |
+| `nimble_options` | 5 | 1 | 0 | 0 | 4 |
+| `plug` | 49 | 10 | 0 | 15 | 24 |
+| **All** | **247** | **54 (22%)** | **15 (6%)** | **49 (20%)** | **129 (52%)** |
+
+The number of `same` is what it was in R.14. So the list of rewrites went from 5 to 29, and real commits did not move. Three functions of `jason` became `same_if`,
+and that is all. People who tidy a loop often change something else in the same commit, and most open functions there are parsers that go
+through a binary byte by byte.
+
+No function that was `same` in R.14 is `different` now. One is `open`: a proof in `decimal` that had depended on luck with the order of the questions.
+
+The set was useful in another way. Our first version of the repair below put a condition on 15 functions of `mint` for no reason, and the set showed it. It also
+showed that two functions of `plug` had become `open` since R.14. Both have a proof, but it was asked for last, after two questions that used
+up the limit. It is now asked for second. Both are `same` again, and the comparison takes less time than before.
 
 ## The mistake that we found
 
@@ -107,8 +127,7 @@ outside world is what the project does not contain.
 
 Now each answer is checked for calls that do not name their target, also those inside of the library. The library is well-behaved here: it nearly always names the
 function and only leaves the module open. So the search is for changed functions called `compare/2`, `run/1` and so on, and an answer
-depends on each one that it finds. If those are the same, the condition goes away. In the history of `jason` and `decimal`
-no `same` was lost to this.
+depends on each one that it finds. If those are the same, the condition goes away. On the history set no answer has a condition for this reason.
 
 ## What stays open
 
