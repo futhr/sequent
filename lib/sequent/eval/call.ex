@@ -637,7 +637,12 @@ defmodule Sequent.Eval.Call do
 
     try do
       {value, done} = read(%{state | fuel: budget}, function, arguments)
-      {value, %{done | fuel: state.fuel - budget + done.fuel}}
+      done = %{done | fuel: state.fuel - budget + done.fuel}
+
+      # Where something in the code was not understood, the `@spec` can say more about the result than the code.
+      if done.unknowns == state.unknowns or done.raised == true,
+        do: {value, done},
+        else: believed(done, function, arguments, value)
     catch
       {:sequent, :out_of_fuel} when state.fuel > 1 ->
         too_big = if budget == full, do: MapSet.put(state.too_big, function), else: state.too_big
@@ -770,6 +775,30 @@ defmodule Sequent.Eval.Call do
     end
   end
 
+  defp believed(state, {_, module, _, _} = function, arguments, value) do
+    signatures = Program.signatures(state.program, function)
+
+    with true <- state.settings.trust_specs and function not in state.settings.distrusted_specs,
+         true <- Program.own?(state.program, module) and signatures != [],
+         [_ | _] = open <- open_parts(value, state.raised) do
+      state = %{state | trusted: MapSet.put(state.trusted, function)}
+      {sure?, state} = said(state, function, signatures, arguments, open)
+      {if(sure?, do: shaped(state, function, signatures, value), else: value), state}
+    else
+      _ -> {value, state}
+    end
+  end
+
+  # The parts of a result that nothing is known about, each with the condition that it is not the result. What is known stays
+  # as it is. If it breaks the `@spec`, that must not be hidden.
+  defp open_parts(%Value{known: {:either, condition, yes, no}}, unless) do
+    open_parts(yes, Term.any([unless, Term.negate(condition)])) ++
+      open_parts(no, Term.any([unless, condition]))
+  end
+
+  defp open_parts(%Value{known: nil} = value, unless), do: [{value, unless}]
+  defp open_parts(_, _), do: []
+
   # What a general `@spec` says for the types that these arguments have.
   defp generic_facts(state, function, [signature], arguments, {value, raises}) do
     with true <- state.settings.generic_specs,
@@ -882,22 +911,35 @@ defmodule Sequent.Eval.Call do
     end)
   end
 
-  defp spec_facts(state, {side, module, _, _} = function, signatures, arguments, {value, raises}) do
+  # With one signature, it says what comes out. With several, it depends.
+  defp spec_facts(state, function, signatures, arguments, {value, raises}) do
+    {sure?, state} = said(state, function, signatures, arguments, [{value, raises}])
+    {if(sure?, do: shaped(state, function, signatures, value), else: value), state}
+  end
+
+  # Each result comes with the condition that it is none. Is it certain that the only signature applies?
+  defp said(state, {side, module, _, _} = function, signatures, arguments, results) do
     {allowed, state} = allowed(state, function, arguments)
 
     {sure, state} =
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
         {fits, sure?, state} = applies(state, Enum.map(types, &{&1, scope}), arguments)
-        {returns, state} = Types.assume(state, {result, scope}, value)
-        said = Term.any([raises, Term.negate(allowed), Term.negate(fits), returns])
-        {sure? and State.known?(state, allowed), State.fact(state, said)}
+
+        state =
+          Enum.reduce(results, state, fn {value, unless}, state ->
+            {returns, state} = Types.assume(state, {result, scope}, value)
+
+            State.fact(
+              state,
+              Term.any([unless, Term.negate(allowed), Term.negate(fits), returns])
+            )
+          end)
+
+        {sure? and State.known?(state, allowed), state}
       end)
 
-    # With one signature, it says what comes out. With several, it depends.
-    if sure == [true],
-      do: {shaped(state, function, signatures, value), state},
-      else: {value, state}
+    {sure == [true], state}
   end
 
   @doc """
