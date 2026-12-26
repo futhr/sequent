@@ -142,6 +142,7 @@ defmodule Sequent.State do
   @settings %{
     call_fuel: 1_500,
     repeatable: false,
+    longhand: false,
     assume: :nothing,
     trust_specs: false,
     generic_specs: false,
@@ -164,6 +165,7 @@ defmodule Sequent.State do
 
     * `:fuel`, `:call_fuel` - the number of steps for the whole question, and for one callee before it is left unread;
     * `:repeatable` - is the outside world asked in the same way by two versions?
+    * `:longhand` - are short forms such as `Enum.map_join/3` read as what they stand for, see `Sequent.Longhand`?
     * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
     * `:trust_specs` - is a `@spec` of the project believed?
     * `:generic_specs` - is a general `@spec` also believed for the types at hand, see `Sequent.Types.Generic`?

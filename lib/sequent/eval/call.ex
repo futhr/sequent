@@ -23,6 +23,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Eval.Handed
   alias Sequent.Identity
   alias Sequent.Library
+  alias Sequent.Longhand
   alias Sequent.Models
   alias Sequent.Primitives
   alias Sequent.Primitives.Neutral
@@ -143,7 +144,8 @@ defmodule Sequent.Eval.Call do
   end
 
   defp call(state, function, arguments) do
-    with :no <- assumed(state, function, arguments),
+    with :no <- longhand(state, function, arguments),
+         :no <- assumed(state, function, arguments),
          :no <- computed(state, function, arguments),
          :no <- equation(state, function, arguments),
          :no <- modelled(state, function, arguments),
@@ -151,6 +153,22 @@ defmodule Sequent.Eval.Call do
       unknown(state, function, arguments)
     end
   end
+
+  # The long form calls a given function at other moments, so this is only right when it has no effects. Where a step of the short
+  # form is read, nothing else is needed.
+  defp longhand(%State{settings: %{longhand: false}}, _, _), do: :no
+
+  defp longhand(state, {side, module, name, arity} = function, arguments) do
+    long = Longhand.for({module, name, arity})
+
+    if long != nil and not Enum.any?(state.stack, &(&1.function == long_id(side, long))) and
+         not (state.settings.equations and Models.for({module, name, arity}) != nil) and
+         pure?(state, function, arguments),
+       do: read(state, long_id(side, long), arguments),
+       else: :no
+  end
+
+  defp long_id(side, {module, name, arity}), do: {side, module, name, arity}
 
   @doc """
   Has the recursive functions in a condition read where it matters for the calls that a function makes to itself.

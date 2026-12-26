@@ -134,7 +134,7 @@ defmodule Sequent.Against.Comparison do
   defp both(program, new, old, way, session) do
     {_, module, name, arity} = new
     assume = if way.assume == :itself, do: {:only, {module, name, arity}}, else: way.assume
-    options = [repeatable: true, assume: assume, trust_specs: way.trust_specs]
+    options = [repeatable: true, longhand: true, assume: assume, trust_specs: way.trust_specs]
     state = State.new(program, [read_packages: way.read_packages] ++ options)
     {arguments, state} = inputs(state, new, old, way)
     {one, state} = read(state, new, arguments)
@@ -220,8 +220,16 @@ defmodule Sequent.Against.Comparison do
         stack: []
     }
 
-    {value, state} = fun.(start)
-    {%{value: value, raised: state.raised, history: state.history}, state}
+    {value, after_it} = fun.(start)
+
+    {%{value: value, raised: after_it.raised, history: after_it.history},
+     booked(after_it, state, side)}
+  end
+
+  # A function that was made in code of a library, on the way through one version, belongs to that version.
+  defp booked(state, before, side) do
+    {here, earlier} = Enum.split(state.made, length(state.made) - length(before.made))
+    %{state | made: Enum.map(here, &put_elem(&1, 0, side)) ++ earlier}
   end
 
   defp same_outcome(one, two) do
