@@ -12,8 +12,8 @@ defmodule Sequent.Identity do
   sorted into groups by their own text, and a group is split as long as two of its members call functions from
   different groups. What is left together at the end cannot be told apart by any run.
 
-  The text of a function leaves out positions, and numbers variables as they appear. Everything else counts: `1`
-  and `1.0` differ, and so do `x::binary` and `x::bitstring`.
+  The text of a function leaves out positions, also those inside quoted code, and numbers variables as they appear.
+  Everything else counts: `1` and `1.0` differ, and so do `x::binary` and `x::bitstring`.
   """
 
   alias Sequent.Program
@@ -150,8 +150,8 @@ defmodule Sequent.Identity do
   @doc """
   Was the function itself edited?
 
-  Texts are compared with `===`, so a change from `1` to `1.0` is an edit. Its callees are compared by name, so an edit deep down does not count for every caller. The defaults of a struct
-  count as part of the text that builds one.
+  Texts are compared with `===`, so a change from `1` to `1.0` is an edit. Its callees are compared by name, so an edit
+  deep down does not count for every caller. The defaults of a struct count as part of the text that builds one.
   """
   @spec edited?(Program.t(), {module(), atom(), arity()}) :: boolean()
   def edited?(program, {module, name, arity}) do
@@ -276,6 +276,14 @@ defmodule Sequent.Identity do
     {{:apply, function, arguments}, reading}
   end
 
+  # Quoted code, written out as the tuple that it is. The lines in it are positions too.
+  defp walk({:{}, _, [name, [_ | _] = quoted, last]}, reading)
+       when (is_atom(name) or is_tuple(name)) and (is_atom(last) or is_list(last)) do
+    arguments = [name, Enum.reject(quoted, &position?/1), last]
+    {arguments, reading} = walk(arguments, reading)
+    local(reading, :{}, arguments)
+  end
+
   defp walk({name, _, arguments}, reading) when is_atom(name) and is_list(arguments) do
     {arguments, reading} = walk(arguments, reading)
     local(reading, name, arguments)
@@ -290,6 +298,10 @@ defmodule Sequent.Identity do
   defp walk(nodes, reading) when is_list(nodes), do: Enum.map_reduce(nodes, reading, &walk/2)
   defp walk(node, reading) when is_tuple(node) or is_map(node), do: {{:literal, node}, reading}
   defp walk(literal, reading), do: {literal, reading}
+
+  defp position?({key, line}) when key in [:line, :column] and is_integer(line), do: true
+  defp position?({:keep, {file, line}}) when is_binary(file) and is_integer(line), do: true
+  defp position?(_), do: false
 
   # The size of a segment is an expression. The rest of its type is made of words that look like variables.
   defp segment({:size, _, [size]}, reading) do

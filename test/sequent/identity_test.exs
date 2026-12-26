@@ -24,6 +24,22 @@ defmodule Sequent.IdentityTest do
     refute Identity.edited?(program, {Id, :f, 1})
   end
 
+  test "lines inside quoted code do not count, but other numbers do" do
+    source = fn body -> "defmodule Quoted do\n  def run(x), do: #{body}\nend" end
+
+    edited? = fn old, new ->
+      Identity.edited?(Versions.program(source.(old), source.(new)), {Quoted, :run, 1})
+    end
+
+    refute edited?.("{:a, [line: 3], [x]}", "{:a, [line: 4], [x]}")
+    refute edited?.(~s|{:a, [keep: {"a.ex", 3}], nil}|, ~s|{:a, [keep: {"a.ex", 4}], nil}|)
+    assert edited?.("{:a, [line: 3], [x]}", "{:a, [line: 3, to: 1], [x]}")
+    assert edited?.("{:a, [line: x], [x]}", "{:a, [line: 4], [x]}")
+    assert edited?.("[{x, 1}, line: 3]", "[{x, 1}, line: 4]")
+    assert edited?.("{x, [line: 3], 1}", "{x, [line: 4], 1}")
+    assert edited?.("{:a, [size: 3], [x]}", "{:a, [size: 4], [x]}")
+  end
+
   test "small differences count" do
     for {old, new} <- [
           {"{x, y}", "{y, x}"},
