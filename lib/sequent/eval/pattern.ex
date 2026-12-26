@@ -75,7 +75,7 @@ defmodule Sequent.Eval.Pattern do
   end
 
   defp match(state, {:%{}, _, pairs}, value) do
-    result = {Value.is(:M, value), %{}, State.note_map(state, value)}
+    result = {Value.is(:M, value), %{}, state |> Types.open(value) |> State.note_map(value)}
 
     Enum.reduce(pairs, result, fn {key, pattern}, {condition, variables, state} ->
       {key, state} = key(state, key)
@@ -101,7 +101,7 @@ defmodule Sequent.Eval.Pattern do
 
   defp literal(state, literal, value) do
     {literal, state} = State.literal(state, literal)
-    {Value.same(value, literal), %{}, state}
+    {Value.same(value, literal), %{}, State.note_empty(state, value, literal)}
   end
 
   defp key(state, {:^, _, [variable]}) do
@@ -119,6 +119,7 @@ defmodule Sequent.Eval.Pattern do
 
   defp tuple(state, patterns, value) do
     if Value.kind(value) in [nil, :T] do
+      state = Types.open(state, value)
       parts = Types.tuple_parts(value, length(patterns))
       {condition, variables, state} = match_all(state, patterns, parts.values)
       {Term.all([Value.is(:T, value), parts.condition, condition]), variables, state}
@@ -167,7 +168,7 @@ defmodule Sequent.Eval.Pattern do
         {head, tail, State.fact(state, Term.any([empty_or, Term.all([of_type, list?])]))}
 
       _ ->
-        {head, %{tail | known: nil}, state}
+        {head, %{tail | known: nil}, Types.open(state, value)}
     end
   end
 

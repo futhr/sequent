@@ -166,6 +166,121 @@ defmodule Sequent.Types.Form do
   defp number({:op, _, :div, a, b}), do: div(number(a), number(b))
   defp number({:op, _, :rem, a, b}), do: rem(number(a), number(b))
 
+  # -- Telling types apart -----------------------------------------------------------------------
+
+  # Below this depth a type is known by how it was written.
+  @deepest_key 3
+
+  @doc """
+  Something that is equal for equal types, wherever they were written. Two spellings of one type can have different keys.
+
+      iex> program = Sequent.Program.new()
+      iex> typed = fn line -> {{:type, line, :list, [{:type, line, :integer, []}]}, Sequent.Types.Form.scope(:new, A)} end
+      iex> Sequent.Types.Form.key(program, typed.(1)) == Sequent.Types.Form.key(program, typed.(2))
+      true
+  """
+  @spec key(Program.t(), typed()) :: term()
+  def key(program, typed), do: key(program, typed, 0)
+
+  defp key(program, typed, depth) when depth > @deepest_key, do: plain(program, typed)
+
+  defp key(program, typed, depth) do
+    inner = &key(program, &1, depth + 1)
+
+    case of(program, typed) do
+      {:list, element, nonempty?} -> {:list, inner.(element), nonempty?}
+      {:tuple, types} -> {:tuple, Enum.map(types, inner)}
+      {:union, types} -> {:union, Enum.map(types, inner)}
+      form when is_atom(form) or elem(form, 0) in [:literal, :integer, :bits] -> {:form, form}
+      _ -> plain(program, typed)
+    end
+  end
+
+  # A type without its lines. A form has none, and must stay as it is: `{:integer, 0, nil}` is a form with a limit, and not
+  # the number `nil` in line 0.
+  defp plain(_, {:form, _} = typed), do: typed
+
+  # Only the variables count that the type mentions. A scope holds many others, and those hold further scopes.
+  defp plain(program, {type, %{side: side, module: module, variables: variables}}) do
+    bound =
+      for name <- type |> variables_in([]) |> Enum.uniq() |> Enum.sort(),
+          is_map_key(variables, name),
+          do: {name, plain(program, meaning(variables[name]))}
+
+    {without_line(type), {Program.side_of(program, side, module), module, bound}}
+  end
+
+  # A variable that stands for another variable means what that one means.
+  defp meaning({{:var, _, name}, %{variables: variables}}) when is_map_key(variables, name),
+    do: meaning(variables[name])
+
+  defp meaning(typed), do: typed
+
+  defp variables_in({:var, _, name}, found), do: [name | found]
+
+  defp variables_in(type, found) when is_tuple(type),
+    do: type |> Tuple.to_list() |> variables_in(found)
+
+  defp variables_in(types, found) when is_list(types),
+    do: Enum.reduce(types, found, &variables_in/2)
+
+  defp variables_in(_, found), do: found
+
+  defp without_line({kind, _, name, arguments}) when kind in [:type, :user_type],
+    do: {kind, 0, name, without_line(arguments)}
+
+  defp without_line({:remote_type, _, parts}), do: {:remote_type, 0, without_line(parts)}
+
+  defp without_line({kind, _, value}) when kind in [:atom, :integer, :char, :var],
+    do: {kind, 0, value}
+
+  defp without_line(types) when is_list(types), do: Enum.map(types, &without_line/1)
+  defp without_line(other), do: other
+
+  @doc "Does the type contain itself, as a tree does? A list does not count."
+  @spec recursive?(Program.t(), typed()) :: boolean()
+  def recursive?(_, {:form, form}) when is_atom(form), do: false
+
+  def recursive?(program, typed) do
+    key = plain(program, typed)
+
+    Program.remember(program, {:recursive_type, key}, fn ->
+      reaches?(program, parts(program, typed), key, [])
+    end)
+  end
+
+  # So many types are looked at.
+  @most_types 60
+
+  defp reaches?(_, [], _, _), do: false
+
+  defp reaches?(program, [typed | rest], key, seen) do
+    this = plain(program, typed)
+
+    cond do
+      this == key -> true
+      length(seen) > @most_types -> false
+      this in seen -> reaches?(program, rest, key, seen)
+      true -> reaches?(program, parts(program, typed) ++ rest, key, [this | seen])
+    end
+  end
+
+  defp parts(program, typed) do
+    case of(program, typed) do
+      {:list, element, _} ->
+        [element]
+
+      {kind, types} when kind in [:tuple, :union] and is_list(types) ->
+        types
+
+      {:map, named, others} ->
+        Enum.map(named, &elem(&1, 1)) ++ Enum.flat_map(others, &Tuple.to_list/1)
+
+      _ ->
+        []
+    end
+  end
+
   # -- One type inside another -------------------------------------------------------------------
 
   # Two types can both refer to themselves. Below this depth the answer is "not known".

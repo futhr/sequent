@@ -12,6 +12,17 @@ defmodule Sequent.Types do
 
   A map type with named keys says that these keys are there and that their values have these types. It does not
   say that there are no other keys.
+
+  ## Types without an end
+
+  A list can have any length, and a tree any depth. No condition can say all of that. So such a type gets a name: an
+  unknown yes-or-no function that stands for "has this type". Two things are said about it, each for the values that the
+  program takes apart or puts together:
+
+    * a value that has the type has parts that fit;
+    * a value with parts that fit has the type.
+
+  Both hold for the real meaning of the type, so nothing wrong can follow from them.
   """
 
   alias Sequent.Eval.Call
@@ -131,8 +142,27 @@ defmodule Sequent.Types do
 
   @doc "A condition that holds for every value of the type. It may hold for others too."
   @spec assume(State.t(), Form.typed(), Value.t()) :: {Term.t(), State.t()}
-  def assume(state, type, value),
-    do: read(%{state | type_parts: @parts}, type, value, {:assume, 0})
+  def assume(state, type, value), do: read(with_parts(state), type, value, {:assume, 0})
+
+  @doc """
+  Says what is known about the parts of a value, before it is taken apart.
+
+  Nothing happens for a value of which no type with a name is known.
+  """
+  @spec open(State.t(), Value.t()) :: State.t()
+  def open(state, %Value{known: nil} = value) do
+    state.types.members
+    |> Map.get(value.term, %{})
+    |> Enum.reduce(state, fn {_, type}, state ->
+      {_, state} = member(with_parts(state), type, value, {:assume, 0})
+      state
+    end)
+  end
+
+  def open(state, _), do: state
+
+  defp with_parts(state), do: put_types(state, parts: @parts)
+  defp put_types(state, changes), do: %{state | types: Map.merge(state.types, Map.new(changes))}
 
   @doc """
   A condition that holds for a value only if it has the type, and the parts of the type that were not understood.
@@ -141,10 +171,7 @@ defmodule Sequent.Types do
   """
   @spec require(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
   def require(state, type, value) do
-    {condition, inner} =
-      read(%{state | unchecked: [], type_parts: @parts}, type, value, {:require, 0})
-
-    {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
+    checked(state, type, value, :require)
   end
 
   @doc """
@@ -155,10 +182,15 @@ defmodule Sequent.Types do
   """
   @spec goal(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
   def goal(state, type, value) do
-    {condition, inner} =
-      read(%{state | unchecked: [], type_parts: @parts}, type, value, {:goal, 0})
+    checked(state, type, value, :goal)
+  end
 
-    {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
+  defp checked(state, type, value, mode) do
+    {condition, inner} =
+      read(put_types(state, unchecked: [], parts: @parts), type, value, {mode, 0})
+
+    {condition, Enum.reverse(inner.types.unchecked),
+     put_types(inner, unchecked: state.types.unchecked)}
   end
 
   # -- Reading a type ----------------------------------------------------------------------------
@@ -170,7 +202,7 @@ defmodule Sequent.Types do
     {Term.if_then(condition, yes, no), state}
   end
 
-  defp read(state, type, _, {_, depth} = mode) when depth > @deepest or state.type_parts == 0,
+  defp read(state, type, _, {_, depth} = mode) when depth > @deepest or state.types.parts == 0,
     do: not_understood(state, part(type), mode)
 
   defp read(state, type, %Value{known: {:map_of, known}} = value, mode)
@@ -180,11 +212,87 @@ defmodule Sequent.Types do
       else: read_form(state, type, value, mode)
   end
 
+  # Something that was put together here is looked at part by part. Only what is unknown needs the name of its type.
+  defp read(state, type, %Value{known: known} = value, {mode, _} = at)
+       when known == nil or elem(known, 0) == :list_of do
+    named? =
+      case Form.of(state.program, type) do
+        {:list, element, _} -> mode != :assume and not list_known?(state, element, value, mode)
+        _ -> known == nil and Form.recursive?(state.program, type)
+      end
+
+    if named?, do: member(state, type, value, at), else: read_form(state, type, value, at)
+  end
+
   defp read(state, type, value, mode), do: read_form(state, type, value, mode)
 
+  defp list_known?(_, _, %Value{known: {:list_of, {:form, {:made, _, _, _}}}}, mode),
+    do: mode == :goal
+
+  defp list_known?(state, element, %Value{known: {:list_of, known}}, _),
+    do: Form.within?(state.program, known, element)
+
+  defp list_known?(_, _, value, _), do: Value.kind(value) not in [nil, :C]
+
   defp read_form(state, type, value, mode) do
-    state = %{state | type_parts: state.type_parts - 1}
+    state = put_types(state, parts: state.types.parts - 1)
     shape(state, {type, Form.of(state.program, type)}, value, mode)
+  end
+
+  # -- Types with a name -------------------------------------------------------------------------
+
+  # The condition that a value has a type, by the name of the type. What that says about the parts is added once for each
+  # value and each direction, and not for a value inside another one that is being read: `open/2` does that when needed.
+  defp member(state, type, value, {mode, _} = at) do
+    key = Form.key(state.program, type)
+    direction = if mode == :assume, do: :assume, else: :require
+    known = Map.get(state.types.members, value.term, %{})
+    {condition, state} = has_type(state, key, type, value, direction)
+    state = if direction == :require, do: wider(state, known, type, value, condition), else: state
+    done = {key, direction, value.term}
+
+    if key in state.types.open or done in state.types.opened do
+      {condition, state}
+    else
+      outer = state.types.open
+
+      {parts, state} =
+        state
+        |> put_types(open: [key | outer], opened: MapSet.put(state.types.opened, done))
+        |> read_form(type, value, put_elem(at, 0, direction))
+
+      fact =
+        if direction == :assume,
+          do: Term.any([Term.negate(condition), parts]),
+          else: Term.any([Term.negate(parts), condition])
+
+      {condition, state |> put_types(open: outer) |> State.fact(fact)}
+    end
+  end
+
+  # What is assumed is remembered, so that it can be used when the value is taken apart.
+  defp has_type(state, key, type, value, direction) do
+    {condition, state} = State.apply_unknown(state, {:type, key}, :Bool, [value.term])
+    known = Map.get(state.types.members, value.term, %{})
+
+    if direction == :assume and not is_map_key(known, key) do
+      members = Map.put(state.types.members, value.term, Map.put(known, key, type))
+      {condition, put_types(state, members: members)}
+    else
+      {condition, state}
+    end
+  end
+
+  # A value of a narrower type has this one too.
+  defp wider(state, known, type, value, condition) do
+    for {key, narrow} <- known,
+        narrow != type,
+        Form.within?(state.program, narrow, type),
+        reduce: state do
+      state ->
+        {has_narrow, state} = State.apply_unknown(state, {:type, key}, :Bool, [value.term])
+        State.fact(state, Term.any([Term.negate(has_narrow), condition]))
+    end
   end
 
   defp shape(state, {_, {:union, types}}, value, mode) do
@@ -210,10 +318,14 @@ defmodule Sequent.Types do
     {Value.same(value, literal), state}
   end
 
-  defp shape(state, {_, {:list, element, nonempty?}}, value, mode) do
+  defp shape(state, {_, {:list, element, nonempty?}}, value, {mode, _} = at) do
     empty = if nonempty?, do: false, else: Value.is(:N, value)
-    {condition, state} = list(state, element, value, mode)
-    {Term.any([empty, condition]), state}
+    {condition, state} = list(state, element, value, at)
+
+    {name, state} =
+      if mode == :assume, do: named_list(state, element, value), else: {true, state}
+
+    {Term.all([name, Term.any([empty, condition])]), state}
   end
 
   defp shape(state, {_, {:tuple, types}}, value, mode), do: tuple(state, types, value, mode)
@@ -238,8 +350,13 @@ defmodule Sequent.Types do
   defp not_understood(state, _, {:assume, _}), do: {true, state}
 
   defp not_understood(state, part, _) do
-    unchecked = if part in state.unchecked, do: state.unchecked, else: [part | state.unchecked]
-    {false, %{state | unchecked: unchecked}}
+    {false, note_unchecked(state, part)}
+  end
+
+  defp note_unchecked(state, part) do
+    if part in state.types.unchecked,
+      do: state,
+      else: put_types(state, unchecked: [part | state.types.unchecked])
   end
 
   # -- Types without parts -----------------------------------------------------------------------
@@ -421,12 +538,16 @@ defmodule Sequent.Types do
 
   # -- Lists -------------------------------------------------------------------------------------
 
-  # As an assumption, the type is said of the first two elements. The rest is remembered in the value, and said
-  # when a pattern takes the list apart.
+  # As an assumption, the type is said of the first two elements. The rest is remembered in the value and by the name of
+  # the type, and said when a pattern takes the list apart.
   defp list(state, element, value, {:assume, depth} = mode) do
-    head = typed(state.program, element, Term.field(:hd, value.term))
-    tail = Value.new(Term.field(:tl, value.term))
-    {first, state} = read(state, element, %{head | known: nil}, deeper(mode, value))
+    {head, tail} =
+      case value.known do
+        {:cons, head, tail} -> {head, tail}
+        _ -> {Value.new(Term.field(:hd, value.term)), Value.new(Term.field(:tl, value.term))}
+      end
+
+    {first, state} = read(state, element, head, deeper(mode, value))
 
     {rest, state} =
       if depth < 2 * @step_unknown,
@@ -437,12 +558,12 @@ defmodule Sequent.Types do
             tail,
             {:assume, depth + 2 * @step_unknown}
           ),
-        else: {Term.any([Value.is(:N, tail), Value.is(:C, tail)]), state}
+        else: named_list(state, element, tail)
 
     {Term.all([Value.is(:C, value), first, rest]), state}
   end
 
-  # As a goal, the list has to be known to its end, or to be known as a list of this very type.
+  # As a goal, the list is known to its end, or known as a list of this very type, or it has the type by its name.
   defp list(state, element, value, mode) do
     case value.known do
       {:cons, head, tail} ->
@@ -463,12 +584,32 @@ defmodule Sequent.Types do
       {:list_of, known} ->
         if Form.within?(state.program, known, element),
           do: {Value.is(:C, value), state},
-          else: not_understood(state, {:type, 0, :list, [part(element)]}, mode)
+          else: list_parts(state, element, value, mode)
 
       _ ->
-        if Value.kind(value) in [nil, :C, :N],
-          do: not_understood(state, {:type, 0, :list, [part(element)]}, mode),
+        if Value.kind(value) in [nil, :C],
+          do: list_parts(state, element, value, mode),
           else: {false, state}
+    end
+  end
+
+  # This is what `member/4` says about a list. If the answer stays open, the type of the list is what was missing.
+  defp list_parts(state, element, value, mode) do
+    state = note_unchecked(state, {:type, 0, :list, [part(element)]})
+    head = Value.new(Term.field(:hd, value.term))
+    tail = Value.new(Term.field(:tl, value.term))
+    {first, state} = read(state, element, head, deeper(mode, value))
+    {rest, state} = read(state, {:form, {:list, element, false}}, tail, mode)
+    {Term.all([Value.is(:C, value), first, rest]), state}
+  end
+
+  # What was put together here needs no name, because all of its parts are looked at.
+  defp named_list(state, element, value) do
+    if Value.kind(value) == nil do
+      type = {:form, {:list, element, false}}
+      has_type(state, Form.key(state.program, type), type, value, :assume)
+    else
+      {Term.any([Value.is(:N, value), Value.is(:C, value)]), state}
     end
   end
 

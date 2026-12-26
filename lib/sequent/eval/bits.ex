@@ -190,7 +190,7 @@ defmodule Sequent.Eval.Bits do
 
   defp literal(state, text, value) do
     {text, state} = State.literal(state, text)
-    {Value.same(value, text), %{}, state}
+    {Value.same(value, text), %{}, State.note_empty(state, value, text)}
   end
 
   # `"text" <> rest` against something that starts with known text.
@@ -244,7 +244,22 @@ defmodule Sequent.Eval.Bits do
       end)
 
     variables = Map.new(variables)
+    state = rest_length(state, segments, condition, variables, length)
     {condition, variables, whole_text(state, segments, condition, variables, value)}
+  end
+
+  # The rest is as long as the whole without the segments before it.
+  defp rest_length(state, segments, condition, variables, length) do
+    {last, first} = List.pop_at(segments, -1)
+    sizes = Enum.map(first, &bytes/1)
+
+    with true <- text?(last) and Enum.all?(sizes),
+         {:ok, rest} <- Map.fetch(variables, variable(last.value)) do
+      whole = {:+, [{:blen, [Term.field(:b, rest.term)]}, Enum.sum(sizes)]}
+      State.fact(state, Term.any([Term.negate(condition), Term.equal(length, whole)]))
+    else
+      _ -> state
+    end
   end
 
   # Whole bytes that are only named fit whenever the length does.

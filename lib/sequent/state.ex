@@ -54,8 +54,7 @@ defmodule Sequent.State do
     closures: %{},
     made: [],
     too_big: MapSet.new(),
-    unchecked: [],
-    type_parts: 0
+    types: %{unchecked: [], parts: 0, open: [], opened: MapSet.new(), members: %{}}
   ]
 
   @typedoc """
@@ -102,7 +101,9 @@ defmodule Sequent.State do
       a library function;
     * `closures`, `made` - the places where anonymous functions were made, and those that were made;
     * `too_big` - functions that did not fit into `call_fuel`;
-    * `unchecked`, `type_parts` - parts of a declared type that were not understood, and how many may still be read.
+    * `ends`, `calls` - the functions that were taken to return, and the calls of project functions that were not followed;
+    * `types` - what `Sequent.Types` notes: parts of a type that were not understood, how many may still be read, the types
+      that are being read, and the values of which a type is known.
   """
   @type t :: %__MODULE__{}
 
@@ -545,6 +546,16 @@ defmodule Sequent.State do
   @spec note_key(t(), Value.t()) :: t()
   def note_key(state, key), do: fact(state, {:=, [{:select, [:nomap, key.term]}, :none]}, :maps)
 
+  @doc "States that only the empty binary has the length 0, when a value is compared with it."
+  @spec note_empty(t(), Value.t(), Value.t()) :: t()
+  def note_empty(state, %Value{known: nil} = value, %Value{known: {:literal, ""}} = empty) do
+    length = {:=, [{:blen, [Term.field(:b, value.term)]}, 0]}
+    same = Value.same(value, empty)
+    fact(state, Term.any([Term.negate(Value.is(:B, value)), Term.negate(length), same]))
+  end
+
+  def note_empty(state, _, _), do: state
+
   @doc "States that equal contents mean equal maps, for a map that came from outside."
   @spec note_map(t(), Value.t()) :: t()
   def note_map(state, %Value{known: {:map_of, _}} = value),
@@ -745,6 +756,6 @@ defmodule Sequent.State do
   defp known_either(_, same, same), do: same.known
 
   defp known_either(condition, yes, no) do
-    if yes.known != nil and no.known != nil, do: {:either, condition, yes, no}
+    if yes.known != nil or no.known != nil, do: {:either, condition, yes, no}
   end
 end

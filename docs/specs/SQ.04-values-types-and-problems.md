@@ -62,9 +62,12 @@ it counts as not met. That makes the goal stronger, which again can only cost a 
   `:ok` keeps the type `:ok | hidden()`, whatever `hidden()` is.
 - **SQ04-R9** A type that is narrower than its base, such as `pos_integer()`, `0..5` or a struct
   field, is a condition. Every range and every alternative of a union is kept.
-- **SQ04-R10** A list type of any length is a predicate with one equation for the empty list and one
-  for a cell. Induction can use it. Reading it only to a fixed depth is allowed for assumptions,
-  not for goals.
+- **SQ04-R10** A type whose values have no greatest depth, such as a list or a tree, gets a name: an
+  unknown yes-or-no function that means "has this type". For each value that the program takes
+  apart or builds, two facts are added. A value of the type has parts that fit, and a value whose
+  parts fit has the type. Both are true of the real type, so they can be used as assumptions and
+  in goals. Two types share a name only if they are the same type, and a limit or an argument
+  that differs far inside is a difference.
 - **SQ04-R11** A map type whose keys are all strings or integers is never a struct. `map()` may be one. A type
   with named keys, such as `%{name: String.t()}`, says that these keys are there and that their values fit. Other
   keys are allowed, as an assumption and as a goal, because Elixir code rarely means to forbid them.
@@ -73,9 +76,8 @@ it counts as not met. That makes the goal stronger, which again can only cost a 
 - **SQ04-R13** A type variable without a bound is "anything" as an assumption, and not met as a goal. With a
   bound, the bound is used.
 - **SQ04-R14** Named types are followed to their definition, also in other modules. A type that is not
-  found, that is `@opaque` in another module, or that refers to itself in any way but through a
-  list tail, is "anything" as an assumption, and not met as a goal. A type that refers to itself is still read as
-  deep as a known value goes.
+  found, or that is `@opaque` in another module, is "anything" as an assumption, and not met as a
+  goal. At most 200 parts of a type are read for one value. What is left over counts as not read.
 - **SQ04-R15** `String.t()` and `binary()` are both "a binary". Valid UTF-8 is never assumed.
   `bitstring()` is wider than `binary()`.
 - **SQ04-R16** All types pass through one internal form, filled from `@spec`. The signatures that newer
@@ -118,7 +120,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T5 | Claims about known values are answered with no engine installed | R6 |
 | SQ04-T6 | Each form of type as an assumption: every generated value of the type satisfies it | R7 R11 R13 R14 R15 |
 | SQ04-T7 | Each form of type as a goal: a function that breaks it slightly is never proved to keep it | R8 R9 R10 R12 R14 R15 |
-| SQ04-T8 | A list of 1,000 elements whose last one breaks the type | R10 |
+| SQ04-T8 | Functions on lists and trees that break their type at one place, some of them far inside, and twins that do not | R10 R14 |
 | SQ04-T9 | A second source of types, written for the test, gives the same answers | R16 |
 | SQ04-T10 | A closed problem stays closed when all facts are kept | R17 |
 | SQ04-T11 | Atoms, strings, function and variable names made of engine syntax | R18 |
