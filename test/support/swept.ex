@@ -82,8 +82,8 @@ defmodule Sequent.Test.Swept do
   end
 
   # Raising is the point of these two, so only the second claim is asked.
-  @spec skip_half_fetch!(%{optional(atom()) => integer()}, atom()) :: integer()
-  def skip_half_fetch!(map, key), do: Map.fetch!(map, key)
+  @spec skip_sure_fetch!(%{optional(atom()) => integer()}, atom()) :: integer()
+  def skip_sure_fetch!(map, key), do: Map.fetch!(map, key)
 
   @spec skip_sure_stop(atom()) :: no_return()
   def skip_sure_stop(reason), do: raise(ArgumentError, "stopped: #{reason}")

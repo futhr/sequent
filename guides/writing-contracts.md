@@ -173,6 +173,25 @@ An expression has to return. If a contract itself raises for some value, it does
 module is not ready for that, write `use Sequent, check: :contracts`. Then only what you wrote is checked. Functions whose name ends in
 `!` may raise and are not asked about it.
 
+## Errors that are meant
+
+Some functions raise on purpose. A name that ends in `!` says so, and then nobody asks whether the function raises. For all others, name the
+exception:
+
+```elixir
+defmodule Prices do
+  use Sequent
+
+  @raises ArgumentError
+  @spec per_piece(integer(), integer()) :: integer()
+  def per_piece(_, 0), do: raise(ArgumentError, "there has to be at least one piece")
+  def per_piece(total, pieces), do: div(total, pieces)
+end
+```
+
+The claim is now that `per_piece/2` raises only `ArgumentError`. Without the first clause it would be refuted, because `div(1, 0)` raises an
+`ArithmeticError`. Several exceptions go into a list, as in `@raises [ArgumentError, KeyError]`.
+
 ## When you want no proof
 
 `@trusted "the table was checked by hand"` above a function says: take it for granted. The text is the reason, and there has to be one. The

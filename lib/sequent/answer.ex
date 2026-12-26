@@ -31,6 +31,7 @@ defmodule Sequent.Answer do
     sites: [],
     unknowns: [],
     assumptions: [],
+    except: [],
     runs: nil,
     time: 0
   ]
@@ -115,6 +116,7 @@ defmodule Sequent.Answer do
           sites: [State.site()],
           unknowns: [State.unknown()],
           assumptions: [assumption()],
+          except: [module()],
           runs: runs() | nil,
           time: non_neg_integer()
         }

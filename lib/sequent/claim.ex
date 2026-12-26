@@ -70,11 +70,24 @@ defmodule Sequent.Claim do
       Engine.certified?(session, problem.text, reference: problem.reference)
   end
 
-  @doc "Does the code that was read always return?"
-  @spec returns(session(), State.t(), Answer.claim()) :: {Answer.t(), session()}
-  def returns(session, state, claim) do
+  @doc """
+  Does the code that was read always return?
+
+  A place for which `allowed?` says yes does not count. There something is raised on purpose, so the answer is about all other
+  ways not to return.
+  """
+  @spec returns(session(), State.t(), Answer.claim(), (State.site() -> boolean())) ::
+          {Answer.t(), session()}
+  def returns(session, state, claim, allowed? \\ fn _ -> false end) do
     answer = %Answer{claim: claim, verdict: :proved, assumptions: assumptions(state)}
 
+    case Enum.split_with(state.sites, allowed?) do
+      {[], _} -> always(session, state, answer)
+      {_, others} -> by_site(session, %{state | sites: others}, answer, :open)
+    end
+  end
+
+  defp always(session, state, answer) do
     case holds(session, state, Term.negate(state.raised)) do
       {:proved, session} ->
         {conditional(answer), session}

@@ -107,9 +107,10 @@ unknown  Card.screen/1 never raises                           lib/card.ex:48
 - **SQ09-R13** The sweep is a report, not a gate. Its exit code is 0 unless `--strict` is given.
 - **SQ09-R14** A function that may raise is listed with its sites, and each site is asked about alone.
   Sites that turn out to be unreachable are left out.
-- **SQ09-R15** "Never raises" is not asked where raising is the point: names that end in `!`, functions
-  whose `@spec` says `no_return()`, and those with `@raises` for that error. Functions that the
-  compiler adds are left out of the sweep.
+- **SQ09-R15** "Never raises" is not asked where raising is the point: names that end in `!`, and functions
+  whose `@spec` says `no_return()`. With `@raises` the claim is that nothing else is raised. In all three
+  cases, what is raised on purpose does not keep "keeps its `@spec`" from being `proved`. Functions that
+  the compiler adds are left out of the sweep.
 
 ### The caller handles every answer
 

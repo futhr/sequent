@@ -36,6 +36,7 @@ defmodule Sequent do
   | `law name(x :: type), requires: expr do ... end` | the same, for the values that pass a condition |
   | `law name(x :: type), uses: [:other] do ... end` | the same, proved with the help of other laws of this module |
   | `defghost name(x), do: expr` | a helper for contracts and laws |
+  | `@raises SomeError` | the function may raise this one on purpose, or one of a list; "never raises" is then about all others |
   | `@trusted "reason"` | no proof for the next function; what relies on it is `proved_if` |
 
   An expression holds only if it returns exactly `true`. If it raises, runs forever, or returns something else, it does
@@ -64,7 +65,7 @@ defmodule Sequent do
     * `check: :contracts` - ask only what is written. Otherwise each public function with a `@spec` is also asked whether it
       can raise, and whether it keeps its `@spec`;
     * `at: false` - do not replace `@`, for modules in which another library does. Write `requires expr` and `ensures expr`
-      instead, and `trusted "reason"`.
+      instead, `raises SomeError`, and `trusted "reason"`.
   """
 
   @doc false

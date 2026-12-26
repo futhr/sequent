@@ -267,7 +267,7 @@ defmodule Sequent.Primitives.Lists do
         elem(continue, 0),
         &reduce_while(&1, rest, elem(continue, 1), function),
         fn state ->
-          {State.nothing(), State.raise_if(state, true, {:no_clause, :case})}
+          {State.nothing(), State.raise_if(state, true, {:raises, {Enum, :reduce_while, 3}})}
         end
       )
     end)

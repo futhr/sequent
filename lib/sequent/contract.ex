@@ -21,7 +21,7 @@ defmodule Sequent.Contract do
   @enforce_keys [:kind, :module, :name, :arity, :index, :function, :line]
   defstruct [:kind, :module, :name, :arity, :index, :function, :line, :text]
 
-  @type kind :: :requires | :ensures | :trusted | :law | :law_requires | :law_uses
+  @type kind :: :requires | :ensures | :raises | :trusted | :law | :law_requires | :law_uses
 
   @typedoc """
   Something that was written. `name` and `arity` are those of the function or the law, `function` is where its expression is
@@ -109,6 +109,16 @@ defmodule Sequent.Contract do
         do: name
   end
 
+  @doc "The exceptions that a function may raise on purpose, as its `@raises` says."
+  @spec raises(Program.t(), Program.function_id()) :: [module()]
+  def raises(program, function) do
+    for %{function: kept} <- of(program, function, :raises),
+        {_, [], [], modules} <- Program.clauses(program, kept),
+        module <- last(modules),
+        uniq: true,
+        do: module
+  end
+
   defp last({:__block__, _, expressions}), do: List.last(expressions)
   defp last(expression), do: expression
 
@@ -164,7 +174,7 @@ defmodule Sequent.Contract do
     {attribute, imported} =
       if Keyword.get(opts, :at, true),
         do: {with_attribute(), always},
-        else: {nil, [requires: 1, ensures: 1, trusted: 1] ++ always}
+        else: {nil, [requires: 1, ensures: 1, raises: 1, trusted: 1] ++ always}
 
     quote do
       unquote(attribute)
@@ -212,6 +222,8 @@ defmodule Sequent.Contract do
   defmacro requires(expression), do: wait(:requires, [line: __CALLER__.line], expression)
   @doc false
   defmacro ensures(expression), do: wait(:ensures, [line: __CALLER__.line], expression)
+  @doc false
+  defmacro raises(exceptions), do: wait(:raises, [line: __CALLER__.line], exceptions)
   @doc false
   defmacro trusted(reason), do: wait(:trusted, [line: __CALLER__.line], reason)
 
@@ -444,17 +456,41 @@ defmodule Sequent.Contract do
     kept = kept_name(contract.kind, contract.name, contract.arity, contract.index)
     line = contract.meta[:line] || env.line
 
-    if contract.kind == :trusted do
-      if not is_binary(expression),
-        do: error(env, contract.meta, "@trusted needs a reason, as text.")
+    if contract.kind != :trusted, do: check_spec(env, contract)
+    kept_contract(contract.kind, env, contract, expression, clauses, {kept, line})
+  end
 
-      keep(kept, [], expression, line)
-    else
-      check_spec(env, contract)
-      names = names(env, contract, expression, clauses)
-      result = if contract.kind == :ensures, do: [{:result, [line: line], nil}], else: []
-      keep(kept, Enum.map(names, &{&1, [line: line], nil}) ++ result, expression, line)
+  defp kept_contract(:trusted, env, contract, reason, _, {kept, line}) do
+    if not is_binary(reason),
+      do: error(env, contract.meta, "@trusted needs a reason, as text.")
+
+    keep(kept, [], reason, line)
+  end
+
+  defp kept_contract(:raises, env, contract, expression, _, {kept, line}) do
+    modules = expression |> List.wrap() |> Enum.map(&Macro.expand(&1, env))
+
+    for module <- modules, not exception?(module) do
+      error(
+        env,
+        contract.meta,
+        "@raises takes an exception or a list of them, as in `@raises ArgumentError`. " <>
+          "`#{Macro.to_string(module)}` is none."
+      )
     end
+
+    keep(kept, [], modules, line)
+  end
+
+  defp kept_contract(kind, env, contract, expression, clauses, {kept, line}) do
+    names = names(env, contract, expression, clauses)
+    result = if kind == :ensures, do: [{:result, [line: line], nil}], else: []
+    keep(kept, Enum.map(names, &{&1, [line: line], nil}) ++ result, expression, line)
+  end
+
+  defp exception?(module) do
+    is_atom(module) and match?({:module, _}, Code.ensure_compiled(module)) and
+      function_exported?(module, :exception, 1)
   end
 
   defp check_spec(env, %{name: name, arity: arity} = contract) do

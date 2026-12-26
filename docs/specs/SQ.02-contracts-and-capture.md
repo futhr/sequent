@@ -145,6 +145,10 @@ end
   effects could break it.
 - **SQ02-R21** A function can have several `@requires` and `@ensures`. All `@requires` have to hold. Each `@ensures` is a claim with an
   answer of its own. Others may lean on what a function ensures only when all of its `@ensures` are proved.
+- **SQ02-R22** `@raises` takes an exception or a list of them, and any other value is a compile error. A
+  place in the code counts as meant only when it is known exactly which exception is raised there:
+  `raise` with an exception that the code names, and what the VM raises when no clause fits, a key is
+  missing or a calculation fails. A `throw`, an `exit`, and a call that is not understood never count.
 
 ## Evidence
 
@@ -186,6 +190,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | SQ02-T14 | An assumption that is missing from the file fails the check | R19 |
 | SQ02-T15 | Laws about any function: the same twice, its declared result, an input that it does not take | R20 |
 | SQ02-T16 | Of two `@ensures`, one is wrong, first or last: each gets its own answer, and nothing leans on the function | R21 |
+| SQ02-T17 | Functions that raise what they say, and others that raise something else: earlier, in place of it, in the library, or by `throw`. The table of exceptions is compared with the VM | R22 |
 
 ## Not planned
 

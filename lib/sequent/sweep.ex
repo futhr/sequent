@@ -16,6 +16,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Contract
   alias Sequent.Engine
   alias Sequent.Engine.Session
+  alias Sequent.Errors
   alias Sequent.Eval.Call
   alias Sequent.Program
   alias Sequent.Specs
@@ -161,46 +162,67 @@ defmodule Sequent.Sweep do
     {answer, session}
   end
 
+  @doc """
+  What is asked about a function. Where raising is the point, that is no question, unless `@raises` says which exceptions
+  are meant.
+  """
+  @spec claims(Program.t(), Program.function_id()) :: [:never_raises | :keeps_spec]
+  def claims(program, function) do
+    if Contract.raises(program, function) == [] and raises_on_purpose?(program, function),
+      do: [:keeps_spec],
+      else: [:never_raises, :keeps_spec]
+  end
+
   @doc "Answers the claims about one function, or about one with a general `@spec` for the types at hand."
   @spec check(Program.t(), Specs.id(), Claim.session(), keyword()) ::
           {[Answer.t()], Claim.session()}
   def check(program, id, session, opts \\ []) do
-    function = Generic.function(id)
-
-    claims =
-      if raises_on_purpose?(program, function),
-        do: [:keeps_spec],
-        else: [:never_raises, :keeps_spec]
-
-    check(program, id, claims, session, opts)
+    check(program, id, claims(program, Generic.function(id)), session, opts)
   end
 
   defp check(program, id, claims, session, opts) do
     function = Generic.function(id)
+    except = Contract.raises(program, function)
 
     {answers, session} =
       program
       |> Generic.signatures(id)
       |> Enum.map_reduce(Session.forgive(session), fn signature, session ->
-        failures = real_failures(program, function, signature, opts)
+        failures = real_failures(program, function, signature, except, opts)
 
         settings = [
           generic_specs: id != function,
           trust_ensures: Keyword.get(opts, :ensured, false)
         ]
 
-        silent? = not Keyword.get(opts, :no_result_needed, false) and silent?(failures.runs)
-        asked = %{function: function, claims: claims, settings: settings, silent?: silent?}
+        result? = not Keyword.get(opts, :no_result_needed, false)
+
+        asked = %{
+          function: function,
+          claims: claims,
+          settings: settings,
+          result?: result?,
+          silent?: result? and silent?(failures.runs),
+          on_purpose: on_purpose(except, claims)
+        }
+
         read(program, asked, signature, failures, session)
       end)
 
     answers =
       for claim <- claims do
-        answers |> Enum.map(& &1[claim]) |> together() |> located(program, function)
+        answer = answers |> Enum.map(& &1[claim]) |> together() |> located(program, function)
+        if claim == :never_raises, do: %{answer | except: except}, else: answer
       end
 
     {answers, session}
   end
+
+  # The places where something is raised as it should be.
+  defp on_purpose([], claims),
+    do: if(:never_raises in claims, do: fn _ -> false end, else: &Errors.sure?/1)
+
+  defp on_purpose(except, _), do: &(Errors.of(&1) in except)
 
   defp silent?(%{tried: tried, returned: 0}) when tried > 0, do: true
   defp silent?(_), do: false
@@ -283,7 +305,7 @@ defmodule Sequent.Sweep do
     {strict, session} = ask(program, asked, signature, false, session)
 
     # Whether a `@spec` is kept can be known without knowing that the function returns.
-    enough = if asked.claims == [:keeps_spec], do: [:proved, :proved_if_returns], else: [:proved]
+    enough = if asked.result?, do: [:proved], else: [:proved, :proved_if_returns]
 
     if Enum.all?(strict, fn {_, answer} -> answer.verdict in enough end) do
       {strict, session}
@@ -356,8 +378,8 @@ defmodule Sequent.Sweep do
     {value, state} = Call.read(state, function, arguments)
 
     {returns, session} =
-      if :never_raises in asked.claims,
-        do: Claim.returns(session, state, claim(:never_raises, function)),
+      if asked.result?,
+        do: Claim.returns(session, state, claim(:never_raises, function), asked.on_purpose),
         else: {unknown(asked, :open, nil).keeps_spec, session}
 
     {fits, unchecked, state} = Types.goal(state, {result, scope}, value)
@@ -396,19 +418,22 @@ defmodule Sequent.Sweep do
   # -- Running it --------------------------------------------------------------------------------
 
   # The first real failure for each claim, made smaller.
-  defp real_failures(program, function, signature, opts) do
+  defp real_failures(program, function, signature, except, opts) do
     case Trial.run(program, function, signature, Keyword.get(opts, :runs, @runs), opts[:peer]) do
       nil ->
         %{runs: nil}
 
       trial ->
         %{
-          never_raises: Trial.example(program, trial, &match?({:raised, _, _}, &1)),
+          never_raises: Trial.example(program, trial, &raises?(&1, except)),
           keeps_spec: Trial.example(program, trial, &breaks_spec?(program, trial.result, &1)),
           runs: Trial.counts(trial)
         }
     end
   end
+
+  defp raises?({:raised, _, _} = outcome, except), do: not Errors.raised?(outcome, except)
+  defp raises?(_, _), do: false
 
   defp breaks_spec?(program, type, {:returned, value}),
     do: Member.of?(program, value, type) == false

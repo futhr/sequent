@@ -175,7 +175,7 @@ defmodule Sequent.Primitives.Maps do
           State.raise_if(
             state,
             Term.all([Term.negate(missing), Term.negate(pair)]),
-            {:no_clause, :case}
+            {:raises, {Access, :get, 3}}
           )
 
         State.choose(state, missing, default, value)

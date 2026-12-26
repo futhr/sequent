@@ -124,7 +124,8 @@ nine tenths of what the typed prototype reached.
 - [x] Answers of earlier runs, for modules and for single questions, and reading only the modules that changed.
 - [ ] `--watch`, `--explain`, `Sequent.ExUnit`.
 - [ ] The caller handles every answer.
-- [ ] `@raises` for functions that raise on purpose, and `@example` for rare inputs.
+- [x] `@raises` for functions that raise on purpose.
+- [ ] `@example` for rare inputs.
 
 **Exit test:** on one public library, an edit gets final verdicts within 200 ms (median over 50 edits
 from its history). Three people who are new to the tool each sort ten messages, drawn at random, into

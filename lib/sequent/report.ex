@@ -162,7 +162,7 @@ defmodule Sequent.Report do
   def claim(program, answer, accepted \\ nil) do
     lines = written(answer) ++ claim_lines(program, answer.verdict, answer)
     reason = if accepted, do: ["Accepted: #{accepted}"], else: []
-    entry(answer.verdict, title(answer.claim), place(answer), lines ++ reason)
+    entry(answer.verdict, title(answer.claim, answer.except), place(answer), lines ++ reason)
   end
 
   @doc """
@@ -172,10 +172,17 @@ defmodule Sequent.Report do
       "Shop.total/1 keeps its @ensures"
       iex> Sequent.Report.title({:law, {Shop, :adds_up, 2}})
       "law adds_up in Shop"
+      iex> Sequent.Report.title({:never_raises, {Shop, :price, 1}}, [KeyError, ArgumentError])
+      "Shop.price/1 raises only KeyError or ArgumentError"
   """
-  @spec title(Answer.claim()) :: String.t()
-  def title({:law, {module, name, _}}), do: "law #{name} in #{inspect(module)}"
-  def title({kind, function}), do: "#{Message.function(function)} #{words(kind)}"
+  @spec title(Answer.claim(), [module()]) :: String.t()
+  def title(claim, except \\ [])
+  def title({:law, {module, name, _}}, _), do: "law #{name} in #{inspect(module)}"
+
+  def title({:never_raises, function}, [_ | _] = except),
+    do: "#{Message.function(function)} raises only #{Enum.map_join(except, " or ", &inspect/1)}"
+
+  def title({kind, function}, _), do: "#{Message.function(function)} #{words(kind)}"
 
   defp words(:never_raises), do: "never raises"
   defp words(:keeps_spec), do: "keeps its @spec"
@@ -471,6 +478,7 @@ defmodule Sequent.Report do
       text: if(answer.about, do: answer.about.text),
       verdict: answer.verdict,
       kind: answer.kind,
+      except: Enum.map(answer.except, &inspect/1),
       accepted: accepted,
       file: answer.file,
       line: answer.line,

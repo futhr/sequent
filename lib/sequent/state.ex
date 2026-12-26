@@ -85,9 +85,15 @@ defmodule Sequent.State do
 
   @typedoc """
   A place that may fail, the condition under which it is the first to fail, and what goes wrong. `cause` is the condition
-  that was given to `raise_if/3`.
+  that was given to `raise_if/3`. `written_in` is the module whose code was being read, which can be one of the library.
   """
-  @type site :: %{when: Term.t(), reason: term(), at: position(), cause: Term.t()}
+  @type site :: %{
+          when: Term.t(),
+          reason: term(),
+          at: position(),
+          cause: Term.t(),
+          written_in: module()
+        }
 
   @typedoc "A function that is being read, its arguments and how large they were, and where it was called."
   @type frame :: %{
@@ -742,7 +748,8 @@ defmodule Sequent.State do
       when: Term.all([Term.negate(earlier), condition | state.path]),
       reason: reason,
       at: position(state),
-      cause: cause
+      cause: cause,
+      written_in: state.module
     }
 
     {raised, state} = name(state, Term.any([state.raised, condition]), :Bool)
