@@ -113,7 +113,7 @@ safe, but left 81% of the pure functions unread
 | Maps | Known key by key. Two maps with the same content are equal. Of a key written twice, the last one counts |
 | Structs | Maps with a `:__struct__` key. A pattern checks the name, never the field types |
 | Binaries | Literal text, length and identity. A pattern on bytes may match. What it binds has the kind and the range of its segment |
-| `for` | Followed when every list in it is known. Otherwise unknown contents, same input, same answer; still a list, when there is no `into` or `reduce` |
+| `for` | Followed when every list in it is known. Otherwise it is the call of `Enum.map/2`, `Enum.flat_map/2` or `Enum.reduce/3` that it stands for. With another `into:` than a list or an empty map, or with a binary to go through, it is not understood |
 | Anonymous functions | Known by content, captured values and the place where they are written. Opened when called |
 | `try` | The body and the handlers are read. Which kind of failure it was is known for a `throw`, an `exit`, and errors of the VM. `after` always runs. No handler ends a call that runs forever, so a `try` around an unknown call may not return |
 | `receive` | A question to the outside world |

@@ -271,12 +271,12 @@ defmodule Sequent.Eval do
     kind = collects(options)
 
     # Reading the loop step by step needs all its lists. Otherwise the state from before is used again.
-    case kind && comprehension(state, steps, options[:do]) do
+    case kind in [:list, :map] && comprehension(state, steps, options[:do]) do
       {elements, inner} ->
         {result, inner} = collect(inner, kind, Enum.reverse(elements))
         {result, %{inner | env: state.env}}
 
-      nil ->
+      _ ->
         open_comprehension(state, kind, steps, code)
     end
   end
@@ -507,6 +507,7 @@ defmodule Sequent.Eval do
       [] -> :list
       [into: []] -> :list
       [into: {:%{}, _, []}] -> :map
+      [reduce: start] -> {:reduce, start}
       _ -> nil
     end
   end
@@ -535,6 +536,9 @@ defmodule Sequent.Eval do
       kind == :list ->
         expr(state, as_calls(steps, body))
 
+      match?({:reduce, _}, kind) ->
+        expr(state, as_steps(steps, elem(kind, 1), body))
+
       pure?.() ->
         {list, state} = expr(state, as_calls(steps, body))
         Call.named(state, {state.side, :maps, :from_list, 1}, [list])
@@ -561,6 +565,34 @@ defmodule Sequent.Eval do
   end
 
   defp as_calls([], body), do: [body]
+
+  # With `:reduce`, each generator is a call of `Enum.reduce/3` that starts with what there is so far. An element that does not
+  # fit, or that a filter leaves out, changes nothing.
+  @so_far {:sequent_so_far, [], nil}
+  defp as_steps([{:<-, _, [pattern, list]} | rest], start, clauses) do
+    step = {:->, [], [with_so_far(pattern), as_steps(rest, @so_far, clauses)]}
+    other = {:->, [], [[{:_, [], nil}, @so_far], @so_far]}
+
+    steps =
+      if match?({name, _, context} when is_atom(name) and is_atom(context), pattern),
+        do: [step],
+        else: [step, other]
+
+    {{:., [], [Enum, :reduce]}, [], [list, start, {:fn, [], steps}]}
+  end
+
+  defp as_steps([filter | rest], start, clauses) do
+    left_out = [{:when, [], [{:sequent_kept, [], nil}, falsy({:sequent_kept, [], nil})]}]
+    kept = {:->, [], [[{:_, [], nil}], as_steps(rest, start, clauses)]}
+    {:case, [], [filter, [do: [{:->, [], [left_out, start]}, kept]]]}
+  end
+
+  defp as_steps([], start, clauses), do: {:case, [], [start, [do: clauses]]}
+
+  defp with_so_far({:when, meta, [pattern, guard]}),
+    do: [{:when, meta, [pattern, @so_far, guard]}]
+
+  defp with_so_far(pattern), do: [pattern, @so_far]
 
   defp falsy(value) do
     is = fn literal -> {{:., [], [:erlang, :"=:="]}, [], [value, literal]} end
