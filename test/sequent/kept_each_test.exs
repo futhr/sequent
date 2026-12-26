@@ -46,6 +46,12 @@ defmodule Sequent.KeptEachTest do
     end
     """,
     text: "defmodule Depot.Text do\n  def text, do: :late\nend",
+    order: """
+    defmodule Depot.Order do
+      def compare(a, b), do: if(a < b, do: :lt, else: :gt)
+      def order, do: __MODULE__
+    end
+    """,
     basket: """
     defmodule Depot.Basket do
       alias Depot.Price
@@ -76,6 +82,15 @@ defmodule Sequent.KeptEachTest do
       def late(x) do
         if x > 5, do: raise(Depot.Late, module: Depot.Text)
         :ok
+      end
+
+      @spec joined([Price.t()]) :: String.t()
+      def joined(prices), do: Enum.join(prices, ",")
+
+      @spec sorted([integer()]) :: [integer()]
+      def sorted(list) do
+        order = Depot.Order.order()
+        Enum.sort(list, order)
       end
 
       @spec pairs([Price.t()]) :: non_neg_integer()
@@ -160,7 +175,8 @@ defmodule Sequent.KeptEachTest do
     {"a type", {:price, "small :: 0..9", "small :: 0..10"}, [:digit]},
     # Any function that mentions the module could run the implementation for its struct.
     {"what a protocol does", {:shown, "Integer.to_string(price.cents)", "\"none\""},
-     [:add, :count, :double, :label, :limit, :pairs]},
+     [:add, :count, :double, :joined, :label, :limit, :pairs]},
+    {"an order that only a value tells about", {:order, "a < b", "a > b"}, [:sorted]},
     {"the text of an exception", {:fault, "\"fault \"", "\"error \""}, [:check]},
     {"a module with a function that a call could mean",
      {:other, "defmodule Depot.Other do\n  def text, do: :other\nend"}, [:late]},
@@ -177,7 +193,7 @@ defmodule Sequent.KeptEachTest do
     {:ok, peer} = Peer.start([])
     first = folder |> Path.join("answers") |> Store.open()
     {_, asked} = sweep(before, peer, first)
-    assert length(asked) == 11
+    assert length(asked) == 13
     :ok = Store.save(first)
 
     for {{what, change, expected}, at} <- Enum.with_index(@edits) do
