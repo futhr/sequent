@@ -68,6 +68,7 @@ defmodule Sequent.State do
       laws: [],
       asked: nil,
       products: %{seen: [], by: []},
+      patterns: %{},
       looks: []
     }
   ]
@@ -134,7 +135,7 @@ defmodule Sequent.State do
       of them the calls that the function makes to itself, what `@requires` says about the arguments of a call, the
       functions whose `@ensures` was believed, which values were compared, see `note_same/3`, the facts that were used, the
       laws that were taken to hold, the claim that was proved, which numbers were multiplied or divided by, see
-      `Sequent.Primitives.Products`, and what each `case` and `else` gets, see `look/3`.
+      `Sequent.Primitives.Products`, the regular expressions in the code, see `Sequent.Primitives.Patterns`, and what each `case` and `else` gets, see `look/3`.
   """
   @type t :: %__MODULE__{}
 

@@ -180,6 +180,7 @@ defmodule Sequent.Library do
     List,
     Map,
     MapSet,
+    Regex,
     String,
     String.Chars,
     Tuple,

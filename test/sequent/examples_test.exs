@@ -3,6 +3,7 @@ defmodule Sequent.ExamplesTest do
 
   # Examples in the documentation of modules that have no test file of their own name.
   doctest Sequent.Peer
+  doctest Sequent.Primitives.Patterns
   doctest Sequent.Size
   doctest Sequent.Reader
   doctest Sequent.Returning

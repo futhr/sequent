@@ -15,6 +15,7 @@ defmodule Sequent.Primitives do
   alias Sequent.Primitives.Lists
   alias Sequent.Primitives.Maps
   alias Sequent.Primitives.Neutral
+  alias Sequent.Primitives.Patterns
   alias Sequent.Primitives.Products
   alias Sequent.Primitives.Ranges
   alias Sequent.Primitives.Sets
@@ -70,6 +71,7 @@ defmodule Sequent.Primitives do
     do: Sets.call(state, function, arguments)
 
   def call(state, {Range, :new, 2}, [first, last]), do: Ranges.new(state, first, last)
+  def call(state, {:re, :import, 1}, [exported]), do: Patterns.import(state, exported)
   def call(state, {String.Chars, :to_string, 1}, [value]), do: to_string(state, value)
   def call(_, _, _), do: nil
 

@@ -27,6 +27,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Models
   alias Sequent.Primitives
   alias Sequent.Primitives.Neutral
+  alias Sequent.Primitives.Patterns
   alias Sequent.Primitives.Ranges
   alias Sequent.Primitives.Walks
   alias Sequent.Program
@@ -495,6 +496,7 @@ defmodule Sequent.Eval.Call do
     {value, state} = result_facts(state, function, arguments, value, raises)
     state = Walks.fold(state, {module, name, arity}, arguments, value, raises)
     {value, state} = Walks.result(state, {module, name, arity}, arguments, value, raises)
+    {value, state} = Patterns.result(state, {module, name, arity}, arguments, value, raises)
     {value, raises, state}
   end
 
@@ -914,7 +916,7 @@ defmodule Sequent.Eval.Call do
     state = known_to_return(state, function, arguments, raises)
 
     {value, state} =
-      case Returning.signature({module, name, arity}) do
+      case extra_signature(state, {module, name, arity}, arguments) do
         nil -> {value, state}
         signature -> spec_facts(state, function, [signature], arguments, {value, raises})
       end
@@ -947,7 +949,7 @@ defmodule Sequent.Eval.Call do
   defp believed(state, {_, module, _, _} = function, arguments, value) do
     own? = Program.own?(state.program, module)
 
-    with [_ | _] = signatures <- believable(state, function, own?),
+    with [_ | _] = signatures <- believable(state, function, arguments, own?),
          [_ | _] = open <-
            if(own?, do: open_parts(value, state.raised), else: [{value, state.raised}]) do
       state = if own?, do: %{state | trusted: MapSet.put(state.trusted, function)}, else: state
@@ -958,20 +960,24 @@ defmodule Sequent.Eval.Call do
     end
   end
 
-  defp believable(state, function, true) do
+  defp believable(state, function, _, true) do
     if state.settings.trust_specs and function not in state.settings.distrusted_specs,
       do: Program.signatures(state.program, function),
       else: []
   end
 
-  defp believable(state, {_, module, name, arity} = function, false) do
+  defp believable(state, {_, module, name, arity} = function, arguments, false) do
     own =
       if trusted_library?({module, name, arity}),
         do: Program.signatures(state.program, function),
         else: []
 
-    List.wrap(Returning.signature({module, name, arity})) ++ own
+    List.wrap(extra_signature(state, {module, name, arity}, arguments)) ++ own
   end
+
+  # A `@spec` that holds in addition to the one of the library.
+  defp extra_signature(state, function, arguments),
+    do: Patterns.signature(state, function, arguments) || Returning.signature(function)
 
   # For both lists, tests compare what the functions return with their `@spec`s.
   defp trusted_library?(function),
@@ -1021,7 +1027,7 @@ defmodule Sequent.Eval.Call do
         do: Program.signatures(state.program, function),
         else: []
 
-    signatures = List.wrap(Returning.signature({module, name, arity})) ++ own
+    signatures = List.wrap(extra_signature(state, {module, name, arity}, arguments)) ++ own
 
     Enum.reduce(signatures, state, fn {types, _, bounds}, state ->
       scope = Form.scope(:new, module, bounds)
