@@ -62,14 +62,14 @@ flowchart LR
 ### Sessions
 
 - **SQ07-R8** The search uses long-lived cvc5 processes. Between two questions the session is reset, so
-  an answer never depends on an earlier question.
+  an answer never depends on an earlier question. A question can bring its own counted limit, and the reset takes that back too.
 - **SQ07-R9** Each question ends with a token that the engine echoes. A reply counts only when it carries
   the token of the question that is waiting. Anything else retires the session.
 - **SQ07-R10** The counted limit decides whether a case is open. A wall-clock limit on each question
   only guards against a stuck engine.
 - **SQ07-R11** A session is never used again after a timeout, a crash, a broken pipe or a reply that
   makes no sense. It is stopped and replaced. Its own question is `aborted`, and is not tried
-  again.
+  again. This includes an engine that ends while the question is still being written to it.
 - **SQ07-R12** A question whose deadline has already passed is not sent.
 - **SQ07-R13** Sessions run in parallel, up to half of the CPU cores. Neither their number nor the order
   of the claims changes a verdict.

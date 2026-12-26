@@ -16,8 +16,7 @@ sequent:
 ## Overview
 
 This spec defines what a developer writes, how it reaches the prover without changing the
-compiled program, and how compiled modules are read. Reading is needed from M1. Contracts come
-with M3.
+compiled program, and how compiled modules are read. Reading is part of M1, and contracts are part of M3.
 
 ## What a developer writes
 
@@ -51,36 +50,53 @@ If the second clause forgets to lower the limit, the answer is `refuted` with
 | `defghost name(args), do: expr` | A helper used only in contracts and laws |
 | `@trusted "reason"` | Skip the proof. Everything that relies on it becomes `proved_if`. Random runs still happen |
 | `@raises ArgumentError` | This function may raise that on purpose. "Never raises" then covers only other failures |
-| `@covers "PAY-6"` | The requirement that the next claim comes from. Shown in messages and receipts |
 | `@example pick([3], 5)` | An allowed input, for a `@requires` that hardly any other one passes |
 
-Two names exist only inside contracts and laws. `implies(a, b)` is "if `a`, then `b`", and does not
-look at `b` when `a` is false. `failed?(call)` is true when that call answered `{:error, _}` during
-the run. It comes after contracts and laws, together with the other rows that M4 adds:
-
-```elixir
-@ensures implies(failed?(Store.load(id)), match?({:error, _}, result))
-```
-
-That claim says that an error is never turned into an empty answer.
+One name exists only inside contracts and laws. `implies(a, b)` is "if `a`, then `b`", and does not
+look at `b` when `a` is false.
 
 An operator such as `a ~> b` would be shorter. Elixir reads it before `==`, `and` and `>`, though,
 so `x > 0 and y > 0 ~> z == 0` would mean something else without any warning. A claim that says
 something else than its author meant is the worst mistake a prover can help with.
 
 A module with `use Sequent` also gets two checks for each public function with a `@spec`: it
-never raises, and it keeps its `@spec`. `use Sequent, check: :contracts` turns these off.
+never raises, and it keeps its `@spec`. `use Sequent, check: :contracts` turns these off. The only other option is `at: false`, see SQ02-R11.
 
-Contracts can also live outside `lib/`. A Hex library can then be checked without depending on
-Sequent:
+### Without a dependency in `lib/`
+
+A Hex library can be checked without depending on Sequent in what it ships. Its laws then stand in a module that is compiled only for tests:
 
 ```elixir
-defmodule Knapsack.Contracts do
-  use Sequent, for: Knapsack
+# test/support/knapsack_laws.ex
+defmodule KnapsackLaws do
+  use Sequent
 
-  contract pick(sizes, limit), requires: limit >= 0, ensures: Enum.sum(result) <= limit
+  law fits(sizes :: [pos_integer()], limit :: non_neg_integer()) do
+    Enum.sum(Knapsack.pick(sizes, limit)) <= limit
+  end
 end
 ```
+
+Such a law says what `@requires` and `@ensures` would say, but only about public functions, and no other proof leans on it. The first draft of this
+spec had a form of its own for this, `contract pick(sizes, limit), requires: ..., ensures: ...` in a module that names the other one. It is gone. It would
+have been a second way to write each contract, and a reader of `Knapsack` could not have seen that it has any.
+
+### Later
+
+Two forms come with M7. Until then the compiler does not know them.
+
+| Form | Use |
+|------|-----|
+| `@covers "PAY-6"` | The requirement that the next claim comes from. Shown in messages and receipts, so it comes with these |
+| `failed?(call)` in `@ensures` | True when that call answered `{:error, _}` during the run |
+
+`failed?` would let a function promise that it never turns an error into an empty answer:
+
+```elixir
+@ensures implies(failed?(Store.load(id)), match?({:error, _}, result))
+```
+
+`mix sequent --sweep --lost-errors` already looks for this mistake in functions without a contract (SQ.09), and that is why the form can wait.
 
 ## Requirements
 
@@ -105,7 +121,9 @@ end
 - **SQ02-R5** Contracts, laws and ghosts add no bytecode. `:beam_lib.md5/1` is equal with and
   without them, in every environment.
 - **SQ02-R6** Each contract becomes one private function that nothing calls. Its name carries the
-  kind, the function, its arity and an index. A line number is never part of an identity.
+  kind, the function, its arity and an index. A line number is never part of an identity. Its first line holds the expression as it was written, for
+  messages. The argument types of a law are kept as a hidden type of the same name, because the compiler drops the `@spec` of a function that nothing
+  calls.
 - **SQ02-R7** A mistake in a contract is a compile error at the contract's own line and column.
 - **SQ02-R8** Argument names come from the function head, or from the clauses when they all agree
   after dropping a leading underscore. If the contract mentions an argument that has no single name, the compile error asks
@@ -117,8 +135,7 @@ end
   another library already replaces `@`.
 - **SQ02-R12** A law inside a module may call its private functions. A law in another module may
   call public ones only.
-- **SQ02-R13** `failed?/1` is accepted only in `@ensures`, and only on a call that the function can
-  make. `implies/2` and `failed?/1` are not available outside contracts and laws.
+- **SQ02-R13** `implies/2` is not available outside contracts and laws.
 - **SQ02-R14** The dependency is used with `runtime: false`. A compiled module never refers to
   Sequent.
 
@@ -163,11 +180,11 @@ While two versions are compared there are no models. A call of the same function
   place in the code counts as meant only when it is known exactly which exception is raised there:
   `raise` with an exception that the code names, and what the VM raises when no clause fits, a key is
   missing or a calculation fails. A `throw`, an `exit`, and a call that is not understood never count.
-
 - **SQ02-R23** An `@example` is a call of the function below it. Its arguments are an input that is tried
   before the random ones, also when no generator exists for a type. The numbers and names in it are used
   for other inputs. It has to fit the `@spec` and to pass every `@requires`. If it does not, the claims
   about the function are `unknown`, kind `wrong_example`, and the answer names the line.
+- **SQ02-R24** `defghost` writes a private function that only contracts and laws use. Like them it leaves nothing in the bytecode.
 
 ## Evidence
 
@@ -197,7 +214,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | SQ02-T2 | Modules with a native library, with and without `@nifs`, one with a parse transform, and one that has only the name `load_nif`: no replaced function has code, or is run | R2 |
 | SQ02-T3 | Reading a module that is not loaded leaves it unloaded | R3 |
 | SQ02-T4 | A pure function next to a GenServer callback is answered | R4 |
-| SQ02-T5 | Equal bytecode for a sample module on every supported Elixir version | R5 R14 |
+| SQ02-T5 | Equal bytecode for a sample module on every supported Elixir version | R5 R14 R24 |
 | SQ02-T6 | Moving a contract down ten lines changes no identity; a valid one gives no compiler warning | R6 |
 | SQ02-T7 | Position and text of the error for each mistake above | R7 R8 R9 R10 R13 |
 | SQ02-T8 | Compiling next to a library that replaces `@` | R11 |

@@ -48,7 +48,7 @@ of this repository.
 - [ ] CI on Linux and macOS, on the oldest and the newest supported Elixir. The workflow is written, and the tests pass by hand
       with Elixir 1.18, 1.19 and 1.20 on macOS, and with 1.20 on Debian and Alpine. It has not run on GitHub yet.
 - [x] A check of the documents: links, requirement numbers, and test coverage of requirements.
-- [ ] Traps, attack laws and edits with a known answer in `test/`.
+- [x] Traps, attack laws and edits with a known answer in `test/`.
 
 **Exit test:** `mix check` passes, and fails when a false law is marked as proved by hand.
 
@@ -58,7 +58,7 @@ of this repository.
 
 - [x] The reader for `:elixir_v1`, with version checks.
 - [x] The evaluator: any value, any way not to return, effects in order, known values computed, sites.
-- [ ] About 120 primitives, each compared with the VM on awkward input.
+- [x] The primitives, each compared with the VM on awkward input: 112 models, and 86 functions that walk through a list or a map.
 - [x] Purity by allowed lists at every level, with a trap in every position.
 - [x] cvc5 sessions, `mix sequent.setup`, and the tests with a fake engine.
 - [x] A checked proof for every closed answer. None is missing for the 3,220 answers about five public libraries and Elixir itself.
@@ -177,6 +177,7 @@ confirmed by a run, and a full search agrees on small sets.
 - [ ] A report of code changes that no claim notices.
 - [ ] A report of `<<x::n>>` where the value may not fit in `n` bits.
 - [ ] `--confirm lean`, receipts, and `--check`.
+- [ ] `@covers`, which names the requirement that a claim comes from, and `failed?(call)` in `@ensures`.
 
 **Exit test:** at least half of 20 new laws written by someone else are proved. Lean rejects no proof of
 the claim set. A second person checks a receipt on another machine and gets the same bytes.
