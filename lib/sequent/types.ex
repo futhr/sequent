@@ -218,9 +218,11 @@ defmodule Sequent.Types do
   defp put_types(state, changes), do: %{state | types: Map.merge(state.types, Map.new(changes))}
 
   @doc """
-  A condition that holds for a value only if it has the type, and the parts of the type that were not understood.
+  A condition that a value has the type, and the parts of the type that were not understood.
 
-  With such parts, the condition can be false for a value that does have the type.
+  With such parts, the condition can be false for a value that does have the type. If the type is one of a function, the condition is
+  about some arguments that have a name. If it can be proved, the function has the type. It must not be used as something that is
+  known, only as what something else depends on.
   """
   @spec require(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
   def require(state, type, value) do
@@ -230,8 +232,7 @@ defmodule Sequent.Types do
   @doc """
   Like `require/3`, for something that is to be proved.
 
-  This one can say more about lists, by naming an element for which it would be wrong. Such a condition must not be used
-  as something that is known.
+  This one can say more about lists, by naming an element for which it would be wrong.
   """
   @spec goal(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
   def goal(state, type, value) do
@@ -412,6 +413,9 @@ defmodule Sequent.Types do
   defp shape(state, {type, {:bits, base, unit}}, value, mode),
     do: bits(state, type, {base, unit}, value, mode)
 
+  defp shape(state, {type, {:function, _, _} = form}, value, mode),
+    do: function(state, {type, form}, value, mode)
+
   defp shape(state, {_, form}, value, _), do: {simple(form, value), state}
 
   defp deeper({mode, depth}, %Value{known: nil}), do: {mode, depth + @step_unknown}
@@ -432,6 +436,93 @@ defmodule Sequent.Types do
       else: put_types(state, unchecked: [part | state.types.unchecked])
   end
 
+  # -- Functions ---------------------------------------------------------------------------------
+
+  # A function type says how many arguments there are, and what comes back for arguments of these types if anything does. As
+  # a goal, a function whose code is at hand is read once, for arguments that can be anything of the right types, and for any
+  # moment.
+  defp function(state, {type, {:function, types, result}}, value, {mode, _} = at) do
+    {right?, state} = takes(state, value, types)
+    free? = result == nil or Form.of(state.program, result) == :any
+
+    cond do
+      mode == :assume or free? or right? == false ->
+        {right?, state}
+
+      types != nil and match?({:function, _}, value.known) ->
+        {found, impossible, state} = outcome(state, value, types)
+        {fits, state} = read(state, result, found.value, deeper(at, value))
+        {Term.all([right?, Term.any([impossible, found.raised, fits])]), state}
+
+      true ->
+        not_understood(state, part(type), at)
+    end
+  end
+
+  defp takes(state, value, nil), do: {other?(value, @others.function), state}
+  defp takes(state, value, types), do: function?(state, value, length(types))
+
+  # What a function does with some arguments of these types, and the condition that there are none like that.
+  defp outcome(state, function, types) do
+    {arguments, state} =
+      Enum.map_reduce(types, state, fn type, state ->
+        {argument, fits, state} = some(state, type)
+        {{argument, fits}, state}
+      end)
+
+    {values, fits} = Enum.unzip(arguments)
+    {value, raised, state} = State.at_any_time(state, &Call.value(&1, function, values))
+    {%{value: value, raised: raised}, Term.negate(Term.all(fits)), state}
+  end
+
+  @doc """
+  What is known to come out of a function without code: the condition that it has a type, the types of the arguments, and that of
+  the result, for each type with this many arguments that was ever assumed for it.
+  """
+  @spec promises(State.t(), Value.t(), arity()) :: [{Term.t(), [Form.typed()], Form.typed()}]
+  def promises(state, %Value{term: term}, arity) do
+    for {key, type} <- Map.get(state.types.members, term, %{}),
+        {:function, types, result} when is_list(types) <- [Form.of(state.program, type)],
+        length(types) == arity do
+      {condition, _} = State.apply_unknown(state, {:type, key}, :Bool, [term])
+      {condition, types, result}
+    end
+  end
+
+  @doc """
+  The condition that a value can stand in for a variable of a law.
+
+  This asks more than the type does. A variable that is a function stands for one that is pure and always returns, see `given/2`.
+  """
+  @spec stands_for?(State.t(), Form.typed(), Value.t()) :: {Term.t(), State.t()}
+  def stands_for?(state, type, value) do
+    {fits, _, state} = require(state, type, value)
+
+    case given(Value.new(:N), type) do
+      %{known: {:function, {:given, types, _}}} when fits != false ->
+        {returns, state} = always_returns(state, value, types)
+        {Term.all([fits, returns]), state}
+
+      _ ->
+        {fits, state}
+    end
+  end
+
+  defp always_returns(state, %Value{known: {:either, condition, yes, no}}, types) do
+    {yes, state} = always_returns(state, yes, types)
+    {no, state} = always_returns(state, no, types)
+    {Term.if_then(condition, yes, no), state}
+  end
+
+  defp always_returns(state, value, types) do
+    if Eval.pure_function?(state, value) do
+      {found, impossible, state} = outcome(state, value, types)
+      {Term.any([impossible, Term.negate(found.raised)]), state}
+    else
+      {false, state}
+    end
+  end
+
   # -- Types without parts -----------------------------------------------------------------------
 
   defp simple(:any, _), do: true
@@ -439,7 +530,6 @@ defmodule Sequent.Types do
   defp simple(:atom, value), do: Value.is(:A, value)
   defp simple(:tuple, value), do: Value.is(:T, value)
   defp simple(:map, value), do: Value.is(:M, value)
-  defp simple({:function, _, _}, value), do: other?(value, @others.function)
   defp simple(form, value) when is_map_key(@others, form), do: other?(value, @others[form])
 
   defp simple({:integer, low, high}, value) do

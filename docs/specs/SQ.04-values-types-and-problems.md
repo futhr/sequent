@@ -125,6 +125,20 @@ A problem is the text of one question to the engine.
   - If a start value has a type, and each step keeps it, then the result of `Enum.reduce/3` has it. This is tried for the type that the
     function being read declares for its own result, and for the kind of the start value. A sum is a reduction that adds.
 
+### Functions
+
+- **SQ04-R26** `(a -> b)` is a function with one argument. Whenever it gets an `a` and returns, it returns a `b`. The type does not say that
+  the function returns, or that it has no effects.
+  - As a goal, a function whose code is at hand is read once: for an argument that can be any `a`, and at any moment, so whatever
+    the outside world was asked before is unknown. For a function without code the type has to be known from where it came. If it
+    is not, this part of the type is named as not checked.
+  - As an assumption, it says what `f.(x)` gives if `x` fits.
+  - A run only counts the arguments of a function that comes back. It does not call it.
+  - The `@spec`s of the libraries are read more loosely, since they say what a function should give and not what they need:
+    `Enum.sort/2` works with an order that returns `1`. There only the number of arguments counts.
+  - A law that is used as a fact needs more than the type, because its variables always return (SQ02-R20). So the function has to be pure, and
+    to return for every `a`.
+
 A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
 ```text
@@ -159,6 +173,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | R24 |
 | SQ04-T17 | Ordinary functions on lists: what is true about 41 of them is proved, and nothing false about 38 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | R25 |
 | SQ04-T18 | Random pipelines of such functions, asked without any runs and then run: the same seeds on each change, new ones each night | R25 |
+| SQ04-T19 | Functions as an argument, in a field, as a result and in a law: what is true about 20 of them is proved, and 17 twins that differ in one place are not | R26 |
 
 ## Sources
 

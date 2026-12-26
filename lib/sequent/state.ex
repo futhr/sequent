@@ -253,9 +253,17 @@ defmodule Sequent.State do
 
   @doc "Gives the term of a value a short name. What is known about it stays."
   @spec name_value(t(), Value.t()) :: {Value.t(), t()}
-  def name_value(state, value) do
-    {term, state} = name(state, value.term, :V)
-    {%{value | term: term}, state}
+  def name_value(state, %Value{term: long} = value) do
+    {short, state} = name(state, long, :V)
+
+    # The types that it was assumed to have are kept by its term.
+    case state.types.members do
+      %{^long => types} when short != long ->
+        {%{value | term: short}, put_in(state.types.members[short], types)}
+
+      _ ->
+        {%{value | term: short}, state}
+    end
   end
 
   @doc """
@@ -894,6 +902,18 @@ defmodule Sequent.State do
          sites: state.sites,
          history: state.history
      }}
+  end
+
+  @doc """
+  Reads something like `apart/2`, for any moment and not for now. So it can have effects.
+
+  What was asked of the outside world before is unknown then, and so is what it says.
+  """
+  @spec at_any_time(t(), (t() -> {result, t()})) :: {result, Term.t(), t()} when result: term()
+  def at_any_time(state, fun) do
+    {history, inner} = fresh(state, :V)
+    {value, raised, inner} = apart(%{inner | history: history}, fun)
+    {value, raised, %{inner | history: state.history}}
   end
 
   @doc "Reads something like `apart/2`, also when it has effects, and gives the places at which it can go wrong."

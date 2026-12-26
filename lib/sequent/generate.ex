@@ -248,8 +248,10 @@ defmodule Sequent.Generate do
   defp form({:map, named, others}, context, size), do: map(named, others, context, size)
   defp form(:struct, _, _), do: pick([1..3, MapSet.new([1]), %URI{path: "a"}])
 
-  defp form({:function, arity, result}, context, size),
-    do: made(arity || uniform(3) - 1, plan(result || {:form, :any}, arity, context, deeper(size)))
+  defp form({:function, types, result}, context, size) do
+    arity = types && length(types)
+    made(arity || uniform(3) - 1, plan(result || {:form, :any}, arity, context, deeper(size)))
+  end
 
   defp form({:union, types}, context, size), do: union(types, context, size)
   defp form({:partly, _, _, narrower}, context, size), do: value(narrower, context, size)
@@ -302,7 +304,15 @@ defmodule Sequent.Generate do
 
   defp anything(context, depth, width) do
     simple = [:atom, {:integer, nil, nil}, {:bits, 0, 8}, {:literal, []}, :float]
-    nested = [{:list, {:form, :any}, false}, :tuple, :map, {:bits, 0, 1}, {:function, 1, nil}]
+
+    nested = [
+      {:list, {:form, :any}, false},
+      :tuple,
+      :map,
+      {:bits, 0, 1},
+      {:function, [{:form, :any}], nil}
+    ]
+
     choice = pick([:other, :simple, :simple, :nested])
 
     cond do

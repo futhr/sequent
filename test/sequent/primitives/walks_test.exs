@@ -29,7 +29,7 @@ defmodule Sequent.Primitives.WalksTest do
         case List.keyfind(callbacks, index, 0) do
           {_, gets, returns} ->
             result = %{any: @any, boolean: @boolean, list: @list}[returns] || returns
-            {:form, {:function, length(gets), result}}
+            {:form, {:function, Enum.map(gets, fn _ -> {:form, :any} end), result}}
 
           nil ->
             if index == position, do: collection, else: @any

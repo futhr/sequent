@@ -26,7 +26,7 @@ defmodule Sequent.GenerateTest do
     {:bits, 16, 0},
     {:bits, 3, 5},
     {:list, {:form, {:integer, 0, 9}}, true},
-    {:function, 2, {:form, :atom}},
+    {:function, [{:form, :any}, {:form, :any}], {:form, :atom}},
     {:map, [{:a, {:form, :atom}, :required}, {:b, {:form, :float}, :optional}], []},
     {:map, [], [{{:form, {:bits, 0, 8}}, {:form, {:integer, 0, nil}}}]},
     {:union,

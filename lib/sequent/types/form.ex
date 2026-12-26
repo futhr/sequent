@@ -20,7 +20,7 @@ defmodule Sequent.Types.Form do
   | `:tuple`, `{:tuple, elements}` | |
   | `:map`, `{:map, named, others}` | `named` has literal keys, `others` has types for keys |
   | `:struct` | a map with an atom under `:__struct__` |
-  | `{:function, arity, result}` | both can be `nil` |
+  | `{:function, arguments, result}` | the types of the arguments, and of what comes back; both can be `nil` |
   | `{:union, types}` | |
   | `{:partly, type, wider, narrower}` | not understood; it lies between two types that are |
   | the same with `Enumerable.t()` | what the functions of `Enum` can go through; see `named?/2` |
@@ -58,7 +58,7 @@ defmodule Sequent.Types.Form do
           | :map
           | {:map, [field()], [{typed(), typed()}]}
           | :struct
-          | {:function, arity() | nil, typed() | nil}
+          | {:function, [typed()] | nil, typed() | nil}
           | {:union, [typed()]}
           | {:partly, type(), typed(), typed()}
           | {:made, :each | :joined | :kept | :left, collection :: Sequent.Value.t(),
@@ -201,12 +201,15 @@ defmodule Sequent.Types.Form do
     case of(program, typed) do
       {:partly, @enumerable, _, _} -> @enumerable
       {:list, element, nonempty?} -> {:list, inner.(element), nonempty?}
-      {:tuple, types} -> {:tuple, Enum.map(types, inner)}
-      {:union, types} -> {:union, Enum.map(types, inner)}
+      {kind, types} when kind in [:tuple, :union] -> {kind, Enum.map(types, inner)}
+      {:function, [_ | _], _} = function -> function_key(function, inner)
       form when is_atom(form) or elem(form, 0) in [:literal, :integer, :bits] -> {:form, form}
       _ -> plain(program, typed)
     end
   end
+
+  defp function_key({:function, types, result}, inner),
+    do: {:function, Enum.map(types, inner), result && inner.(result)}
 
   # A type without its lines. A form has none, and must stay as it is: `{:integer, 0, nil}` is a form with a limit, and not
   # the number `nil` in line 0.
@@ -270,12 +273,50 @@ defmodule Sequent.Types.Form do
   @doc """
   Is this a type that needs a name, because no condition can say all of it?
 
-  That goes for a type that contains itself, and for `Enumerable.t()`. By the letter that one is `term()`, but the functions of
-  `Enum` keep their `@spec` only for what they can go through: `Enum.drop([1 | 2], 1)` is `2` and no list. A proper list or a map
-  is fine. For a stream it cannot be seen, so there it only counts if a `@spec` says it.
+  That goes for a type that contains itself, for a function that promises something about its result, and for `Enumerable.t()`. By
+  the letter that last one is `term()`, but the functions of `Enum` keep their `@spec` only for what they can go through:
+  `Enum.drop([1 | 2], 1)` is `2` and no list. A proper list or a map is fine. For a stream it cannot be seen, so there it only
+  counts if a `@spec` says it.
   """
   @spec named?(Program.t(), typed()) :: boolean()
-  def named?(program, typed), do: enumerable?(program, typed) or recursive?(program, typed)
+  def named?(program, typed),
+    do: enumerable?(program, typed) or promising?(program, typed) or recursive?(program, typed)
+
+  defp promising?(program, typed) do
+    case of(program, typed) do
+      {:function, _, result} when result != nil -> of(program, result) != :any
+      _ -> false
+    end
+  end
+
+  @doc """
+  The same type, but of a function only the number of arguments counts.
+
+  That is how the `@spec`s of the libraries are read: `Enum.sort/2` says that an order returns a boolean, and works with any other value.
+
+      iex> alias Sequent.Types.Form
+      iex> program = Sequent.Program.new()
+      iex> integer = {:form, {:integer, nil, nil}}
+      iex> Form.by_arity(program, {:form, {:function, [integer], integer}})
+      {:form, {:function, [{:form, :any}], nil}}
+      iex> Form.by_arity(program, integer)
+      {:form, {:integer, nil, nil}}
+  """
+  @spec by_arity(Program.t(), typed()) :: typed()
+  def by_arity(program, typed) do
+    case of(program, typed) do
+      {:function, types, _} ->
+        {:form, {:function, types && Enum.map(types, fn _ -> {:form, :any} end), nil}}
+
+      {:union, types} ->
+        if Enum.any?(types, &match?({:function, _, _}, of(program, &1))),
+          do: {:form, {:union, Enum.map(types, &by_arity(program, &1))}},
+          else: typed
+
+      _ ->
+        typed
+    end
+  end
 
   @doc "Is this `Enumerable.t()`, or another name for it?"
   @spec enumerable?(Program.t(), typed()) :: boolean()
@@ -307,6 +348,9 @@ defmodule Sequent.Types.Form do
 
       {:map, named, others} ->
         Enum.map(named, &elem(&1, 1)) ++ Enum.flat_map(others, &Tuple.to_list/1)
+
+      {:function, types, result} ->
+        List.wrap(types) ++ List.wrap(result)
 
       _ ->
         []
@@ -395,7 +439,18 @@ defmodule Sequent.Types.Form do
       (large_others == [] or (small_others != [] and Enum.all?(more ++ small_others, fits?)))
   end
 
-  defp form_within?({:function, arity, _}, {:function, wanted, _}, _), do: wanted in [nil, arity]
+  # What the second kind of function can be given, the first one has to take.
+  defp form_within?({:function, types, result}, {:function, wanted, promised}, inside?) do
+    any = {:form, :any}
+
+    takes? =
+      wanted == nil or
+        (types != nil and length(types) == length(wanted) and
+           wanted |> Enum.zip(types) |> Enum.all?(fn {given, taken} -> inside?.(given, taken) end))
+
+    takes? and inside?.(result || any, promised || any)
+  end
+
   defp form_within?(_, _, _), do: false
 
   defp field_within?(fields, {key, type, need}, inside?) do
@@ -438,7 +493,7 @@ defmodule Sequent.Types.Form do
   defp built_in(_, :bounded_fun, [type, _], scope), do: built_in(type, :fun, elem(type, 3), scope)
 
   defp built_in(_, :fun, [{:type, _, :product, types}, result], scope),
-    do: {:function, length(types), {result, scope}}
+    do: {:function, Enum.map(types, &{&1, scope}), {result, scope}}
 
   defp built_in(_, :fun, [_, result], scope), do: {:function, nil, {result, scope}}
 

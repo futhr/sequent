@@ -3,7 +3,8 @@ defmodule Sequent.Types.Member do
   Checks whether a real Elixir value has a declared type.
 
   This is used on what a function returned when it was run. `:unknown` means that a part of the type is not
-  understood, and that the rest does not decide it.
+  understood, and that the rest does not decide it. Of a function only the number of arguments is looked at. It would have to be
+  called to know more, and one call can only show that it is wrong.
   """
 
   alias Sequent.Program
@@ -127,7 +128,7 @@ defmodule Sequent.Types.Member do
   defp simple(:map, value), do: is_map(value)
   defp simple(:struct, value), do: is_struct(value)
   defp simple({:function, nil, _}, value), do: is_function(value)
-  defp simple({:function, arity, _}, value), do: is_function(value, arity)
+  defp simple({:function, types, _}, value), do: is_function(value, length(types))
 
   defp simple({:bits, base, unit}, value) when is_bitstring(value) do
     more = bit_size(value) - base

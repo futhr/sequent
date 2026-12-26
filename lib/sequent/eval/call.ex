@@ -284,9 +284,32 @@ defmodule Sequent.Eval.Call do
     State.branch(
       state,
       if(Value.kind(function) in [nil, :O], do: Types.other?(function, 2), else: false),
-      &ask(&1, {:apply, length(arguments)}, [function | arguments], :function_value),
+      &unknown_value(&1, function, arguments),
       &never(&1, :not_a_function)
     )
+  end
+
+  # Of a function that nobody has the code of, there may still be a type.
+  defp unknown_value(state, function, arguments) do
+    {value, state} =
+      ask(state, {:apply, length(arguments)}, [function | arguments], :function_value)
+
+    # There may be no value, because this call or something before it did not return.
+    none = state.raised
+
+    state
+    |> Types.promises(function, length(arguments))
+    |> Enum.reduce({value, state}, fn {has_type, types, result}, {value, state} ->
+      {fits, state} = fits(state, types, arguments)
+      {allowed, state} = Types.assume(state, result, value)
+
+      state =
+        State.fact(state, Term.any([Term.negate(has_type), Term.negate(fits), none, allowed]))
+
+      if value.known == nil and State.known?(state, Term.all([has_type, fits])),
+        do: {Types.typed(state.program, result, value.term), state},
+        else: {value, state}
+    end)
   end
 
   @doc "Calls a function on a module that is held in a value."
@@ -932,7 +955,7 @@ defmodule Sequent.Eval.Call do
 
     Enum.reduce(signatures, state, fn {types, _, bounds}, state ->
       scope = Form.scope(:new, module, bounds)
-      {fits, _, state} = premise(state, Enum.map(types, &{&1, scope}), arguments)
+      {fits, _, state} = premise(state, wanted(state, function, types, scope), arguments)
       State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))
     end)
   end
@@ -1035,7 +1058,7 @@ defmodule Sequent.Eval.Call do
     {sure, state} =
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
-        {fits, sure?, state} = premise(state, Enum.map(types, &{&1, scope}), arguments)
+        {fits, sure?, state} = premise(state, wanted(state, function, types, scope), arguments)
         {fits, state} = exceptions(state, function, {types, scope}, arguments, fits)
 
         state =
@@ -1066,9 +1089,10 @@ defmodule Sequent.Eval.Call do
           types
           |> Enum.zip(arguments)
           |> Enum.map_reduce(state, fn {type, value}, state ->
-            {condition, _, state} = Types.goal(state, {type, scope}, value)
+            type = Form.by_arity(state.program, {type, scope})
+            {condition, _, state} = Types.goal(state, type, value)
 
-            if Form.enumerable?(state.program, {type, scope}),
+            if Form.enumerable?(state.program, type),
               do: {Term.any([condition, Value.is(:C, value), Value.is(:N, value)]), state},
               else: {condition, state}
           end)
@@ -1103,7 +1127,7 @@ defmodule Sequent.Eval.Call do
       scope = Form.scope(side, module, bounds)
 
       {_, sure?, state} =
-        applies(state, Enum.map(types, &{&1, scope}), arguments, &Types.require/3)
+        applies(state, wanted(state, function, types, scope), arguments, &Types.require/3)
 
       if sure? and State.known?(state, allowed),
         do: {better, %{state | trusted: MapSet.put(state.trusted, function)}},
@@ -1129,6 +1153,16 @@ defmodule Sequent.Eval.Call do
   end
 
   defp shaped(_, _, _, value), do: value
+
+  # What the arguments of a call have to be, so that the `@spec` says something about it. The authors of a library say that a
+  # function returns a boolean, and mean that it should. For the code of the project the `@spec` is what was checked.
+  defp wanted(state, {_, module, _, _}, types, scope) do
+    types = Enum.map(types, &{&1, scope})
+
+    if Program.own?(state.program, module),
+      do: types,
+      else: Enum.map(types, &Form.by_arity(state.program, &1))
+  end
 
   @doc "The condition that arguments fit their declared types. It can be false for some that do."
   @spec arguments_fit(State.t(), [Form.type()], [Value.t()], Form.scope()) ::

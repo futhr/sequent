@@ -176,7 +176,22 @@ defmodule Sequent.Goal do
     end
   end
 
-  @doc "The condition that these values have the types of the variables. It can be false for some that do."
+  @doc """
+  The condition that these values can stand in for the variables. It can be false for some that can.
+
+  In a law, a variable that is a function is one that is pure and always returns, so the value has to be such a function too.
+  """
   @spec fits(State.t(), t(), [Value.t()]) :: {Term.t(), State.t()}
+  def fits(state, %{function: nil} = goal, values) do
+    {conditions, state} =
+      goal.types
+      |> Enum.zip(values)
+      |> Enum.map_reduce(state, fn {type, value}, state ->
+        Types.stands_for?(state, type, value)
+      end)
+
+    {Term.all(conditions), state}
+  end
+
   def fits(state, goal, values), do: Call.fits(state, goal.types, values)
 end

@@ -257,7 +257,7 @@ defmodule Sequent.TypesTest do
       {:form, {:map, [{:a, int.(0, nil), :optional}], []}},
       {:form, {:map, [{:b, any, :required}], []}},
       {:form, {:map, [], [{{:form, :atom}, any}]}},
-      {:form, {:function, 1, nil}},
+      {:form, {:function, [{:form, :any}], nil}},
       {:form, {:function, nil, nil}},
       {:form, {:union, [lit.(:a), int.(0, 9)]}},
       {:form, {:union, [{:form, :atom}, int.(nil, nil), {:form, {:bits, 0, 8}}]}},
@@ -286,6 +286,28 @@ defmodule Sequent.TypesTest do
       assert Enum.any?(samples[small], &(Member.of?(program, &1, large) != true)),
              inspect({small, large})
     end
+  end
+
+  test "a function has the type of another if it takes at least as much and gives at most as much",
+       %{program: program} do
+    fun = &{:form, {:function, &1, &2}}
+    integer = {:form, {:integer, nil, nil}}
+    digit = {:form, {:integer, 0, 9}}
+    inside? = &Form.within?(program, &1, &2)
+
+    assert inside?.(fun.([integer], digit), fun.([digit], integer))
+    refute inside?.(fun.([digit], digit), fun.([integer], integer))
+    refute inside?.(fun.([integer], integer), fun.([digit], digit))
+    refute inside?.(fun.([integer], integer), fun.([integer, integer], integer))
+
+    assert inside?.(fun.([digit], integer), fun.(nil, nil))
+    assert inside?.(fun.([digit], digit), fun.(nil, integer))
+    refute inside?.(fun.(nil, nil), fun.([digit], nil))
+    refute inside?.(fun.([digit], nil), fun.([digit], integer))
+
+    # A function that is given another one: what is wanted turns around twice.
+    assert inside?.(fun.([fun.([digit], integer)], digit), fun.([fun.([integer], digit)], digit))
+    refute inside?.(fun.([fun.([integer], digit)], digit), fun.([fun.([digit], integer)], digit))
   end
 
   # Random structs have no field `:a`, random maps have only the named fields, and no value shows that a type is not
