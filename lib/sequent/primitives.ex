@@ -13,6 +13,7 @@ defmodule Sequent.Primitives do
   alias Sequent.Eval
   alias Sequent.Primitives.Lists
   alias Sequent.Primitives.Maps
+  alias Sequent.Primitives.Neutral
   alias Sequent.Primitives.Products
   alias Sequent.State
   alias Sequent.Term
@@ -81,7 +82,8 @@ defmodule Sequent.Primitives do
       numbers = Term.all([number?(x), number?(y)])
       raises = Term.all([Term.negate(integers), Term.any([Term.negate(numbers), fails])])
       state = State.fact(state, Term.any([fails, Types.other?(other, 0)]))
-      {value, state} = named(state, Term.if_then(integers, exact, other.term))
+      {other, state} = Neutral.sum(state, name, {x, y}, other.term, fails)
+      {value, state} = named(state, Term.if_then(integers, exact, other))
       {value, State.raise_if(state, raises, {:arithmetic, name})}
     end
   end
@@ -91,8 +93,10 @@ defmodule Sequent.Primitives do
     result = if name == :div, do: quotient, else: {:-, [int(x), {:*, [int(y), quotient]}]}
     fits = Term.all([Value.is(:I, x), Value.is(:I, y), Term.negate(Term.equal(int(y), 0))])
     state = Products.divided(state, int(y))
-    {value, state} = named(state, {:I, [result]})
-    {value, State.raise_if(state, Term.negate(fits), {:arithmetic, name})}
+    {dropped, state} = if name == :div, do: Neutral.division(state, x, y), else: {false, state}
+    {value, state} = named(state, Term.if_then(dropped, x.term, {:I, [result]}))
+    wrong = Term.negate(Term.any([fits, dropped]))
+    {value, State.raise_if(state, wrong, {:arithmetic, name})}
   end
 
   defp erlang(state, name, 1, [x]) when name in [:-, :+, :abs] do

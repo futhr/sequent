@@ -103,7 +103,7 @@ safe, but left 81% of the pure functions unread
 | Construct | Meaning |
 |-----------|---------|
 | Integers | Unbounded. `div` and `rem` truncate towards zero. A zero divisor raises. For two products with a common factor it is said how they compare |
-| Arithmetic on other numbers | A float, or a raise. Same input, same answer |
+| Arithmetic on other numbers | A float, or a raise. Same input, same answer, except for a sum with zero and a division by one (R36) |
 | Guards | A failure inside one `when` alternative makes that alternative false. `not` does not change that |
 | `and`, `or`, `&&`, `\|\|`, `if` | Short circuit. The right side can fail only when it is reached |
 | `case`, `cond`, function clauses | The first match wins. No match raises |
@@ -155,6 +155,11 @@ Each of these was wrong in a prototype, or was tried on the VM because the docum
 - **SQ03-R34** All parts of `<<...>>` are evaluated before it fails.
 - **SQ03-R35** `x.name` reads a field of a map and calls a function of a module. `nil`, `true` and `false` are never
   modules, so there it fails.
+- **SQ03-R36** The compiler of Erlang leaves out a `0 +` and a division by one when it sees the zero or the one, and knows
+  no more of the other value than that it is a number. Then `0 + -0.0` stays `-0.0`, and `div(1.5, 1)` is `1.5` and does not
+  raise. Sequent follows what runs, so both results are possible at each such place. For an integer nothing changes. Found by the
+  generator, with OTP 27, 28 and 29. One case is left out: a claim about a private function that the
+  whole module only ever calls with that zero.
 
 Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
 of [SQ.06](SQ.06-soundness-gates-and-trust.md).
@@ -202,6 +207,7 @@ The first release aims at about 120.
 | SQ03-T18 | The generator: a fixed seed on each change, new seeds each night | R30 |
 | SQ03-T19 | The attack laws of R.07 | R1 R7 R8 R10 R15 R19 R26 |
 | SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
+| SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
 
 ## Sources
 

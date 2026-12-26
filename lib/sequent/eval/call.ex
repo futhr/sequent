@@ -25,6 +25,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Models
   alias Sequent.Primitives
   alias Sequent.Primitives.Lists
+  alias Sequent.Primitives.Neutral
   alias Sequent.Program
   alias Sequent.Purity
   alias Sequent.Purity.Passed
@@ -581,7 +582,8 @@ defmodule Sequent.Eval.Call do
     with true <- module in @computed or {module, name, arity} == {String.Chars, :to_string, 1},
          {:ok, terms} <- Value.literals(arguments),
          :pure <- Library.purity({module, name, arity}),
-         true <- Enum.all?(terms, &small?/1) and simple?(module, terms) do
+         true <- Enum.all?(terms, &small?/1) and simple?(module, terms),
+         false <- Neutral.depends?({module, name, arity}, terms) do
       case Runner.run(fn -> apply(module, name, terms) end,
              reductions: 100_000,
              heap_words: 500_000

@@ -41,6 +41,36 @@ defmodule Sequent.Test.Laws do
   def trap_float_successor(x, _), do: not is_number(x) or x + 1 > x
   def trap_number_is_integer(x, _), do: not is_number(x) or is_integer(x)
 
+  # The compiler of Erlang drops a `0 +`, and that keeps the sign of `-0.0`. It also drops a division by one, and then a
+  # float does not raise. Both happen only where it can see the number.
+  def add(x, y), do: x + y
+  def divide(x, y), do: div(x, y)
+
+  def sure_zero_first(x, _), do: not is_number(x) or 0 + x == x
+  def sure_integer_and_zero(x, _), do: not is_integer(x) or 0 + -x === add(0, -x)
+  def sure_whole(x, _), do: not is_integer(x) or div(x, 1) === x
+
+  # `identity` keeps the compiler from warning about it.
+  def sure_halves(x, _),
+    do: not is_float(x) or outcome(fn -> div(Function.identity(x), 2) end) == :raised
+
+  def sure_numbers_change_places(x, y), do: outcome(fn -> x + y end) === outcome(fn -> y + x end)
+
+  def trap_zero_first(x, _), do: not is_number(x) or 0 + -x === add(0, -x)
+  def trap_zero_last(x, _), do: not is_number(x) or -x + 0 === add(0, -x)
+
+  # The compiler knows what `y` is, although no zero is written next to the sum.
+  def trap_zero_by_a_condition(x, y),
+    do: not is_number(x) or y !== 0 or outcome(fn -> y + -x end) === outcome(fn -> add(y, -x) end)
+
+  def trap_whole(x, _) do
+    result = if is_number(x), do: outcome(fn -> div(x, 1) end), else: :raised
+    is_integer(x) or result == :raised
+  end
+
+  def trap_whole_as_everywhere(x, _),
+    do: not is_number(x) or outcome(fn -> div(x, 1) end) === outcome(fn -> divide(x, 1) end)
+
   # -- Equality ----------------------------------------------------------------------------------
 
   def sure_strict_is_loose(x, y), do: x !== y or x == y

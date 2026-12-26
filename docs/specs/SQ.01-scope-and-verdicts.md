@@ -197,6 +197,7 @@ flowchart LR
 | `Sequent.Program` | The code of one or two versions, shared by all workers | SQ.03, SQ.13 |
 | `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | From Elixir's compiled form to values, step by step | SQ.03 |
 | `Sequent.Primitives`, `.Lists`, `.Maps` | Models of Erlang's built-in and library functions | SQ.03 |
+| `Sequent.Primitives.Neutral` | Sums with a zero and divisions by one, which the compiler may leave out | SQ.03 |
 | `Sequent.Models` | One step of library functions that go through a list, for proofs by induction | SQ.05 |
 | `Sequent.Types`, `.Form`, `.Member` | A `@spec` as an assumption, as a goal, and as a test of a real value | SQ.04 |
 | `Sequent.Types.Generic` | A general `@spec`, read for the types at hand | SQ.04 |
