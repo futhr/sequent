@@ -307,6 +307,12 @@ defmodule Sequent.Sweep do
         do: strictest(program, asked, signature, session),
         else: {trusted(asked), session}
 
+    # An answer that says nothing rests on nothing.
+    answers =
+      Map.new(answers, fn {claim, answer} ->
+        {claim, if(answer.verdict == :unknown, do: %{answer | assumptions: []}, else: answer)}
+      end)
+
     {answers |> with_runs(failures) |> Map.merge(refuted), session}
   end
 
@@ -324,27 +330,46 @@ defmodule Sequent.Sweep do
 
   defp claim(kind, {_, module, name, arity}), do: {kind, {module, name, arity}}
 
-  # First nothing is assumed about functions of the project. If that is not enough, their `@spec`s are believed, and each
-  # one that was used is named in the answer.
+  # First the `@spec`s of functions of the project are believed. Where even that is not enough, nothing else is. Where it is, and
+  # some were used, the same is tried without them. What is left is named in the answer.
   defp strictest(program, asked, signature, session) do
-    {strict, session} = ask(program, asked, signature, false, session)
+    {trusting, session} = ask(program, asked, signature, true, session)
 
-    # Whether a `@spec` is kept can be known without knowing that the function returns.
-    enough = if asked.result?, do: [:proved], else: [:proved, :proved_if_returns]
+    cond do
+      Enum.all?(trusting, fn {_, answer} -> enough?(answer, asked) and not believes?(answer) end) ->
+        {trusting, session}
 
-    if Enum.all?(strict, fn {_, answer} -> answer.verdict in [:refuted | enough] end) do
-      {strict, session}
+      Enum.all?(trusting, fn {_, answer} -> hopeless?(answer) end) ->
+        with_conditions(program, asked, signature, trusting, session)
+
+      true ->
+        # The questions are smaller now, so those that ran out of steps do not count.
+        {strict, session} = ask(program, asked, signature, false, Session.forgive(session))
+
+        if Enum.all?(strict, fn {_, answer} -> enough?(answer, asked) end),
+          do: {strict, session},
+          else: with_conditions(program, asked, signature, best(strict, trusting), session)
+    end
+  end
+
+  # Whether a `@spec` is kept can be known without knowing that the function returns.
+  defp enough?(%{verdict: verdict}, _) when verdict in [:refuted, :proved], do: true
+  defp enough?(%{verdict: :proved_if, assumptions: assumptions}, _), do: assumptions == []
+  defp enough?(answer, asked), do: answer.verdict == :proved_if_returns and not asked.result?
+
+  defp believes?(answer),
+    do: Enum.any?(answer.assumptions, &(is_tuple(&1) and elem(&1, 0) in [:spec, :spec_for]))
+
+  # With less to go by, more can go wrong. A question that was too large is another matter: it gets smaller.
+  defp hopeless?(answer), do: answer.verdict == :unknown and answer.kind != :budget
+
+  defp with_conditions(program, asked, signature, best, session) do
+    if Enum.any?(best, fn {_, answer} -> condition_open?(answer) end) do
+      asked = %{asked | settings: [{:equations, true} | asked.settings]}
+      {split, session} = ask(program, asked, signature, true, session)
+      {best(best, split), session}
     else
-      {trusting, session} = ask(program, asked, signature, true, session)
-      best = best(strict, trusting)
-
-      if Enum.any?(best, fn {_, answer} -> condition_open?(answer) end) do
-        asked = %{asked | settings: [{:equations, true} | asked.settings]}
-        {split, session} = ask(program, asked, signature, true, session)
-        {best(best, split), session}
-      else
-        {best, session}
-      end
+      {best, session}
     end
   end
 

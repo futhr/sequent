@@ -95,55 +95,9 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 - **SQ06-R20** Everything that is said about a function with `@requires` is said only for arguments that
   pass it: that it returns, what its `@spec` promises, and what it ensures. A comparison of two
   versions leaves contracts out, because it is about what the code does.
-
-## Trusted parts
-
-No proof covers these. If one of them is wrong, a `proved` can be wrong.
-
-| Part | Why it is trusted | What holds it in check |
-|------|-------------------|------------------------|
-| Evaluator and models of primitives | Written by us | Comparison with the VM, generator, traps |
-| Gates, and the step from cases to an induction | Written by us | Traps, attack laws, true and false twins |
-| Allowed lists for purity | Written by us | Traps with an effect in every position |
-| "Walking a value has no effects" | Not true for a stream over a file | Named in the answer |
-| `@spec`s of Elixir's and Erlang's libraries | Written by their authors | Random runs of the real functions |
-| Scan of a proof's commands, SQ07-R19 | A few lines, written by us | Proofs with other commands |
-| Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |
-| Elixir compiler and Erlang VM | They run the code | Nothing in scope |
-
-cvc5 is not on this list. Each of its answers comes with a proof that another program checked
-against the problem that Sequent wrote ([SQ.07](SQ.07-engines-and-confirmation.md)).
-
-An independent check of the gates and of the induction step needs a second prover that sees the
-whole argument. Lean can do that, and is planned for M7. Until then these two rest on tests, and
-the documentation says so.
-
-## What went wrong without each gate
-
-| Missing gate | What was wrongly "proved" |
-|--------------|---------------------------|
-| SQ06-R1 | A false law about a function that loops, because its equation gave it a value |
-| SQ06-R3 | The same law again, by an induction whose instances were not smaller |
-| SQ06-R6 | `_ = div(1, a); true` for every `a` |
-| SQ06-R6 | `length([div(1, n)]) == 1` for every `n` |
-
-These four came from our own traps. An attack by others then found 17 more causes
-([R.07](../research/R.07-attack-on-the-prototype.md)), and each has a requirement here or in SQ.03
-and SQ.04. After the fixes the prototype still proved the same 24 laws, so strict gates are
-affordable.
-
-The prototype refused an equation to every function without a measure. That was safe, and it lost
-claims about the inputs for which such a function does end. Now "returns" is part of the equation
-itself, so the measure is needed in one place only: the smaller instance.
-
-## Working rules
-
-A wrong `proved`, whoever finds it, gets a trap test before its fix. The changelog names the
-affected versions and the shape of the claims that were wrong.
-
-Every change to the evaluator, a gate or a fact runs the trap set without random runs, because
-random runs hide such mistakes. Before each release, someone who did not write the prover tries
-to break it, and what they find joins the set.
+- **SQ06-R21** The sweep reads a function first with the `@spec`s of the project believed. If the claim holds and none of them was
+  used, it is done. If some were, the same is tried without them, and only what is needed then is named in the answer. If it does
+  not hold even with them, less to go by cannot help, and the second reading is left out.
 
 ## Testing strategy
 
@@ -160,6 +114,7 @@ to break it, and what they find joins the set.
 | SQ06-T9 | Planted bugs are refuted, or reported as not covered | R17 |
 | SQ06-T10 | All attack laws of R.07 | R4 R6 R7 R12 |
 | SQ06-T11 | Callers that break a `@requires`, one of them inside a `rescue`; contracts that call themselves or each other; claims about a function outside of its `@requires` | R7 R19 R20 |
+| SQ06-T12 | A claim that holds without the `@spec` of a callee does not name it; one that needs it does. | R21 |
 
 ## Sources
 
