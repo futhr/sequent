@@ -1,0 +1,181 @@
+---
+sequent:
+  id: "SQ.02"
+  title: "Contracts and capture"
+  domain: language
+  status: draft
+  priority: critical
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["contracts", "macros", "zero-cost", "reader"]
+  depends_on: ["SQ.01", "R.03", "R.13"]
+---
+
+# SQ.02 - Contracts and capture
+
+## Overview
+
+This spec defines what a developer writes, how it reaches the prover without changing the
+compiled program, and how compiled modules are read. Reading is needed from M1. Contracts come
+with M3.
+
+## What a developer writes
+
+```elixir
+defmodule Knapsack do
+  use Sequent
+
+  @requires limit >= 0
+  @ensures Enum.sum(result) <= limit
+  @spec pick([pos_integer()], integer()) :: [pos_integer()]
+  def pick(sizes, limit)
+  def pick([], _), do: []
+  def pick([size | rest], limit) when size <= limit, do: [size | pick(rest, limit - size)]
+  def pick([_ | rest], limit), do: pick(rest, limit)
+
+  law picking_twice_changes_nothing(sizes :: [pos_integer()], limit :: non_neg_integer()) do
+    pick(pick(sizes, limit), limit) == pick(sizes, limit)
+  end
+end
+```
+
+If the second clause forgets to lower the limit, the answer is `refuted` with
+`pick([4, 2], 4)`.
+
+| Form | Use |
+|------|-----|
+| `@requires expr` | What callers must provide. Uses argument names |
+| `@ensures expr` | What the function promises. Also has `result` |
+| `law name(x :: type), requires: expr do ... end` | A claim over several functions |
+| `defghost name(args), do: expr` | A helper used only in contracts and laws |
+| `@trusted "reason"` | Skip the proof. Everything that relies on it becomes `proved_if`. Random runs still happen |
+| `@raises ArgumentError` | This function may raise that on purpose. "Never raises" then covers only other failures |
+| `@covers "PAY-6"` | The requirement that the next claim comes from. Shown in messages and receipts |
+| `@example pick([3], 5)` | An allowed input, for when random ones rarely pass `@requires` |
+
+Two names exist only inside contracts and laws. `a ~> b` is "if `a` then `b`". `failed?(call)`
+is true when that call answered `{:error, _}` during the run:
+
+```elixir
+@ensures failed?(Store.load(id)) ~> match?({:error, _}, result)
+```
+
+That claim says that an error is never turned into an empty answer.
+
+A module with `use Sequent` also gets two checks for each public function with a `@spec`: it
+never raises, and it keeps its `@spec`. `use Sequent, check: :contracts` turns these off.
+
+Contracts can also live outside `lib/`. A Hex library can then be checked without depending on
+Sequent:
+
+```elixir
+defmodule Knapsack.Contracts do
+  use Sequent, for: Knapsack
+
+  contract pick(sizes, limit), requires: limit >= 0, ensures: Enum.sum(result) <= limit
+end
+```
+
+## Requirements
+
+### Reading
+
+- **SQ02-R1** The reader accepts only `:elixir_v1` debug information in a version that it knows.
+  Anything else gives `unknown`, kind `unsupported`, for that module, and names the compiler option
+  that is missing.
+- **SQ02-R2** Modules with a `parse_transform`, NIF stubs, and functions wrapped by another
+  contract library are not read. Their functions are unknown parts.
+- **SQ02-R3** Reading a BEAM file never loads the module and never creates atoms from anything but
+  that file.
+- **SQ02-R4** Each function, private or public, can be asked about alone. One function with effects
+  never makes the rest of its module unreadable.
+
+### Capturing
+
+- **SQ02-R5** Contracts, laws and ghosts add no bytecode. `:beam_lib.md5/1` is equal with and
+  without them, in every environment.
+- **SQ02-R6** Each contract becomes one private function that nothing calls. Its name carries the
+  kind, the function, its arity and an index. A line number is never part of an identity.
+- **SQ02-R7** A mistake in a contract is a compile error at the contract's own line and column.
+- **SQ02-R8** Argument names come from the function head, or from the clauses when they all agree
+  after dropping a leading underscore. Otherwise the compile error asks for a head.
+- **SQ02-R9** A parameter named `result` is an error on a function with `@ensures`.
+- **SQ02-R10** A function with a contract has a `@spec`, and every law argument has a type.
+  Otherwise the module does not compile.
+- **SQ02-R11** `use Sequent, at: false` offers `requires/1` and `ensures/1` for modules where
+  another library already replaces `@`.
+- **SQ02-R12** A law inside a module may call its private functions. A law in another module may
+  call public ones only.
+- **SQ02-R13** `failed?/1` is accepted only in `@ensures`, and only on a call that the function can
+  make. `~>` and `failed?/1` are not available outside contracts and laws.
+- **SQ02-R14** The dependency is used with `runtime: false`. A compiled module never refers to
+  Sequent.
+
+### Running
+
+- **SQ02-R15** Contracts and private functions run in a **twin module**. It is built in memory
+  from the same debug information, under another name, with every function public. A failing
+  input for a public function is run again on the original before it is reported.
+- **SQ02-R16** A contract holds only if it returns exactly `true`. If it raises, does not return, or
+  gives any other value, it does not hold. A caller must prove that `@requires` returns
+  `true`.
+- **SQ02-R17** A contract may call pure functions only. If it can reach an effect, the claim is
+  `unknown`, kind `unsupported`, and names the effect.
+
+### Models and assumptions
+
+- **SQ02-R18** A model of a function that is not understood is an ordinary Elixir function, named
+  with `model &Real.fun/2, as: &Model.fun/2`. It is compared with the real one on random inputs.
+  Every claim that uses it is at best `proved_if`.
+- **SQ02-R19** `@trusted`, models and other assumptions of a project are written to
+  `.sequent.assumptions`, one per line, sorted. The file is committed. CI fails when it is out of
+  date.
+
+## Evidence
+
+A module was compiled with and without contracts, laws and ghosts. The stripped BEAM file had
+642 bytes both times, and the same MD5. [R.03](../research/R.03-elixir-semantics-and-compiler-hooks.md)
+repeated this on seven Elixir versions. Building the twin took 6 ms.
+
+The compiler drops private functions that nobody calls, and keeps them in the debug
+information. That is how contracts cost nothing. It also means that the original module cannot
+run them, which is why the twin exists. Staying quiet about unused private functions relies on
+internal compiler behaviour, so SQ02-R5 is tested on every supported version.
+
+## Error handling
+
+| Mistake | Response |
+|---------|----------|
+| Unknown name in a contract | Elixir's own compile error |
+| `@requires` with no function after it | Compile error naming the attribute |
+| No `@spec` on a function with a contract | Compile error, with the inferred type as a hint if there is one |
+| Debug information missing | `unsupported`, with the compiler option to set |
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ02-T1 | BEAM files with no debug information, with Erlang code, and with a future version number | R1 |
+| SQ02-T2 | A module with a NIF stub and one with a parse transform stay unknown | R2 |
+| SQ02-T3 | Reading a module that is not loaded leaves it unloaded | R3 |
+| SQ02-T4 | A pure function next to a GenServer callback is answered | R4 |
+| SQ02-T5 | Equal bytecode for a sample module on every supported Elixir version | R5 R14 |
+| SQ02-T6 | Moving a contract down ten lines changes no identity; a valid one gives no compiler warning | R6 |
+| SQ02-T7 | Position and text of the error for each mistake above | R7 R8 R9 R10 R13 |
+| SQ02-T8 | Compiling next to a library that replaces `@` | R11 |
+| SQ02-T9 | A law in the module and one outside it, calling a private function | R12 |
+| SQ02-T10 | The twin and the original agree on every public function | R15 |
+| SQ02-T11 | A contract that raises, loops or returns `4` does not hold | R16 |
+| SQ02-T12 | A contract that reads the clock is named as unsupported | R17 |
+| SQ02-T13 | A wrong model is refuted by the comparison; a right one gives `proved_if` | R18 |
+| SQ02-T14 | An assumption that is missing from the file fails the check | R19 |
+
+## Not planned
+
+Reading the contracts of other libraries as input. Their expressions may have effects, and each
+has its own rules for old values and exceptions.
+
+## Sources
+
+- [R.03](../research/R.03-elixir-semantics-and-compiler-hooks.md),
+  [R.07](../research/R.07-attack-on-the-prototype.md)

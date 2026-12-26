@@ -1,0 +1,193 @@
+---
+sequent:
+  id: "SQ.03"
+  title: "Program meaning"
+  domain: semantics
+  status: draft
+  priority: critical
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["semantics", "purity", "primitives", "open-world"]
+  depends_on: ["SQ.01", "SQ.02", "R.03", "R.09"]
+---
+
+# SQ.03 - Program meaning
+
+## Overview
+
+The evaluator walks through compiled Elixir and computes, for each expression, its value and
+the condition under which it does not return. Both are terms over the function's arguments. A
+mistake here can make a false claim provable, so there is one rule: model a construct exactly,
+or let it be **anything**, and name it.
+
+Two experiments led to that rule. Guessing was wrong: 120 of 223 false laws were "proved"
+([R.07](../research/R.07-attack-on-the-prototype.md)). Refusing whatever was not understood was
+safe, but left 81% of the pure functions unread
+([R.09](../research/R.09-open-world-reading.md)).
+
+## Requirements
+
+### What is not understood
+
+- **SQ03-R1** An unknown syntax node, primitive or library function gives "any value, or does not
+  return". It is never skipped and never guessed. The answer names it, with file and line.
+- **SQ03-R2** An unknown pure function gives the same answer for the same input. An unknown
+  function with effects gives a new answer each time. If it is not known which one it is, effects are
+  assumed.
+- **SQ03-R3** A library function that receives a function has the effects of that function.
+- **SQ03-R4** Where an unknown value meets a rule that depends on its kind, every kind is
+  possible. It may be a float, a struct with its own access rules, or an improper list.
+- **SQ03-R5** What an unknown part may do is never narrowed by a `@spec` that was not proved. The
+  `@spec`s of Elixir's and Erlang's own libraries are the exception, and are on the trusted list.
+- **SQ03-R6** "Not known" is never treated as "raises" inside a guard, because a guard that raises
+  moves on to the next clause. An unknown guard may be true or false.
+- **SQ03-R7** A pattern counts as "does not match" only for kinds that are listed as such. Every
+  other pattern may match or not.
+
+### Order and evaluation
+
+- **SQ03-R8** Every value that the program computes is kept, used or not. Dropping one could hide a
+  crash. Only a literal or a variable may be dropped. This holds even when the answer is already
+  known, as in `validate(n) == :ok`.
+- **SQ03-R9** Clause order is kept. A later clause knows that the earlier ones did not match.
+- **SQ03-R10** Arguments are evaluated as the VM does: all of them, once, left to right, before the
+  call starts. A function passed to a library model runs as often as the real one runs it.
+- **SQ03-R11** Effects and failures are kept in one order. An effect depends on everything that was asked
+  of the outside world before it. After a point that does not return, nothing later happens, so a
+  message sent before a crash differs from one that would have been sent after it.
+- **SQ03-R12** Known values are computed. A loop over known data is followed to its end, and
+  recursion only while it uses up known data.
+- **SQ03-R13** Reading a function has a counted budget. Over it, the function counts as unknown, and
+  everything learned while reading it is dropped. If that happens to the function that the claim is
+  about, the answer is `unknown`, kind `budget`.
+
+### Names
+
+- **SQ03-R14** Variables are identified by name, context and version, never by name alone.
+- **SQ03-R15** Two different functions, atoms, closures or types never share a symbol. Symbols come
+  from a table that belongs to one claim. A hash is never an identity.
+
+### Calls
+
+- **SQ03-R16** A callee's result type is never assumed from its `@spec`. It is used after the
+  callee's own `@spec` check is `proved`. If that check is `unknown`, the `@spec` becomes a listed
+  assumption. If it is `refuted`, it is not used.
+- **SQ03-R17** Elixir's library functions are read from their own compiled code, in the version that is
+  installed. If that Elixir was installed without debug information they are unknown, and the
+  report says so once.
+- **SQ03-R18** Erlang's library has another compiled form and is not read. Its functions and the VM's
+  built-in ones are the **primitives**. Each is modelled by hand, with one definition, or is unknown.
+  A model of an Elixir library function may be added for speed or for a sharper answer.
+- **SQ03-R19** A model belongs to one module, name and arity, and that function must exist. It
+  accepts only the kinds of values that the real function accepts. For any other argument the
+  result is not known.
+
+### Purity
+
+- **SQ03-R20** Purity is decided by an allowed list at every level: primitives, library functions
+  and syntax. What is not on the list has effects.
+- **SQ03-R21** A function is pure when everything it can reach is on the list. The answer is stored
+  only for the function that was asked about, never for one in the middle of a cycle.
+- **SQ03-R22** Walking a value with `Enum` is assumed to have no effects of its own. When the value
+  is not known to be a list or a map, the answer names this assumption.
+
+### Sites
+
+- **SQ03-R23** Each place that may fail to return is a site. It records the file, the line, and what
+  is missing: no clause, no key, a failed match, a wrong kind of argument, or an unknown call.
+- **SQ03-R24** A site keeps the condition under which it is reached, so that the engine can be asked
+  about one site at a time.
+
+### Meaning of each construct
+
+| Construct | Meaning |
+|-----------|---------|
+| Integers | Unbounded. `div` and `rem` truncate towards zero. A zero divisor raises |
+| Arithmetic on other numbers | A float, or a raise. Same input, same answer |
+| Guards | A failure inside one `when` alternative makes that alternative false. `not` does not change that |
+| `and`, `or`, `&&`, `\|\|`, `if` | Short circuit. The right side can fail only when it is reached |
+| `case`, `cond`, function clauses | The first match wins. No match raises |
+| `with` | A value that does not match goes to `else`, or is returned as it is |
+| Lists | `[h \| t]`, also improper ones. `hd([])` raises |
+| Tuples | Size and elements |
+| Maps | Known key by key. Two maps with the same content are equal. Of a key written twice, the last one counts |
+| Structs | Maps with a `:__struct__` key. A pattern checks the name, never the field types |
+| Binaries | Literal text, length and identity. A pattern on bytes may match. What it binds has the kind and the range of its segment |
+| `for` | Unknown contents, same input, same answer. A list, when there is no `into` or `reduce` |
+| Anonymous functions | Known by content and captured values. Opened when called |
+| `receive`, `try` with `rescue` or `catch` | The body is read. What a handler gives is not known |
+| Default arguments, `super` | The small functions that the compiler makes from them |
+| `raise`, `throw`, `exit` | Does not return. The kind and the text are not compared |
+
+### Equality and order
+
+- **SQ03-R25** `===`, patterns, pins and repeated variables use exact equality. `1` and `1.0` differ,
+  and so do `0.0` and `-0.0`.
+- **SQ03-R26** `==` is the same as `===` when one side is known to hold no number anywhere. Otherwise
+  `==` on two values that differ is not known.
+- **SQ03-R27** `<`, `>`, `min` and `max` are known for two integers. For anything else they are not
+  known, but the same input gives the same answer, and no value is smaller than itself.
+
+### Checking the evaluator
+
+- **SQ03-R28** The model and the real function are compared on generated inputs. Where the model is
+  exact, both return the same value, or both do not return. Where it has an unknown part, what the
+  real function did must be something that the model allows. Calls that raise are compared too, and
+  are counted apart.
+- **SQ03-R29** One difference stops the run. Every claim that can reach the function becomes
+  `aborted`, kind `translation`, cached ones too.
+- **SQ03-R30** A generator writes random functions and laws, and compares model and VM on each. It
+  covers every row of the table above and every kind of value: floats, maps, functions, process
+  ids and odd bitstrings too.
+
+Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
+of [SQ.06](SQ.06-soundness-gates-and-trust.md).
+
+## Always unknown in 0.1
+
+Floats and `/`, processes, time, randomness, computed module or function names, protocols,
+`Stream`, `Enum` on anything but lists and known maps, `String` functions that work on
+characters, regular expressions, and comparing two functions for equality.
+
+## How many primitives
+
+In the survey of [R.08](../research/R.08-where-it-helps.md), pure code used 783 different library
+functions. Below them are 472 primitives, in Erlang's library and in the VM:
+
+| Primitives modelled | Pure functions whose library calls are all covered |
+|--------------------:|---------------------------------------------------:|
+| 80 | 80.3% |
+| 120 | 90.7% |
+| 200 | 97.8% |
+
+The first release aims at about 120.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ03-T1 | One true and one false law for each row of the construct table, without random runs | R7 R8 R9 R10 |
+| SQ03-T2 | Each unknown part is named with file and line | R1 R23 |
+| SQ03-T3 | For each unknown part: a claim that would hold only if it were harmless is not proved | R1 R4 R6 R27 |
+| SQ03-T4 | The same effect twice, in another order, in one branch only, and before or after a line that can raise | R2 R3 R11 |
+| SQ03-T5 | `Enum.each/2` with a function that sends a message is not pure | R3 R20 |
+| SQ03-T6 | A project function with a false `@spec` never helps a proof | R5 R16 |
+| SQ03-T7 | A loop over 1,000 known elements ends; one over an open list is not followed | R12 |
+| SQ03-T8 | A function over the budget leaves no trace in the problem | R13 |
+| SQ03-T9 | Two variables, two closures, and an atom and a function with the same text | R14 R15 |
+| SQ03-T10 | Library functions give the answers of the installed version; one read from a BEAM file without debug information is unknown | R17 |
+| SQ03-T11 | Each primitive against the real one: empty, negative, out of range, duplicate, first, last, wrong kind | R18 R19 |
+| SQ03-T12 | Purity of two functions that call each other, asked in both orders | R21 |
+| SQ03-T13 | `Enum.map/2` on a value of unknown origin names the assumption | R22 |
+| SQ03-T14 | Two sites in one function are reported apart, and only the reachable one | R24 |
+| SQ03-T15 | `1` and `1.0`, `0.0` and `-0.0`, alone and inside lists and maps | R25 R26 |
+| SQ03-T16 | Model equals VM for every function of the reading set that can be run | R28 |
+| SQ03-T17 | A primitive that is wrong on purpose stops the run | R29 |
+| SQ03-T18 | The generator: a fixed seed on each change, new seeds each night | R30 |
+| SQ03-T19 | The attack laws of R.07 | R1 R7 R8 R10 R15 R19 R26 |
+
+## Sources
+
+- [R.03](../research/R.03-elixir-semantics-and-compiler-hooks.md),
+  [R.07](../research/R.07-attack-on-the-prototype.md),
+  [R.09](../research/R.09-open-world-reading.md)

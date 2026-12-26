@@ -1,0 +1,79 @@
+---
+sequent:
+  id: "SQ.11"
+  title: "Statistical estimates"
+  domain: assistance
+  status: draft
+  priority: low
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["statistics", "llm-systems", "after-0.1"]
+  depends_on: ["SQ.01", "R.05"]
+---
+
+# SQ.11 - Statistical estimates
+
+## Overview
+
+Some systems cannot be proved: an agent built on a language model, or an outside service. Repeated
+runs can still support a claim such as "fails in fewer than 1% of runs, at 95% confidence". That
+is another kind of evidence, and it has its own verdict. It starts after 0.1, in the same
+separate package as SQ.10.
+
+## The verdict
+
+`estimated` is `met`, `missed` or `undecided`. It always prints the target, the confidence, runs,
+failures, the input distribution, the fingerprint of the system and the date.
+
+- **SQ11-R1** An estimate never becomes `proved`, and never supports a proof.
+- **SQ11-R2** One failure does not refute an estimate. It does refute a claim of "always".
+
+## Rules fixed before the first run
+
+- **SQ11-R3** These are written down first: target, confidence, input generator, what counts as one run,
+  and what a lost run means.
+- **SQ11-R4** One run uses one fresh, independent input. Repeating a prompt adds nothing.
+- **SQ11-R5** A lost run is a failure by default.
+- **SQ11-R6** Several claims together share one error level, split between them.
+
+## The rule for stopping
+
+The default may be checked after every run without raising the error rate. With `n` runs and `k`
+failures, target rate `p` and error level `a`:
+
+```text
+E = sum over j of  w[j] * r[j]^k * ((1 - r[j]*p) / (1 - p))^(n - k)
+r = 1/10, 1/4, 1/2      w = 1/2, 1/4, 1/4
+met when E >= 1/a
+```
+
+- **SQ11-R7** It is computed with whole numbers, so every machine gives the same answer.
+- **SQ11-R8** `missed` uses the same formula with rates above the target. Otherwise the result is
+  `undecided`.
+- **SQ11-R9** A plan with a fixed number of runs is offered as an option. The number is recorded first.
+
+Clean runs needed at 95%: 36 for "under 10%", 371 for "under 1%", 3,724 for "under 0.1%".
+
+This rule was built for this project from standard results, and nobody has reviewed it. A
+statistician reviews it before any release. That is part of the exit test of M9.
+
+## Ledger
+
+- **SQ11-R10** Every run is appended to a ledger. Runs are never removed.
+- **SQ11-R11** A changed fingerprint (model, prompt, tools, settings, retry rule) starts a new claim.
+- **SQ11-R12** Every estimate has an end date. After it the result is `undecided`.
+- **SQ11-R13** Earlier attempts at the same claim are shown.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ11-T1 | An estimate that is `met` never appears among the assumptions of a proof | R1 R2 |
+| SQ11-T2 | A plan with a missing field, a repeated input and a lost run | R3 R4 R5 |
+| SQ11-T3 | Simulated systems at the target rate pass in fewer than 5% of trials, checked after every run, also with several claims | R6 R7 R8 |
+| SQ11-T4 | The numbers above, for both plans | R7 R9 |
+| SQ11-T5 | A removed or edited ledger entry is detected; an old fingerprint, an ended estimate and an earlier attempt | R10 R11 R12 R13 |
+
+## Sources
+
+- [R.05](../research/R.05-llm-assistance-and-statistics.md)

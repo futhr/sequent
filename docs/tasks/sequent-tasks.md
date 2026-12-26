@@ -1,0 +1,172 @@
+# Tasks
+
+Work is ordered by value and risk: first what needs nothing written, then contracts. Each milestone
+ends with an exit test. If the test fails, the next milestone does not start and the plan is
+reviewed. The [specs](../specs/README.md) define behaviour, and the
+[research notes](../research/README.md) say why.
+
+A box is ticked when the work is done and its tests pass, not before.
+
+| # | Milestone | What a user gets | Status |
+|---|-----------|------------------|--------|
+| E | Evaluation | Evidence that this can work | Done |
+| M0 | Foundation | A repository that checks itself | In progress |
+| M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | Planned |
+| M2 | Same behaviour as before | `mix sequent --against main` | Planned |
+| M3 | Contracts, laws and induction | Claims about money, permissions, state | Planned |
+| M4 | Daily use | Fast, cached, clear messages | Planned |
+| M5 | Use on real projects, then 0.1 | The first release | Planned |
+| M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
+| M7 | Coverage, Lean and receipts | Harder claims, results that others can check | After 0.1 |
+| M8 | Hints from a language model | Fewer unknowns | After 0.1 |
+| M9 | Statistical estimates | Evidence for what cannot be proved | After 0.1 |
+
+## E - Evaluation
+
+Done with two throwaway prototypes. Neither they nor the code they were tried on is part
+of this repository.
+
+- [x] A typed prover for pure functions: 24 of 33 laws, and 0 of 223 false ones after strict rules
+      ([R.01](../research/R.01-feasibility-on-real-code.md), [R.07](../research/R.07-attack-on-the-prototype.md)).
+- [x] An engine whose answers another program can check ([R.04](../research/R.04-engine-choice.md)).
+- [x] A survey of where proofs would have helped ([R.08](../research/R.08-where-it-helps.md)).
+- [x] Reading with unknown parts instead of refusing: 209 of 210 pure functions of one library
+      ([R.09](../research/R.09-open-world-reading.md)).
+- [x] Comparing versions: 147 of 433 edited functions `same`, none contradicted
+      ([R.10](../research/R.10-versions-and-rules.md)).
+- [x] Questions about 5 to 200 rules: 15 of 15 ([R.10](../research/R.10-versions-and-rules.md)).
+- [x] Separate program or inside the VM ([R.12](../research/R.12-separate-program-or-inside-the-vm.md)).
+- [x] Induction without a typed layer ([R.13](../research/R.13-induction-on-open-values.md)).
+
+## M0 - Foundation
+
+> Specs: SQ.01.
+
+- [x] Name: Sequent. Licence: Apache-2.0.
+- [x] Every requirement has a test in its spec, and every open design question has an answer.
+- [ ] Mix project: formatter, Credo, Dialyzer, Doctor, dependency audits, ExDoc, `mix check`, changelog.
+- [ ] CI on Linux and macOS, on the oldest and the newest supported Elixir.
+- [ ] A check of the documents: links, requirement numbers, and test coverage of requirements.
+- [ ] Traps, attack laws and edits with a known answer in `test/`.
+
+**Exit test:** `mix check` passes, and fails when a false law is marked as proved by hand.
+
+## M1 - Trustworthy reading
+
+> Specs: SQ.02 (reading), SQ.03, SQ.04, SQ.05 (running), SQ.06, SQ.07, SQ.09 (sweep).
+
+- [ ] The reader for `:elixir_v1`, with version checks.
+- [ ] The evaluator: any value, any way not to return, effects in order, known values computed, sites.
+- [ ] About 120 primitives, each compared with the VM on awkward input.
+- [ ] Purity by allowed lists at every level, with a trap in every position.
+- [ ] cvc5 sessions, `mix sequent.setup`, and the tests with a fake engine.
+- [ ] A checked proof for every closed answer.
+- [ ] The random generator, on every change and each night.
+- [ ] `mix sequent --sweep`, compared with real runs.
+
+**Exit test:** 99% of the public functions of the reading set are read. No false law is proved, by hand
+or from 100,000 generated ones. No sweep answer is contradicted by a run. Every unknown part has a
+name and a position. Linux and macOS agree.
+
+**Stop if** a new kind of false proof is still found in the last two weeks of the milestone.
+
+## M2 - Same behaviour as before
+
+> Specs: SQ.13, SQ.09.
+
+- [ ] The history set, fixed by its written rule before the first run.
+- [ ] The earlier version from Git, compiled without touching the working tree.
+- [ ] Functions known by content, assumptions between edited functions, replaced helpers.
+- [ ] The tested list of library equalities.
+- [ ] Both real versions on random input. `different` only after a real run.
+- [ ] Comparison on short lists for rewritten loops.
+- [ ] `mix sequent --against`, exit codes, messages, JSON.
+
+**Exit test:** no `same` is wrong, on the edits and on the history set. At least a third of the edited
+functions in the history set are `same`. The median is under 200 ms for each function, proof included.
+
+**Stop if** fewer than a quarter are `same`. In the prototype it was 34% on the library it was tuned on
+and 20% on two others, so this is the main risk.
+
+## M3 - Contracts, laws and induction
+
+> Specs: SQ.02, SQ.05, SQ.06.
+
+- [ ] The public induction problems on open values. This comes first, because it decides how much
+      the search needs to be told.
+- [ ] Contracts, laws and ghosts with equal bytecode on every supported version, also on private
+      functions.
+- [ ] The twin module, and random runs with shrinking.
+- [ ] Gates for termination, for not returning and for emptiness, each with its traps written first.
+- [ ] The fixed list of inductions, common facts, library facts, laws that use other laws.
+- [ ] Models that a project adds, and the file of assumptions.
+
+**Exit test:** no false law is proved. At least 25 of the 30 true claims in the claim set are proved,
+three of them of the kind "the parts add up to the total". The induction problems reach at least
+nine tenths of what the typed prototype reached.
+
+## M4 - Daily use
+
+> Specs: SQ.08, SQ.09.
+
+- [ ] Keys, cache, and reading only the modules that changed.
+- [ ] `--watch`, `--explain`, `Sequent.ExUnit`.
+- [ ] The caller handles every answer.
+- [ ] `@raises` for functions that raise on purpose, and `@example` for rare inputs.
+
+**Exit test:** on one public library, an edit gets final verdicts within 200 ms (median over 50 edits
+from its history). Three people who are new to the tool each sort ten messages, drawn at random, into
+"change the code" and "change the claim", with at most one mistake each. On 40 pairs of caller and
+callee, no missing answer is overlooked and none is invented.
+
+## M5 - Use on real projects, then 0.1
+
+- [ ] `--against` in the checks of three real projects for one month. Count what it finds and what it
+      costs.
+- [ ] Contracts for ten critical modules. No project depends on Sequent at run time.
+- [ ] Someone who did not write the prover attacks it again.
+- [ ] Guides: the first day without contracts, the first contract, reading an unknown, what a proof does
+      not say.
+- [ ] The package is prepared. The maintainer publishes it.
+
+**Exit test:** the tool found at least one real defect or unintended change that tests had missed, and
+no soundness issue is open.
+
+**Stop if** after ten modules and one month it has found none. Then the result is published as research
+instead.
+
+## M6 - Rules as data
+
+> Specs: SQ.14.
+
+- [ ] Entry point, fixed questions, replay, limits on hostile input.
+- [ ] One real policy engine and one real price model.
+
+**Exit test:** sets of 5 to 200 rules are answered at least as well as in R.10. Every refutation is
+confirmed by a run, and a full search agrees on small sets.
+
+## M7 - Coverage, Lean and receipts
+
+> Specs: SQ.05, SQ.06, SQ.07, SQ.08.
+
+- [ ] Running totals, slices and the bytes of a binary, integers of several bytes.
+- [ ] Ready claims for money and for state machines.
+- [ ] A report of code changes that no claim notices.
+- [ ] A report of `<<x::n>>` where the value may not fit in `n` bits.
+- [ ] `--confirm lean`, receipts, and `--check`.
+
+**Exit test:** at least half of 20 new laws written by someone else are proved. Lean rejects no proof of
+the claim set. A second person checks a receipt on another machine and gets the same bytes.
+
+## M8 - Hints from a language model
+
+> Specs: SQ.10. A separate package.
+
+**Exit test:** hints close at least a quarter of the remaining unknowns, and a hostile provider never
+causes `proved`.
+
+## M9 - Statistical estimates
+
+> Specs: SQ.11. The same package as M8.
+
+**Exit test:** a statistician approved the rule, and simulations hold the promised error rate.

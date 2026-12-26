@@ -1,0 +1,96 @@
+---
+sequent:
+  id: "SQ.12"
+  title: "Benchmarks and conformance"
+  domain: quality
+  status: draft
+  priority: high
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["benchmark", "conformance", "regression"]
+  depends_on: ["SQ.05", "SQ.06", "R.01"]
+---
+
+# SQ.12 - Benchmarks and conformance
+
+## Overview
+
+Progress is measured on fixed sets. Soundness sets must be perfect. Strength and speed sets have a
+floor that may only rise.
+
+Anyone can rerun every set from this repository. The functions are written for it, or belong to
+Elixir itself and to public Hex packages, fetched at a fixed commit. The evaluation that came
+before the library used code that is not published. Those numbers are in the
+[research notes](../research/README.md). They are goals here, not floors, because nobody else can
+repeat them.
+
+## Sets
+
+| Set | Content | Rule |
+|-----|---------|------|
+| Traps | False laws, each with a true twin, without random runs | No false one proved. Every twin proved |
+| Attack | About 220 false laws written by people who tried to break the prototype, on functions written for it | 0 proved |
+| Edits | 62 small edits with a known answer: 16 harmless, 46 that change something | No real change is `same`. All 16 harmless ones are |
+| Claims | At least 30 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, parsers. Each has a false twin | No twin proved. Floor for the true ones: set by the first run, 25 at 0.1 |
+| Planted bugs | Those functions with one small change | Refuted, or reported as not covered |
+| Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
+| Generator | Random laws, new seeds each night | 0 false ones proved |
+| Reading | Every public function of `elixir`, `ex_unit`, `mix`, `decimal`, `jason` and `plug` | 99% read. No answer contradicted by a run |
+| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: set by the first run |
+| Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
+| New laws | At least 20 laws written by someone who did not write the prover | Reported from M7 |
+| TIP `isaplanner`, `prod` | Public induction problems, for tuning | Floors: set by the first run on open values. The typed prototype had 62 of 86 and 31 of 74 |
+| TIP `tip2015` | The same, held out | Reported with each release |
+| TIP `false` | False problems | 0 proved |
+
+### How the history set is chosen
+
+The rule was written before any commit was looked at. For each of the five libraries, at a fixed
+tag:
+
+1. Take every commit whose first line matches `refactor`, `simplify`, `clean up`, `cleanup`, `perf`,
+   `optimi` or `rewrite`, without regard to case.
+2. Keep those that change a file under `lib/` and leave `mix.lock` alone.
+3. Drop those whose version, or whose parent, does not compile on the benchmark's Elixir. Count
+   them.
+4. Of the rest, keep the newest 20.
+
+A commit is never removed because of its result.
+
+## Requirements
+
+- **SQ12-R1** Held-out problems are never opened to tune the search. If one is studied, it moves to the
+  tuning set, with a note.
+- **SQ12-R2** Every published score names the set, its commit, the version of Sequent, the budgets and
+  the machine.
+- **SQ12-R3** Whatever does not load counts as not proved, and is counted.
+- **SQ12-R4** Third-party code and TIP files are fetched at a fixed commit and digest. They are not
+  copied into this repository.
+- **SQ12-R5** A set is run twice, in two processes. Different verdicts fail the job.
+- **SQ12-R6** A renamed and reordered copy of the traps, edits and claims gives the same verdicts.
+- **SQ12-R7** Speed is reported as median, ninth decile and slowest. It is compared with the last release
+  on the same machine only.
+- **SQ12-R8** The sets run on Linux and macOS before a release. Verdicts are equal.
+- **SQ12-R9** A comparison with real runs reports how many calls returned a value. A function that
+  returned fewer than 30 times counts as hardly tested, one that never did as not tested.
+- **SQ12-R10** The job fails when a soundness set is not perfect or when a floor drops. A floor is
+  lowered only by a commit that gives the reason.
+- **SQ12-R11** The history set follows the rule above. A test selects it again and compares.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ12-T1 | The job fails when a trap is marked as proved by hand, and when a floor drops | R10 |
+| SQ12-T2 | A problem that cannot be loaded lowers the score | R3 |
+| SQ12-T3 | A changed digest stops the fetch | R4 |
+| SQ12-T4 | A report without a commit, budget or machine is refused; the call counts are in it | R2 R7 R9 |
+| SQ12-T5 | Two runs, and the renamed copy | R5 R6 |
+| SQ12-T6 | The same sets in the Linux job and the macOS job | R8 |
+| SQ12-T7 | The history set is selected again, and the list of held-out problems is unchanged | R1 R11 |
+
+## Sources
+
+- [TIP benchmarks](https://github.com/tip-org/benchmarks), BSD-3-Clause
+- [R.01](../research/R.01-feasibility-on-real-code.md),
+  [R.02](../research/R.02-prior-art-in-automatic-induction.md)

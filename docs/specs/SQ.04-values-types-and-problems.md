@@ -1,0 +1,128 @@
+---
+sequent:
+  id: "SQ.04"
+  title: "Values, types and problems"
+  domain: semantics
+  status: draft
+  priority: critical
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["values", "types", "smt"]
+  depends_on: ["SQ.03", "R.09", "R.13"]
+---
+
+# SQ.04 - Values, types and problems
+
+## Overview
+
+This spec defines how an Elixir value looks to the engine, how a `@spec` becomes an assumption
+or a goal, and what the text of one question contains.
+
+There is one kind of value for everything. An earlier plan had a second, typed form for
+induction, and the first question of M3 would have been how the two share a problem. An
+experiment settled it: induction works directly on the open form
+([R.13](../research/R.13-induction-on-open-values.md)). So the typed form is gone.
+
+## Values
+
+| Case | Holds | Elixir |
+|------|-------|--------|
+| Integer | A number without limits | `42` |
+| Atom | An identity | `:ok`, `true`, `nil` |
+| Binary | An identity, and a length | `"abc"` |
+| Empty list | Nothing | `[]` |
+| List cell | Head and tail | `[1, 2]`, `[1 \| :x]` |
+| Tuple | Its elements in order | `{:ok, 1}` |
+| Map | An identity, and a content from keys to values | `%{a: 1}`, structs |
+| Other | An identity and a kind: float, process id, function, reference, port, bitstring | `1.5`, `<<1::3>>` |
+
+### Requirements on values
+
+- **SQ04-R1** Every Elixir value has exactly one of these forms. The forms do not overlap.
+- **SQ04-R2** Two maps are equal when their contents are equal. A struct is a map with a
+  `:__struct__` key.
+- **SQ04-R3** Two literals get the same identity only if `===` says that they are equal.
+- **SQ04-R4** Atoms and all identities are open sets. A value is never assumed to be one of those that
+  appear in the code.
+- **SQ04-R5** A value of the case "other" is carried and compared, never opened. Its kind decides the
+  type tests, such as `is_float/1`.
+- **SQ04-R6** What is known about a value is kept beside it: a literal, a tuple's elements, the known
+  fields of a map. A question that this already answers never reaches the engine.
+
+## Types
+
+A `@spec` is used in two ways, and they have opposite needs. For arguments it is an
+**assumption**. If a part cannot be read, it is left out. That makes the assumption weaker, which
+can cost a proof and cannot create one. For a result it is a **goal**. If a part cannot be read,
+nothing can be claimed about it.
+
+- **SQ04-R7** As an assumption, a type may be read as wider than it is, never as narrower.
+- **SQ04-R8** As a goal, a type is read in full. Otherwise the answer is `unknown`, kind
+  `not_checkable`, and it names the part.
+- **SQ04-R9** A type that is narrower than its base, such as `pos_integer()`, `0..5` or a struct
+  field, is a condition. Every range and every alternative of a union is kept.
+- **SQ04-R10** A list type of any length is a predicate with one equation for the empty list and one
+  for a cell. Induction can use it. Reading it only to a fixed depth is allowed for assumptions,
+  not for goals.
+- **SQ04-R11** A map type whose keys are all strings or integers is never a struct. `map()` may be one.
+- **SQ04-R12** All clauses of a `@spec` count. As an assumption, each argument may have the type of any
+  clause. As a goal, the result is checked against the clauses that the arguments fit.
+- **SQ04-R13** A type variable without a bound is "anything" as an assumption and `not_checkable` as a
+  goal. With a bound, the bound is used.
+- **SQ04-R14** Named types are followed to their definition, also in other modules. A type that is not
+  found, that is `@opaque` in another module, or that refers to itself in any way but through a
+  list tail, is "anything" as an assumption and `not_checkable` as a goal.
+- **SQ04-R15** `String.t()` and `binary()` are both "a binary". Valid UTF-8 is never assumed.
+  `bitstring()` is wider than `binary()`.
+- **SQ04-R16** All types pass through one internal form, filled from `@spec`. The signatures that newer
+  compilers infer can fill the same form later.
+
+## Problems
+
+A problem is the text of one question to the engine.
+
+- **SQ04-R17** It holds only the definitions and facts that the goal can reach. Leaving out a fact can
+  lose a proof, never create one. Leaving out a part of the goal, or a condition for not returning,
+  is an error in Sequent.
+- **SQ04-R18** It holds generated symbols and integers only. No name, atom or string from the user's
+  code is ever written into it.
+- **SQ04-R19** The same claim gives the same text, in every run and every process. Symbols are numbered
+  in the order in which they are needed.
+- **SQ04-R20** Each symbol keeps its source name and position on Sequent's side, so that messages can
+  use them.
+
+A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
+
+```text
+(declare-const x1 V)
+(assert ((_ is I) x1))
+(define-fun x2 () V (I (ite (< (i x1) 0) (- (i x1)) (i x1))))
+(assert (not (>= (i x2) 0)))
+(check-sat)
+```
+
+"No solution" means that the claim holds.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ04-T1 | A value of each kind, round trip: the model of a literal says true to its own type tests and false to all others | R1 R5 |
+| SQ04-T2 | Maps built in another order are equal; a struct and a map with the same fields are not | R2 |
+| SQ04-T3 | Literals that are `==` but not `===` | R3 |
+| SQ04-T4 | "The atom is `:a` or `:b`" is not provable for `atom()` | R4 |
+| SQ04-T5 | Claims about known values are answered with no engine installed | R6 |
+| SQ04-T6 | Each form of type as an assumption: every generated value of the type satisfies it | R7 R11 R13 R14 R15 |
+| SQ04-T7 | Each form of type as a goal: a function that breaks it slightly is never proved to keep it | R8 R9 R10 R12 R14 R15 |
+| SQ04-T8 | A list of 1,000 elements whose last one breaks the type | R10 |
+| SQ04-T9 | A second source of types, written for the test, gives the same answers | R16 |
+| SQ04-T10 | A closed problem stays closed when all facts are kept | R17 |
+| SQ04-T11 | Atoms, strings, function and variable names made of engine syntax | R18 |
+| SQ04-T12 | Equal text from two processes and two VMs | R19 |
+| SQ04-T13 | No generated symbol appears in any message | R20 |
+
+## Sources
+
+- [R.03](../research/R.03-elixir-semantics-and-compiler-hooks.md),
+  [R.09](../research/R.09-open-world-reading.md),
+  [R.13](../research/R.13-induction-on-open-values.md)

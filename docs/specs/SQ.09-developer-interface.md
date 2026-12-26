@@ -1,0 +1,168 @@
+---
+sequent:
+  id: "SQ.09"
+  title: "Developer interface"
+  domain: tooling
+  status: draft
+  priority: high
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["mix", "messages", "sweep", "ci"]
+  depends_on: ["SQ.01", "SQ.05", "SQ.08", "SQ.13"]
+---
+
+# SQ.09 - Developer interface
+
+## Overview
+
+Studies of similar tools agree on what drives people away: not knowing whether the code is wrong
+or the tool is stuck. This spec defines the command, the messages, the sweep, and the behaviour
+in CI.
+
+## Command
+
+```text
+mix sequent.setup              install the two pinned programs
+mix sequent --against main     which edited functions still behave the same?
+mix sequent --sweep            what holds with nothing written?
+mix sequent                    check contracts and laws
+mix sequent lib/knapsack.ex    only what this file defines
+mix sequent --watch            check again after each compile
+mix sequent --explain NAME     show the open case of an unknown
+mix sequent --fresh            ignore the cache
+mix sequent --format json      one JSON object per line
+```
+
+`--mutate`, `--receipt` and `--check` follow in M7.
+
+| Exit code | Meaning |
+|----------:|---------|
+| 0 | `--against`: every edited function is `same`. `--sweep`: always, unless `--strict` is given. Otherwise: every contract, law and automatic check is `proved`, or `proved_if` when allowed, or accepted |
+| 1 | Something is `refuted` or `different` |
+| 2 | Something is `unknown`, `open` or `same_if`, or is `proved_if` when that is not allowed |
+| 3 | `aborted` |
+
+The highest code that applies wins, except that 1 always wins.
+
+## Messages
+
+```text
+refuted  Knapsack.pick/2 breaks its promise                   lib/knapsack.ex:5
+
+  @ensures Enum.sum(result) <= limit
+
+  Knapsack.pick([4, 2], 4) returned [4, 2]
+  Enum.sum([4, 2]) is 6, and limit is 4
+
+unknown  Grants.total/1 keeps its spec                        lib/grants.ex:21
+
+  Not a failure: 400 inputs passed. The proof is stuck on this case:
+    grants = [grant | rest]
+  Missing: a fact about Enum.reduce/3 with a starting value other than 0
+
+unknown  Card.screen/1 never raises                           lib/card.ex:48
+
+  Blocked by a part that Sequent does not understand:
+    Regex.run/2 at lib/card.ex:52 may return anything, or raise
+  Next: handle its result with a last clause, or give a model of it
+```
+
+### Requirements on messages
+
+- **SQ09-R1** The first line says whether the code is wrong (`refuted`) or the tool is stuck
+  (`unknown`).
+- **SQ09-R2** Messages use names and syntax from the user's source. Internal names never appear.
+- **SQ09-R3** The position is that of the contract. For an unknown part or a site it is that of the
+  construct.
+- **SQ09-R4** A failing input is printed as a call that can be pasted into IEx. If it holds a value that
+  cannot be written, such as a process id, the message says how to build it.
+- **SQ09-R5** An `unknown` gives its kind and the open case, and one next step if there is one.
+- **SQ09-R6** Unknown parts are counted in the summary, most frequent first. That list says what to model
+  next.
+- **SQ09-R7** `proved_if_returns` is shown as "holds whenever it returns", with the sites. It is never
+  shortened to "proved".
+- **SQ09-R8** Functions without any claim are never shown as a problem.
+- **SQ09-R9** Results appear as they arrive when a terminal is attached, and in source order otherwise.
+- **SQ09-R10** `--format json` writes one object per claim, with the fields of a receipt
+  ([SQ.08](SQ.08-incremental-checking-and-receipts.md)). Nothing else goes to standard output.
+- **SQ09-R11** Exit codes are those in the table above.
+- **SQ09-R12** In an umbrella project the task runs in each application. A project inside a larger Git
+  repository works from its own folder.
+
+## The sweep
+
+`mix sequent --sweep` asks what holds with nothing written. For each public function with a
+`@spec` it asks whether the function never raises, and whether it keeps its `@spec`.
+
+- **SQ09-R13** The sweep is a report, not a gate. Its exit code is 0 unless `--strict` is given.
+- **SQ09-R14** A function that may raise is listed with its sites, and each site is asked about alone.
+  Sites that turn out to be unreachable are left out.
+- **SQ09-R15** "Never raises" is not asked where raising is the point: names that end in `!`, functions
+  whose `@spec` says `no_return()`, and those with `@raises` for that error. Functions that the
+  compiler adds are left out of the sweep.
+
+### The caller handles every answer
+
+A frequent bug is an error that turns into "not found", an empty list or a default. Another is a
+caller that crashes on an answer it did not expect. The second one needs nothing written. It is a
+site like any other: a `case`, `with` or `=` on the result of a call, where some answer has no
+clause.
+
+- **SQ09-R16** Such a site is reported as "missing answer" only when the callee's body can produce that
+  answer. An answer that only the `@spec` mentions is listed apart, as "promised but never
+  returned".
+- **SQ09-R17** A last clause such as `_ -> []` after a call that can return `{:error, _}` is listed on
+  request, with `--lost-errors`. It is a question for the author, not a defect.
+
+This part was not tried in a prototype. It is marked experimental in the output until the exit
+test of M4 passes.
+
+## Continuous integration
+
+- **SQ09-R18** A check needs the two pinned programs and no network. A missing one ends with exit
+  code 3.
+- **SQ09-R19** Checking runs the project's pure code with random arguments. The first page of the guide
+  says so.
+- **SQ09-R20** Accepted answers are listed in `.sequent.exs`, one claim each, with a reason. An entry
+  that became `proved`, or that names something that no longer exists, is reported and gives exit
+  code 2.
+
+```elixir
+# .sequent.exs
+[
+  accept_unknown: [{Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}],
+  allow_assumptions: false
+]
+```
+
+- **SQ09-R21** `.sequent.exs` is data. It is read without evaluating code.
+
+## Tests
+
+- **SQ09-R22** `use Sequent.ExUnit, for: Knapsack` turns the claims of a module into ordinary tests, one
+  test for each, for projects that prefer `mix test`.
+
+Checking contracts while tests run may come after 0.1, as a separate choice for the test
+environment.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ09-T1 | Exact output for one claim of each verdict and kind | R1 R3 R5 R7 |
+| SQ09-T2 | No internal name in any message for the reading set | R2 |
+| SQ09-T3 | Every printed call is parsed and run, and fails as the message says | R4 |
+| SQ09-T4 | A summary with three unknown parts, and a module without claims | R6 R8 |
+| SQ09-T5 | Output with and without a terminal; JSON that parses line by line | R9 R10 |
+| SQ09-T6 | One project for each exit code, and one with several | R11 R13 R18 |
+| SQ09-T7 | An umbrella, and a project in a folder of a larger repository | R12 |
+| SQ09-T8 | A function with one reachable and one unreachable site; `fetch!/2`, a `no_return()`, and a struct module | R14 R15 |
+| SQ09-T9 | Pairs of caller and callee: a missing answer, an impossible one, one that is only promised, and a last clause that hides an error | R16 R17 |
+| SQ09-T10 | The guide's first page contains the warning about running code | R19 |
+| SQ09-T11 | A stale entry, an entry with a wrong name, and a file that tries to run code | R20 R21 |
+| SQ09-T12 | A module with one false claim gives one failing test | R22 |
+
+## Sources
+
+- [R.02](../research/R.02-prior-art-in-automatic-induction.md), section "People",
+  [R.08](../research/R.08-where-it-helps.md)

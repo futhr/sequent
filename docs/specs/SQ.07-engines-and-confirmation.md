@@ -1,0 +1,174 @@
+---
+sequent:
+  id: "SQ.07"
+  title: "Engines and confirmation"
+  domain: prover
+  status: draft
+  priority: critical
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["cvc5", "ethos", "certificates", "ports"]
+  depends_on: ["SQ.04", "SQ.05", "SQ.06", "R.04", "R.12"]
+---
+
+# SQ.07 - Engines and confirmation
+
+## Overview
+
+The engine is cvc5. It answers small questions, it is fast, and it is not trusted. For each case
+that it closes, it writes a proof. A second program, Ethos, checks that proof against the problem
+that Sequent wrote: each step must follow from the rules, and nothing may be assumed that the
+problem does not say.
+
+Both are separate programs that the VM starts through a port. Sequent has no native code of its own
+and nothing to compile but Elixir. A version that ran cvc5 inside the VM was built and measured. It
+saved half a millisecond per question, and one deeply nested formula killed the whole VM
+([R.12](../research/R.12-separate-program-or-inside-the-vm.md)).
+
+```mermaid
+flowchart LR
+    C[Case] --> S[cvc5 session]
+    S -->|open| O[Case stays open]
+    S -->|closed| P[cvc5, new process, safe mode: writes a proof]
+    P --> N[Only the five known commands]
+    N --> K[Ethos accepts it for this problem]
+    K --> D[Case done]
+```
+
+## Requirements
+
+### Programs
+
+- **SQ07-R1** cvc5 and Ethos run as separate programs over ports. Neither is ever loaded into the VM.
+- **SQ07-R2** The versions are fixed: cvc5 1.5.0 (git `2a078f0`) and Ethos 0.3.0. `Sequent.Engine.Pinned`
+  holds the release file and the SHA-256 digest of each, for macOS and Linux on arm64 and x86-64.
+- **SQ07-R3** `mix sequent.setup` downloads the two official release archives for this machine over
+  HTTPS, with the VM's own client and its certificate checks. It compares the digest before it
+  unpacks anything, and stores the programs in the user's cache folder. Nothing is downloaded at
+  any other time.
+- **SQ07-R4** `SEQUENT_CVC5` and `SEQUENT_ETHOS` point to local copies instead, and `SEQUENT_CACHE` to another
+  cache folder. A local copy must be the same build: its digest is compared like that of a downloaded one,
+  each time a run starts. Another build of the same version could give other answers.
+- **SQ07-R5** The proof rules of cvc5 (CPC, BSD-3-Clause) are part of the package, in `priv/cpc`,
+  without the folder of expert rules and with cvc5's own licence file next to them. A test compares
+  them with the digest of the original files.
+- **SQ07-R6** Each run starts by asking both programs a question with a known answer. If one is
+  missing, does not start or answers wrongly, the run ends with `aborted`, kind `setup`, before any
+  claim is tried.
+- **SQ07-R7** A program gets an empty environment. Its files are in a private folder that is removed
+  afterwards. It is started directly, never through a shell. It never gets a file name or an option made
+  from user code.
+
+### Sessions
+
+- **SQ07-R8** The search uses long-lived cvc5 processes. Between two questions the session is reset, so
+  an answer never depends on an earlier question.
+- **SQ07-R9** Each question ends with a token that the engine echoes. A reply counts only when it carries
+  the token of the question that is waiting. Anything else retires the session.
+- **SQ07-R10** The counted limit decides whether a case is open. A wall-clock limit on each question
+  only guards against a stuck engine.
+- **SQ07-R11** A session is never used again after a timeout, a crash, a broken pipe or a reply that
+  makes no sense. It is stopped and replaced. Its own question is `aborted`, and is not tried
+  again.
+- **SQ07-R12** A question whose deadline has already passed is not sent.
+- **SQ07-R13** Sessions run in parallel, up to half of the CPU cores. Neither their number nor the order
+  of the claims changes a verdict.
+- **SQ07-R14** Every random choice of the engine is seeded with a constant. The seed is part of the key.
+- **SQ07-R15** No engine process outlives its run. On stop, a busy one is ended by its process id. If
+  the VM itself is killed, the end of the pipe ends an idle engine, and the wall-clock limit ends a
+  busy one.
+
+### Certificates
+
+- **SQ07-R16** A claim is `proved` only when every closed case that it depends on has a checked proof:
+  its cases, its facts, the measures, and the conditions at calls.
+- **SQ07-R17** The proof is written by a new cvc5 process in its safe mode, because that mode does not
+  work in a long-lived session. It is written without declarations, as a proof *about* the
+  problem file.
+- **SQ07-R18** Ethos gets the same problem as its reference, written without the hints that only help the
+  search. It accepts an assumption only if it is an assertion or a definition in that text, and it
+  requires that the proof ends in `false`. So a correct proof of another problem is rejected, and the
+  reference is the only text that has to be right.
+- **SQ07-R19** Before Ethos runs, Sequent scans the proof. It may contain only `assume`, `assume-push`,
+  `define`, `step` and `step-pop`. Another command could declare something or bring its own rules.
+  This scan is our code and is on the trusted list.
+- **SQ07-R20** The answer counts when the exit code is 0 and the whole output is the word `correct`. Anything
+  else does not count, `incomplete` and warnings included.
+- **SQ07-R21** A closed case without an accepted proof counts as open. A rejected proof is also reported
+  as a defect in Sequent, with the files that repeat it.
+
+### Finding examples
+
+- **SQ07-R22** Z3 may be used to find examples, because it gives them for maps where cvc5 does not. It is
+  optional. Nothing that it says is reported unless a run of the real code confirms it.
+
+## Defaults
+
+| Setting | First value |
+|---------|-------------|
+| Wall-clock guard for a search question | 10 s |
+| Wall-clock guard for writing a proof, and for checking it | 30 s each |
+| Sessions | Half of the CPU cores, at least 1 |
+
+## Evidence
+
+| Check | Result |
+|-------|--------|
+| Closed answers of the first prototype with a proof that two checkers accepted | 474 of 474 |
+| Answers `same` on real commits, checked by Ethos against the problem file | 140 of 140 accepted |
+| The same with the last assertion replaced by `true` | 140 of 140 rejected |
+| The same with the goal changed | 140 of 140 rejected |
+| Commands that occurred in those 140 proofs | The five of SQ07-R19 |
+| A proof that brings its own rules with `include` | Ethos accepts it, the scan rejects it |
+| Same answers on macOS and Linux | 945 of 945 cases |
+
+A search question takes about 3 ms and writing a proof about 20 ms (medians). Checking it against
+the problem takes 36 ms, and 245 ms at most. The figures are from
+[R.04](../research/R.04-engine-choice.md), [R.10](../research/R.10-versions-and-rules.md) and
+[R.12](../research/R.12-separate-program-or-inside-the-vm.md).
+
+## Lean
+
+Ethos checks each case. It does not check that the cases together make an induction, or that a
+measure was used correctly. From M7 on, `mix sequent --confirm lean` will write the whole
+argument as one Lean file. A missing Lean proof will be reported as "not confirmed" and will not
+change `proved`. The requirements are written when M7 starts. In the first prototype, Lean rebuilt
+34 of 39 proofs.
+
+## Error handling
+
+| Failure | Response |
+|---------|----------|
+| Program missing or wrong version | `aborted`, with the setup command |
+| Digest differs | Nothing is unpacked or run |
+| Proof rejected | Case open, defect report |
+| Too many open files or no memory | `aborted`, with the option that lowers the number of sessions |
+
+## Testing strategy
+
+Most of these tests use a **fake engine**: a small script that speaks the same protocol and
+misbehaves on command.
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ07-T1 | A formula nested 200,000 deep leaves the VM running | R1 |
+| SQ07-T2 | Every supported machine has two digests; a changed byte in an archive is refused before unpacking | R2 R3 |
+| SQ07-T3 | A local copy with another digest is refused, and so is a path where nothing is | R4 |
+| SQ07-T4 | The proof rules in the package have the recorded digest | R5 |
+| SQ07-T5 | Missing program, program that exits at once, program that answers wrongly | R6 |
+| SQ07-T6 | The fake engine prints its environment, folder and arguments | R7 |
+| SQ07-T7 | Same verdicts for one, two and eight sessions, in any order of claims, and with sessions that are new each time | R8 R13 R14 |
+| SQ07-T8 | The fake engine crashes, hangs, lies, answers late, answers twice, and answers with an old token | R9 R10 R11 |
+| SQ07-T9 | A question that waited too long in the queue never reaches the engine | R12 |
+| SQ07-T10 | No engine is left after stop, `System.halt/1`, a crash of the owner, and `kill -9` of the VM | R15 |
+| SQ07-T11 | An engine that says "closed" for a false case never causes `proved` | R16 R17 R21 |
+| SQ07-T12 | Changed goal, removed assertion, extra assumption, proof of another problem, a proof with `include` or a declaration, one with a `trust` step, one marked `incomplete` | R18 R19 R20 |
+| SQ07-T13 | Verdicts are the same with and without Z3 installed, except that more may be refuted | R22 |
+| SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | R9 R11 R13 |
+
+## Sources
+
+- [R.04](../research/R.04-engine-choice.md),
+  [R.12](../research/R.12-separate-program-or-inside-the-vm.md)
+- [cvc5 proofs](https://cvc5.github.io/docs/latest/proofs/output_cpc.html),
+  [Ethos](https://github.com/cvc5/ethos)

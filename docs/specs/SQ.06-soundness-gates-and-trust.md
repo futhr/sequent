@@ -1,0 +1,141 @@
+---
+sequent:
+  id: "SQ.06"
+  title: "Soundness gates and trust"
+  domain: prover
+  status: draft
+  priority: critical
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["soundness", "termination", "vacuity", "trust"]
+  depends_on: ["SQ.03", "SQ.05", "R.01", "R.07"]
+---
+
+# SQ.06 - Soundness gates and trust
+
+## Overview
+
+A gate is a condition that must hold before `proved` may be reported. Each one exists because a
+prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction.md), got it wrong.
+
+## Requirements
+
+### Termination
+
+- **SQ06-R1** A recursive function gets an equation only after a measure was shown to decrease on
+  every recursive call and to stay at or above zero.
+- **SQ06-R2** Measures are tried from a fixed list: the length of a list, the size of a binary, the value
+  of an integer, the distance between two integers, and sums of these.
+- **SQ06-R3** A measure may use `@requires` and the argument types. Then the equation, each smaller
+  instance in an induction, and every fact built on them hold only under the same conditions. The
+  induction gets one extra case, without a smaller instance, for all other inputs. A recursive
+  call whose arguments may raise does not count as smaller.
+- **SQ06-R4** A function without a measure has no equation, no induction and no facts. It is an unknown
+  part that may run forever. Every contract or law that can reach it is at best
+  `proved_if_returns`, even if the proof does not use it.
+- **SQ06-R5** Functions that call each other share one measure, or none of them gets an equation.
+
+### Not returning
+
+- **SQ06-R6** Every claim is proved together with "this expression returns". That includes values
+  that are computed and not used.
+- **SQ06-R7** The condition for a call covers its arguments, the callee's `@requires`, and whether the
+  callee returns.
+- **SQ06-R8** Calls to a function with `@requires` from a caller that is not checked are listed in the
+  summary.
+
+### Emptiness
+
+- **SQ06-R9** At least one real input must pass `@requires`. If none is found, the claim is `unknown`,
+  kind `empty_requires`, and the message says that the condition may be empty.
+- **SQ06-R10** The engine tries to prove `false` from the assumptions alone. If it succeeds, the claim is
+  `unknown`, kind `empty_requires`.
+- **SQ06-R11** The engine tries to prove that no allowed input returns. If it succeeds, the claim is
+  `unknown`, kind `never_returns`.
+
+### Unknown parts
+
+- **SQ06-R12** Two unknown values are the same only if they come from the same pure function with the same
+  input, or from the same place in two runs whose earlier calls to the outside world were all
+  the same.
+- **SQ06-R13** Two function values are the same only if both have the same content and the same captured
+  values, or were proved to behave the same.
+
+### Assumptions
+
+- **SQ06-R14** Nothing is given to the engine without a proof, a measure, or an entry in the list of
+  trusted parts.
+- **SQ06-R15** `@trusted`, models, and callee `@spec`s that are `unknown` make the result `proved_if` at
+  best. A contract or `@spec` that is `refuted` is never assumed.
+- **SQ06-R16** Every result can name the trusted parts that it relied on.
+
+### Weak claims
+
+- **SQ06-R17** `mix sequent --mutate` changes the code in small ways and checks again. A change that
+  alters results while every claim still holds is reported as "not covered by any claim". It
+  does not change a verdict. It comes with M7.
+
+## Trusted parts
+
+No proof covers these. If one of them is wrong, a `proved` can be wrong.
+
+| Part | Why it is trusted | What holds it in check |
+|------|-------------------|------------------------|
+| Evaluator and models of primitives | Written by us | Comparison with the VM, generator, traps |
+| Gates, and the step from cases to an induction | Written by us | Traps, attack laws, true and false twins |
+| Allowed lists for purity | Written by us | Traps with an effect in every position |
+| "Walking a value has no effects" | Not true for a stream over a file | Named in the answer |
+| `@spec`s of Elixir's and Erlang's libraries | Written by their authors | Random runs of the real functions |
+| Scan of a proof's commands, SQ07-R19 | A few lines, written by us | Proofs with other commands |
+| Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |
+| Elixir compiler and Erlang VM | They run the code | Nothing in scope |
+
+cvc5 is not on this list. Each of its answers comes with a proof that another program checked
+against the problem that Sequent wrote ([SQ.07](SQ.07-engines-and-confirmation.md)).
+
+An independent check of the gates and of the induction step needs a second prover that sees the
+whole argument. Lean can do that, and is planned for M7. Until then these two rest on tests, and
+the documentation says so.
+
+## What went wrong without each gate
+
+| Missing gate | What was wrongly "proved" |
+|--------------|---------------------------|
+| SQ06-R4, equation | A false law about a function that loops |
+| SQ06-R4, induction | The same law again, after the equation was refused |
+| SQ06-R6 | `_ = div(1, a); true` for every `a` |
+| SQ06-R6 | `length([div(1, n)]) == 1` for every `n` |
+
+These four came from our own traps. An attack by others then found 17 more causes
+([R.07](../research/R.07-attack-on-the-prototype.md)), and each has a requirement here or in SQ.03
+and SQ.04. After the fixes the prototype still proved the same 24 laws, so strict gates are
+affordable.
+
+## Working rules
+
+A wrong `proved`, whoever finds it, gets a trap test before its fix. The changelog names the
+affected versions and the shape of the claims that were wrong.
+
+Every change to the evaluator, a gate or a fact runs the trap set without random runs, because
+random runs hide such mistakes. Before each release, someone who did not write the prover tries
+to break it, and what they find joins the set.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ06-T1 | Traps with loops: no measure, a wrong measure, a measure that holds for some inputs, two functions that call each other | R1 R2 R3 R4 R5 |
+| SQ06-T2 | Traps with hidden raises: unused values, arguments, inside a list, in a callee | R6 R7 |
+| SQ06-T3 | The true twin of every trap is still proved | R1 R3 R6 R7 |
+| SQ06-T4 | A caller without claims that breaks a `@requires` appears in the summary | R8 |
+| SQ06-T5 | `@requires` that nothing passes; assumptions that contradict; a function that always raises | R9 R10 R11 |
+| SQ06-T6 | A false law that holds only if two readings of the clock agree, or two closures do | R12 R13 |
+| SQ06-T7 | Every assertion in a problem has an origin on the allowed list | R14 R16 |
+| SQ06-T8 | `@trusted` and an unknown `@spec` give `proved_if`; a refuted `@spec` is not used | R15 |
+| SQ06-T9 | Planted bugs are refuted, or reported as not covered | R17 |
+| SQ06-T10 | All attack laws of R.07 | R4 R6 R7 R12 |
+
+## Sources
+
+- [R.01](../research/R.01-feasibility-on-real-code.md),
+  [R.07](../research/R.07-attack-on-the-prototype.md)

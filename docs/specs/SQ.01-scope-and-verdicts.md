@@ -1,0 +1,245 @@
+---
+sequent:
+  id: "SQ.01"
+  title: "Scope and verdicts"
+  domain: core
+  status: draft
+  priority: critical
+  created: "2026-12-25"
+  updated: "2026-12-26"
+  tags: ["scope", "verdicts", "claims"]
+  depends_on: ["R.01", "R.06", "R.08", "R.09"]
+---
+
+# SQ.01 - Scope and verdicts
+
+## Overview
+
+Sequent answers questions about Elixir functions. An answer is `proved`, `refuted` with a
+failing input, or `unknown` with a reason. This spec says what each answer means, what is in
+scope, and which words the tool may use. Every other spec depends on it.
+
+## Words used in the specs
+
+| Word | Meaning |
+|------|---------|
+| Claim | One question with one answer: a contract, a law, "never raises", "same as before" |
+| Allowed input | Arguments that fit the `@spec` and pass `@requires` |
+| Does not return | The call raises, throws, exits, or runs forever |
+| Unknown part | A call or construct that Sequent does not understand. It may return anything, or not return |
+| Site | A place in the source where a call may fail to return: file, line, and what is missing there |
+| Pure | Same input, same answer, and no effect on anything outside |
+| Edited function | A function whose own compiled text differs between two versions |
+
+## Five ways to use it
+
+| Use | What a developer writes | Spec |
+|-----|-------------------------|------|
+| Same behaviour as before | Nothing | [SQ.13](SQ.13-same-behaviour.md) |
+| Never raises, keeps its `@spec` | Nothing | [SQ.09](SQ.09-developer-interface.md) |
+| The caller handles every answer | Nothing | [SQ.09](SQ.09-developer-interface.md) |
+| Contracts and laws | The claim | [SQ.02](SQ.02-contracts-and-capture.md) |
+| Questions about rules known at run time | One line naming the interpreter | [SQ.14](SQ.14-rules-as-data.md) |
+
+They share one reader, one prover and one meaning of `proved`.
+
+## What a proof means
+
+`proved` means: for every allowed input, the function returns, and its result satisfies the
+claim. A law returns `true`. "Returns" covers every function that the claim can reach, whether or
+not the proof needed it.
+
+A proof is about the compiled code that was checked, and it has limits:
+
+- Memory, stack and VM limits are ignored.
+- Callers must respect the `@spec` and `@requires`. Elixir does not enforce either.
+- The parts listed under "Trusted parts" in [SQ.06](SQ.06-soundness-gates-and-trust.md) are
+  assumed to be correct.
+
+## Verdicts
+
+| Verdict | Meaning | Must show |
+|---------|---------|-----------|
+| `proved` | Holds for every allowed input, and every engine answer has a checked proof | Engine and checker versions |
+| `proved_if` | Holds if the listed assumptions hold | Each assumption |
+| `proved_if_returns` | Holds whenever the call returns. It may also not return | The sites, and the unknown parts among them |
+| `refuted` | An allowed input fails on the real VM | The input, ready to paste |
+| `unknown` | No answer | The kind of reason, and the case that is open |
+| `aborted` | The check did not finish | What stopped it |
+
+An `unknown` has one of these kinds:
+
+| Kind | Meaning |
+|------|---------|
+| `open` | The engine did not close a case |
+| `budget` | The counted budget ran out, while reading or while proving |
+| `may_not_end` | No measure was found for a function that the claim can reach |
+| `never_returns` | No allowed input returns, so the claim says nothing |
+| `callee_requires` | A call may break the `@requires` of what it calls |
+| `empty_requires` | No input passes, or the assumptions contradict each other |
+| `not_checkable` | The `@spec` to be proved has a part that Sequent cannot read in full |
+| `not_confirmed` | The engine gave an example, and the real code did not fail on it |
+| `unsupported` | The module cannot be read |
+| `stale_hint` | A stored hint no longer fits the code, [SQ.10](SQ.10-model-assisted-hints.md) |
+
+An `aborted` has one of these: `setup` (engine missing or wrong version, unsupported Elixir),
+`guard` (the time guard fired), `engine` (it crashed or gave a reply that makes no sense),
+`compile` (a version did not compile), `deps_changed` ([SQ.13](SQ.13-same-behaviour.md)),
+`translation` (model and VM disagreed, [SQ.03](SQ.03-program-meaning.md)) and `internal`.
+
+`estimated` joins the list with [SQ.11](SQ.11-statistical-estimates.md).
+
+## Requirements
+
+- **SQ01-R1** `refuted` is reported only after the input has failed on the VM. An example from
+  the engine is never enough.
+- **SQ01-R2** Every `unknown` and every `aborted` has one kind from the lists above.
+- **SQ01-R3** The result for several checks is its weakest part, and it lists the parts. From
+  strongest to weakest: `proved`, `proved_if`, `proved_if_returns`, `unknown`, `aborted`,
+  `refuted`. An answer that needs assumptions and may also not return is `proved_if_returns`,
+  with the assumptions listed.
+- **SQ01-R4** Nothing is promoted. Tests that passed stay evidence inside an `unknown`.
+- **SQ01-R5** The tool never prints "verified", "safe", "guaranteed" or a score.
+- **SQ01-R6** A missing engine, or one of another version, gives `aborted`. A cached answer does
+  not hide that when `--fresh` is given.
+- **SQ01-R7** Every answer names the unknown parts that the claim can reach. In an `unknown`, the
+  part that blocked the proof comes first.
+- **SQ01-R8** A call that is not followed may raise and may run forever. Both count as "does not
+  return", so `proved` never depends on an assumption that something ends.
+- **SQ01-R9** The package has no runtime dependencies, no application callback and no runtime
+  configuration. No process starts unless a check is running.
+- **SQ01-R10** Elixir 1.18 and OTP 27 are the oldest supported versions, on macOS and Linux. On
+  anything else the tool stops with `aborted`, kind `setup`, and says what is supported.
+
+## Scope
+
+### In scope for 0.1
+
+- Every function in a compiled module with debug information, private ones too.
+- Known in full: integers, booleans, atoms, lists, tuples, maps and structs, and any mixture of
+  them behind `term()`.
+- Known in part: binaries. Literals, length and "same binary" are known. The single bytes are
+  not, so a pattern on bytes may match or not.
+- Carried but not opened: floats, bitstrings, hashes, regular expressions, function values,
+  process ids. "Same input, same answer" holds for them.
+- The first four uses in the table above. Rules as data follow after 0.1.
+
+### Out of scope
+
+| Need | Use instead |
+|------|-------------|
+| Processes, messages, GenServer, ETS | [Lynx](https://github.com/josevalim/lynx) |
+| Designs and protocols, searched up to a bound | [Maude](https://maude.cs.illinois.edu) |
+| Floats, regular expressions, Unicode text | Property tests |
+| Native code, ports, NIFs | A tool for that language |
+| Contracts checked while the program runs | [Bond](https://hex.pm/packages/bond) |
+| Randomised protocols | PRISM, Storm, umaudemc |
+| Windows | Not in 0.1 |
+
+A function that uses one of these can still be checked. Its unknown parts are named in the
+answer. A claim *about* such a part, such as the result of a float formula, stays `unknown`.
+
+### Where it helps and where it does not
+
+It is meant for a few critical modules: money, permissions, sign-off, readers of outside data,
+rule engines. In a random sample of 192 bug fixes from 17 repositories, a contract could have
+caught about 7 in 100, and 78 in 100 were out of reach
+([R.08](../research/R.08-where-it-helps.md)). The guide says so on its first page.
+
+## Design rules
+
+1. A wrong `proved` is the worst possible defect. It blocks any release.
+2. The tool finds the proof. If a user must write one, a feature is missing.
+3. Same inputs, same answer. Budgets are counted, not timed.
+4. Contracts cost nothing in production.
+5. Sequent is a development tool. Rules as data are the one exception: a separate entry point
+   for programs that ask for it.
+6. It is useful before anything is written. A new user gets answers from
+   `mix sequent --against main` on the first day.
+7. An unknown part may cost a proof. It may never create one.
+
+## Data flow
+
+```mermaid
+flowchart LR
+    S[Source] -->|mix compile| B[BEAM files with debug info]
+    O[Earlier version] -->|git archive, mix compile| B2[Its BEAM files]
+    B --> R[Reader SQ.02]
+    B2 --> R
+    R --> E[Evaluator SQ.03]
+    E --> P[Problem SQ.04]
+    P --> K{Key known? SQ.08}
+    K -->|yes| V[Verdict]
+    K -->|no| X[Runs on the VM SQ.05]
+    X -->|an input fails| V
+    X --> Q[cvc5 closes the cases SQ.05, SQ.07]
+    Q --> C[Certificates SQ.07]
+    C --> G[Gates SQ.06]
+    G --> V
+```
+
+## Module map
+
+| Module | Purpose | Spec |
+|--------|---------|------|
+| `Sequent` | `use Sequent`, and the functions behind the Mix task | SQ.02, SQ.09 |
+| `Sequent.Contract` | `@requires`, `@ensures`, `law`, `defghost` | SQ.02 |
+| `Sequent.Reader` | Definitions, specs and types from a BEAM file | SQ.02 |
+| `Sequent.Twin` | The in-memory module in which contracts and private functions run | SQ.02 |
+| `Sequent.Library` | The allowed lists: pure functions, primitives, known effects | SQ.03 |
+| `Sequent.Purity` | Whether a function can reach an effect | SQ.03 |
+| `Sequent.Eval`, `Sequent.Eval.Pattern` | From Elixir's compiled form to values, step by step | SQ.03 |
+| `Sequent.Primitives` | Models of Erlang's built-in and library functions | SQ.03 |
+| `Sequent.Types` | A `@spec` as an assumption or as a goal | SQ.04 |
+| `Sequent.Term` | Values, and what is already known about them | SQ.04 |
+| `Sequent.State` | What one check has collected so far | SQ.04 |
+| `Sequent.Problem` | Selects what a goal needs, and writes the engine's text | SQ.04 |
+| `Sequent.Generate` | Random allowed inputs from a `@spec`, and shrinking | SQ.05 |
+| `Sequent.Runner` | Runs pure code within limits | SQ.05 |
+| `Sequent.Induction` | The fixed list of inductions | SQ.05 |
+| `Sequent.Termination` | Measures | SQ.06 |
+| `Sequent.Engine`, `.Session`, `.Pinned`, `.Setup` | cvc5 and Ethos: sessions, versions, installation | SQ.07 |
+| `Sequent.Certificate` | Has a proof written, scanned and checked | SQ.07 |
+| `Sequent.Store` | Keys, cached answers, receipts | SQ.08 |
+| `Sequent.Sweep` | Questions that need nothing written | SQ.09 |
+| `Sequent.Report` | Messages and JSON | SQ.09 |
+| `Sequent.ExUnit` | Claims as ordinary tests | SQ.09 |
+| `Mix.Tasks.Sequent`, `Mix.Tasks.Sequent.Setup` | Command line | SQ.09, SQ.07 |
+| `Sequent.Identity` | Functions known by content | SQ.13 |
+| `Sequent.Revision` | An earlier version from Git, compiled | SQ.13 |
+| `Sequent.Against` | Two versions side by side | SQ.13 |
+| `Sequent.Rules` | Questions about rules known at run time | SQ.14 |
+
+## Success metrics
+
+| Metric | Target |
+|--------|--------|
+| Known false laws proved | 0, always |
+| Real changes called `same` | 0, always |
+| Functions the reader gives up on | under 1% of the reading set |
+| Edited functions in refactoring commits proved `same` | at least a third on public libraries that were not used for tuning |
+| True claims in the claim set proved at 0.1 | at least 25 of 30 |
+| From saving an edit to final verdicts for every claim it affects, certificates included | median under 200 ms on the benchmark machine |
+
+[SQ.12](SQ.12-benchmarks-and-conformance.md) defines the sets.
+
+## Testing strategy
+
+| Test | Verifies | Covers |
+|------|----------|--------|
+| SQ01-T1 | An engine that invents an example never causes `refuted` | R1 |
+| SQ01-T2 | One claim for each kind of `unknown` and `aborted` | R2 |
+| SQ01-T3 | Every pair of verdicts combines to the weaker one, and keeps the assumptions | R3 R4 |
+| SQ01-T4 | The forbidden words appear in no message | R5 |
+| SQ01-T5 | No engine, a wrong version, and a cached answer with `--fresh` | R6 |
+| SQ01-T6 | A function with two unknown parts names both, the blocking one first | R7 |
+| SQ01-T7 | A function that calls one that loops is never `proved` | R8 |
+| SQ01-T8 | The built package lists no runtime dependency and no application module | R9 |
+| SQ01-T9 | The version check refuses an old Elixir, an old OTP and an unknown system | R10 |
+
+## Sources
+
+- [R.01](../research/R.01-feasibility-on-real-code.md),
+  [R.06](../research/R.06-why-a-new-library.md),
+  [R.08](../research/R.08-where-it-helps.md),
+  [R.09](../research/R.09-open-world-reading.md)
