@@ -102,15 +102,23 @@ defmodule Sequent.Eval.Call do
     State.branch(state, condition, &value(&1, yes, arguments), &value(&1, no, arguments))
   end
 
-  def value(state, %Value{known: {:function, {:fn, clauses, env, side, module}}}, arguments) do
+  def value(state, %Value{known: {:function, {:fn, clauses, env, written_in}}}, arguments) do
+    {side, module, name, arity} = written_in
     [{patterns, _, _} | _] = clauses = Eval.arrows(clauses)
 
     if length(patterns) == length(arguments) do
-      here = %{state | env: env, side: side, module: module}
+      here = %{state | env: env, side: side, module: module, function: {name, arity}}
       {value, after_call} = Eval.clauses(here, clauses, arguments, &never(&1, {:no_clause, :fn}))
 
       {value,
-       %{after_call | env: state.env, side: state.side, module: state.module, line: state.line}}
+       %{
+         after_call
+         | env: state.env,
+           side: state.side,
+           module: state.module,
+           function: state.function,
+           line: state.line
+       }}
     else
       never(state, :wrong_arity)
     end

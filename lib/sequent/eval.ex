@@ -191,7 +191,8 @@ defmodule Sequent.Eval do
   # -- Functions ---------------------------------------------------------------------------------
 
   defp read(state, {:fn, meta, clauses} = code) do
-    {text, taken, state} = text(state, code, {:fn, meta[:sequent]})
+    # A function that `open_comprehension/4` made has no number. Its text has to be looked for each time.
+    {text, taken, state} = text(state, code, meta[:sequent] && {:fn, meta[:sequent]})
     {:->, _, [head, _]} = hd(clauses)
 
     arity =
@@ -201,7 +202,9 @@ defmodule Sequent.Eval do
       end
 
     place = {state.module, state.function, meta[:sequent]}
-    function = {:fn, clauses, state.env, state.side, state.module}
+    {name, arity_outside} = state.function
+    written_in = {state.side, state.module, name, arity_outside}
+    function = {:fn, clauses, state.env, written_in}
     State.function(state, text, place, taken, function, arity)
   end
 
@@ -608,7 +611,7 @@ defmodule Sequent.Eval do
   @spec pure_function?(State.t(), Value.t()) :: boolean()
   def pure_function?(state, %Value{known: {:function, function}}) do
     case function do
-      {:fn, clauses, _, side, module} ->
+      {:fn, clauses, _, {side, module, _, _}} ->
         state.program
         |> Calls.in_code(side, module, clauses)
         |> Enum.all?(&Purity.pure_call?(state.program, side, &1))

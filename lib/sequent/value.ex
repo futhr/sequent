@@ -40,9 +40,11 @@ defmodule Sequent.Value do
           | {:changed, t(), %{term() => t()}}
   @type t :: %__MODULE__{term: Term.t(), known: known()}
 
-  @typedoc "An anonymous function with the variables it took along, or a named one."
+  @typedoc """
+  An anonymous function with the variables it took along and the function it is written in, or a named one.
+  """
   @type function_value ::
-          {:fn, clauses :: [Macro.t()], variables :: map(), Program.side(), module()}
+          {:fn, clauses :: [Macro.t()], variables :: map(), written_in :: Program.function_id()}
           | {:capture, Program.function_id()}
 
   @doc "A value about which only its term is known."

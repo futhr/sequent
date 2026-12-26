@@ -206,6 +206,17 @@ defmodule Sequent.Test.Laws do
   def trap_function_loose(x, y), do: make(x) != make(y) or x === y
   defp make(x), do: fn -> x end
 
+  # The function inside belongs to the place where it is written, not to the function that calls the outer one.
+  def trap_nested_place(x, _) do
+    {one, two} = call_and_make(x, fn -> fn -> {:a, x} end end)
+    one === two
+  end
+
+  defp call_and_make(x, make), do: {(fn f -> f.() end).(make), fn -> {:b, x} end}
+
+  def trap_two_comprehensions(x, _),
+    do: not is_list(x) or for(a <- x, do: {a, 1}) === for(a <- x, do: {a, 2})
+
   # -- What happens, and in which order ------------------------------------------------------------
 
   # The world does not answer the same question in the same way twice.

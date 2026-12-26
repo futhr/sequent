@@ -335,7 +335,7 @@ defmodule Sequent.Primitives do
   defp kind(:float, value), do: Types.other?(value, 0)
   defp kind(kind, value), do: Value.is(kind, value)
 
-  defp arity({:fn, clauses, _, _, _}), do: clauses |> Eval.arrows() |> hd() |> elem(0) |> length()
+  defp arity({:fn, clauses, _, _}), do: clauses |> Eval.arrows() |> hd() |> elem(0) |> length()
   defp arity({:capture, {_, _, _, arity}}), do: arity
 
   # An operation that is exact for an integer. For a float it is not opened, but its kind is known.
