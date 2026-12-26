@@ -16,12 +16,13 @@ nothing for it. The old version is the contract.
 | `different` | Here is a call for which the two really gave different answers |
 | `open` | It could not tell. Read this one yourself |
 
-One case is left out of `same`: one version runs forever where the other one returns. Everything else counts, also which error is
-raised.
+Two things are left out of `same`. One version may run forever where the other one returns. And when both fail for an input, they count
+as the same, whatever error they raise or value they throw. So `raise ArgumentError` that became `raise MyApp.InvalidError` is `same`. If somebody rescues
+one of them by name, look at that yourself.
 
 ## What it is good for
 
-It finds differences. If an edit changed what a function returns for an empty list, or which error it raises, you see the call and both
+It finds differences. If an edit changed what a function returns for an empty list, or made it raise for one, you see the call and both
 results. That works for every function that can be run, whether or not anything can be proved about it. For an `open` function it still
 says how many inputs gave the same result in both versions.
 

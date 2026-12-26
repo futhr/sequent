@@ -26,7 +26,7 @@ For every input, both versions return exactly the same value, or both do not ret
 make the same calls to the outside world, with the same arguments and in the same order, as long as
 the outside world gives the same answers.
 
-Not compared: the kind and text of an error, line numbers in a log entry or in quoted code, time and memory. When a
+Not compared: the kind and text of an error or which value is thrown when both versions fail, line numbers in a log entry or in quoted code, time and memory. When a
 function calls itself, the proof assumes that the inner calls agree. That is enough to show that
 two versions never return different values. It is not enough to show that a loop which used to
 end still ends. `same` therefore means "same, if both end".
