@@ -24,11 +24,12 @@ defmodule Sequent.State do
   alias Sequent.Types
   alias Sequent.Value
 
-  @enforce_keys [:program, :fuel, :call_fuel]
+  # A struct with more than 32 fields is slower, and this one changes at every step.
+  @enforce_keys [:program, :fuel, :settings]
   defstruct [
     :program,
     :fuel,
-    :call_fuel,
+    :settings,
     :module,
     :function,
     side: :new,
@@ -39,9 +40,6 @@ defmodule Sequent.State do
     raised: false,
     before: false,
     history: :N,
-    repeatable: false,
-    assume: :nothing,
-    trust_specs: false,
     items: [],
     next: 0,
     literals: %{},
@@ -56,7 +54,8 @@ defmodule Sequent.State do
     closures: %{},
     made: [],
     too_big: MapSet.new(),
-    unchecked: []
+    unchecked: [],
+    type_parts: 0
   ]
 
   @typedoc """
@@ -87,42 +86,50 @@ defmodule Sequent.State do
   @typedoc """
   What one check has collected. The fields that are not explained above:
 
-    * `fuel`, `call_fuel` - steps left, and steps allowed for one callee;
+    * `fuel` - steps left; `settings` - what was asked for, see `new/2`;
     * `side`, `module`, `function`, `line` - where the code stands that is being read;
     * `env` - the values of variables; `stack` - the functions that are being read;
-    * `repeatable` - is the outside world asked in the same way by two versions?
-    * `assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
-    * `trust_specs` - is a `@spec` of the project believed? Those that were used are in `trusted`;
+    * `trusted`, `assumed` - the functions whose `@spec` was believed, and those that were taken to behave the same;
     * `items`, `facts` - the lines of the problem; `literals`, `atoms`, `functions` - the numbers and symbols
       handed out;
     * `unknowns`, `sites`, `walks` - what was not understood, what may raise, and which values were walked by
       a library function;
     * `closures`, `made` - the places where anonymous functions were made, and those that were made;
     * `too_big` - functions that did not fit into `call_fuel`;
-    * `unchecked` - parts of a declared type that were not understood.
+    * `unchecked`, `type_parts` - parts of a declared type that were not understood, and how many may still be read.
   """
   @type t :: %__MODULE__{}
 
   @default_fuel 6_000
-  @default_call_fuel 1_500
+  @settings %{
+    call_fuel: 1_500,
+    repeatable: false,
+    assume: :nothing,
+    trust_specs: false,
+    read_packages: true
+  }
   # A term with more nodes than this gets a name of its own, so that nothing is written out twice.
   @unnamed 6
 
   @doc """
   Starts reading at some function of a side.
 
-  Options: `:fuel`, the number of steps for the whole question, and `:call_fuel`, the number of steps for one
-  callee before it is left unread.
+  Options:
+
+    * `:fuel`, `:call_fuel` - the number of steps for the whole question, and for one callee before it is left unread;
+    * `:repeatable` - is the outside world asked in the same way by two versions?
+    * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
+    * `:trust_specs` - is a `@spec` of the project believed?
+    * `:read_packages` - is the code of functions outside of the project read, when they have no model?
   """
   @spec new(Program.t(), keyword()) :: t()
   def new(program, opts \\ []) do
+    settings = Map.merge(@settings, opts |> Keyword.delete(:fuel) |> Map.new())
+
     %__MODULE__{
       program: program,
       fuel: Keyword.get(opts, :fuel, @default_fuel),
-      call_fuel: Keyword.get(opts, :call_fuel, @default_call_fuel),
-      repeatable: Keyword.get(opts, :repeatable, false),
-      assume: Keyword.get(opts, :assume, :nothing),
-      trust_specs: Keyword.get(opts, :trust_specs, false)
+      settings: settings
     }
   end
 
@@ -585,7 +592,7 @@ defmodule Sequent.State do
   same things were asked before, and the same is asked now.
   """
   @spec effect(t(), term(), [Value.t()]) :: {Value.t(), Term.t(), t()}
-  def effect(%__MODULE__{repeatable: false} = state, _, _) do
+  def effect(%__MODULE__{settings: %{repeatable: false}} = state, _, _) do
     {value, state} = fresh(state, :V)
     {raises, state} = fresh(state, :Bool)
     {Value.new(value), raises, state}

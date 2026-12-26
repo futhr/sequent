@@ -24,6 +24,8 @@ defmodule Sequent.Types do
 
   # A step into a value costs less when the value is known, because known values have an end. Types may have none.
   @deepest 56
+  # A type that contains itself, such as `Macro.t()`, has a great many parts at that depth. Only so many are read.
+  @parts 200
   @step_known 1
   @step_unknown 8
   # Tuples inside tuples are taken apart in advance down to here.
@@ -129,7 +131,8 @@ defmodule Sequent.Types do
 
   @doc "A condition that holds for every value of the type. It may hold for others too."
   @spec assume(State.t(), Form.typed(), Value.t()) :: {Term.t(), State.t()}
-  def assume(state, type, value), do: read(state, type, value, {:assume, 0})
+  def assume(state, type, value),
+    do: read(%{state | type_parts: @parts}, type, value, {:assume, 0})
 
   @doc """
   A condition that holds for a value only if it has the type, and the parts of the type that were not understood.
@@ -138,7 +141,9 @@ defmodule Sequent.Types do
   """
   @spec require(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
   def require(state, type, value) do
-    {condition, inner} = read(%{state | unchecked: []}, type, value, {:require, 0})
+    {condition, inner} =
+      read(%{state | unchecked: [], type_parts: @parts}, type, value, {:require, 0})
+
     {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
   end
 
@@ -150,7 +155,9 @@ defmodule Sequent.Types do
   """
   @spec goal(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
   def goal(state, type, value) do
-    {condition, inner} = read(%{state | unchecked: []}, type, value, {:goal, 0})
+    {condition, inner} =
+      read(%{state | unchecked: [], type_parts: @parts}, type, value, {:goal, 0})
+
     {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
   end
 
@@ -163,9 +170,8 @@ defmodule Sequent.Types do
     {Term.if_then(condition, yes, no), state}
   end
 
-  defp read(state, type, _, {_, depth} = mode) when depth > @deepest do
-    not_understood(state, part(type), mode)
-  end
+  defp read(state, type, _, {_, depth} = mode) when depth > @deepest or state.type_parts == 0,
+    do: not_understood(state, part(type), mode)
 
   defp read(state, type, %Value{known: {:map_of, known}} = value, mode)
        when elem(mode, 0) != :assume do
@@ -176,8 +182,10 @@ defmodule Sequent.Types do
 
   defp read(state, type, value, mode), do: read_form(state, type, value, mode)
 
-  defp read_form(state, type, value, mode),
-    do: shape(state, {type, Form.of(state.program, type)}, value, mode)
+  defp read_form(state, type, value, mode) do
+    state = %{state | type_parts: state.type_parts - 1}
+    shape(state, {type, Form.of(state.program, type)}, value, mode)
+  end
 
   defp shape(state, {_, {:union, types}}, value, mode) do
     {conditions, state} =

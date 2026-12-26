@@ -15,6 +15,7 @@ defmodule Sequent.Against do
   alias Sequent.Answer
   alias Sequent.Calls
   alias Sequent.Engine
+  alias Sequent.Engine.Session
   alias Sequent.Eval.Call
   alias Sequent.Generate
   alias Sequent.Identity
@@ -38,11 +39,14 @@ defmodule Sequent.Against do
     * `inputs` - `:any`, or only those that both `@spec`s allow;
     * `assume` - which edited functions behave the same: all of them, only the function itself, or none;
     * `trust_specs` - were `@spec`s of the project believed?
+    * `read_packages` - was the code of functions outside of the project read? When both versions make the same calls, their
+      names are enough, and not reading them is much faster.
   """
   @type way :: %{
           inputs: :any | :spec,
           assume: :edited | :itself | :nothing,
-          trust_specs: boolean()
+          trust_specs: boolean(),
+          read_packages: boolean()
         }
 
   @typedoc "What changed between the versions."
@@ -60,17 +64,27 @@ defmodule Sequent.Against do
   @near 3
   # Functions inside functions are compared down to this level.
   @deepest_function 2
+  # After this many questions that ran out of steps, a function is left open. On the history set no proof was ever found
+  # after the first one, and each of them takes about half a second.
+  @exhausted 2
   # Smaller inputs are tried this many at a time, because the second VM has to change versions for each batch.
   @together 40
 
-  @ways [
-    %{inputs: :any, assume: :edited, trust_specs: false},
-    %{inputs: :any, assume: :edited, trust_specs: true},
-    %{inputs: :any, assume: :itself, trust_specs: false},
-    %{inputs: :any, assume: :itself, trust_specs: true},
-    %{inputs: :spec, assume: :edited, trust_specs: true},
-    %{inputs: :spec, assume: :itself, trust_specs: true}
-  ]
+  @ways (for inputs <- [:any, :spec],
+             {assume, trust_specs, read_packages} <- [
+               {:edited, false, false},
+               {:edited, false, true},
+               {:edited, true, true},
+               {:itself, false, true},
+               {:itself, true, true}
+             ] do
+           %{
+             inputs: inputs,
+             assume: assume,
+             trust_specs: trust_specs,
+             read_packages: read_packages
+           }
+         end)
 
   @doc "The ways in which a function is tried, in order."
   @spec ways() :: [way()]
@@ -313,23 +327,24 @@ defmodule Sequent.Against do
 
   defp each(functions, opts, fun) do
     Engine.map(functions, opts, fn function, session ->
+      started = System.monotonic_time(:millisecond)
       {answer, session} = fun.(function, session)
-      {answer, session}
+      time = System.monotonic_time(:millisecond) - started
+      {%{answer | time: answer.time + time}, session}
     end)
   end
 
   # The first way that gives a proof. Without one, the first answer says best what is missing.
   defp try_ways(program, function, ways, session) do
-    Enum.reduce_while(ways, {nil, session}, fn way, {best, session} ->
-      if way.inputs == :spec and not both_have_specs?(program, function) do
-        {:cont, {best, session}}
-      else
-        {answer, session} = compare(program, function, way, session)
+    ways = Enum.reject(ways, &(&1.inputs == :spec and not both_have_specs?(program, function)))
 
-        case answer.verdict do
-          verdict when verdict in [:proved, :proved_if] -> {:halt, {answer, session}}
-          _ -> {:cont, {best || answer, session}}
-        end
+    Enum.reduce_while(ways, {nil, Session.forgive(session)}, fn way, {first, session} ->
+      {answer, session} = compare(program, function, way, session)
+
+      cond do
+        answer.verdict in [:proved, :proved_if] -> {:halt, {answer, session}}
+        session.exhausted >= @exhausted -> {:halt, {first || answer, session}}
+        true -> {:cont, {first || answer, session}}
       end
     end)
   end
@@ -344,7 +359,8 @@ defmodule Sequent.Against do
            each(weak, opts, fn answer, session ->
              {_, function} = answer.claim
              {strict, session} = try_ways(program, function, ways, session)
-             {if(strict.verdict in [:proved, :proved_if], do: strict, else: answer), session}
+             better? = strict.verdict in [:proved, :proved_if]
+             {if(better?, do: %{strict | time: answer.time}, else: answer), session}
            end) do
       {:ok, Enum.sort_by(good ++ retried, & &1.claim)}
     end
@@ -527,7 +543,8 @@ defmodule Sequent.Against do
   defp equal(program, new, old, way, session) do
     {_, module, name, arity} = new
     assume = if way.assume == :itself, do: {:only, {module, name, arity}}, else: way.assume
-    state = State.new(program, repeatable: true, assume: assume, trust_specs: way.trust_specs)
+    options = [repeatable: true, assume: assume, trust_specs: way.trust_specs]
+    state = State.new(program, [read_packages: way.read_packages] ++ options)
     {arguments, state} = inputs(state, new, old, way)
     {one, state} = read(state, new, arguments)
     {two, state} = read(state, old, arguments)
@@ -540,9 +557,25 @@ defmodule Sequent.Against do
 
   defp ask(session, _, true), do: {:proved, session}
 
+  # No proof is looked for once too many questions about a function ran out of steps.
+  defp ask(%{exhausted: count} = session, _, _) when count >= @exhausted, do: {:budget, session}
+
+  # Two ways often lead to the same question, for example when no function has a `@spec` that could be trusted.
   defp ask(session, state, claim) do
     problem = Problem.holds(state, claim)
-    Engine.prove(session, problem.text, reference: problem.reference)
+    key = {:asked, :crypto.hash(:sha256, problem.text)}
+
+    case Program.recall(state.program, key) do
+      {:ok, outcome} ->
+        {outcome, session}
+
+      :error ->
+        {outcome, session} =
+          Engine.prove(session, problem.text, reference: problem.reference, retry: false)
+
+        if outcome in [:proved, :open, :budget], do: Program.put(state.program, key, outcome)
+        {outcome, session}
+    end
   end
 
   defp inputs(state, {_, _, _, arity}, _, %{inputs: :any}) do
@@ -667,11 +700,11 @@ defmodule Sequent.Against do
       edited |> Enum.flat_map(&replaced(program, &1)) |> Enum.uniq() |> Enum.take(@most_pairs)
 
     # Nothing may be assumed here. What could be written down speaks about two versions of one function, not about these.
-    way = %{inputs: :any, assume: :nothing, trust_specs: false}
+    way = %{inputs: :any, assume: :nothing, trust_specs: false, read_packages: true}
 
     with {:ok, found} <-
-           each(pairs, opts, fn {old, new}, session ->
-             {outcome, _, session} = equal(program, new, old, way, session)
+           Engine.map(pairs, opts, fn {old, new}, session ->
+             {outcome, _, session} = equal(program, new, old, way, Session.forgive(session))
              {if(outcome == :proved, do: {old, new}), session}
            end) do
       # A helper has one replacement. Later ones for the same helper add nothing.

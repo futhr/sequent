@@ -26,15 +26,19 @@ defmodule Sequent.Engine do
   reported as such.
 
   A question that uses up the counted limit of the session is asked once more with ten times that limit. This is done by
-  the program that writes the proof, so a success needs no further step.
+  the program that writes the proof, so a success needs no further step. `retry: false` leaves it out.
   """
   @spec prove(Session.t(), iodata(), keyword()) :: {outcome(), Session.t()}
   def prove(session, problem, opts \\ []) do
     case Session.ask(session, problem, opts) do
       {:closed, session} -> {certify(problem, opts, :open), session}
-      {:budget, session} -> {certify(problem, opts, :budget), session}
+      {:budget, session} -> {retry(problem, opts), session}
       {answer, session} -> {answer, session}
     end
+  end
+
+  defp retry(problem, opts) do
+    if Keyword.get(opts, :retry, true), do: certify(problem, opts, :budget), else: :budget
   end
 
   defp certify(problem, opts, otherwise) do

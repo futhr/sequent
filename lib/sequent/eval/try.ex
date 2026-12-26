@@ -175,7 +175,7 @@ defmodule Sequent.Eval.Try do
 
   defp part(state, name, text, taken) do
     {term, state} =
-      if state.repeatable,
+      if state.settings.repeatable,
         do: State.apply_unknown(state, {:failure, name, text}, :V, taken),
         else: State.fresh(state, :V)
 

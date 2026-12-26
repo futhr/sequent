@@ -19,15 +19,23 @@ defmodule Sequent.Engine.Session do
   alias Sequent.Engine.Pinned
 
   @enforce_keys [:path, :steps, :guard]
-  defstruct [:path, :steps, :guard, :port, asked: 0]
+  defstruct [:path, :steps, :guard, :port, asked: 0, exhausted: 0]
 
   @type t :: %__MODULE__{
           path: Path.t(),
           steps: pos_integer(),
           guard: pos_integer(),
           port: port() | nil,
-          asked: non_neg_integer()
+          asked: non_neg_integer(),
+          exhausted: non_neg_integer()
         }
+
+  @doc """
+  Starts counting again how many questions reached the counted limit. The count is in `exhausted`, and the caller decides
+  when it is enough.
+  """
+  @spec forgive(t()) :: t()
+  def forgive(session), do: %{session | exhausted: 0}
 
   @typedoc """
   What the engine said about a question.
@@ -118,11 +126,20 @@ defmodule Sequent.Engine.Session do
     question = ["(get-info :reason-unknown)\n(echo \"", tag, "\")\n"]
 
     case send_and_wait(session.port, question, tag, deadline) do
-      {:ok, "(:reason-unknown incomplete)"} -> {:open, reset(session)}
-      {:ok, "(:reason-unknown resourceout)"} -> {:budget, reset(session)}
-      {:ok, "(:reason-unknown timeout)"} -> {{:failed, :timeout}, stop(session)}
-      {:ok, other} -> {{:failed, {:reply, other}}, stop(session)}
-      {:error, failure} -> {{:failed, failure}, stop(session)}
+      {:ok, "(:reason-unknown incomplete)"} ->
+        {:open, reset(session)}
+
+      {:ok, "(:reason-unknown resourceout)"} ->
+        {:budget, reset(%{session | exhausted: session.exhausted + 1})}
+
+      {:ok, "(:reason-unknown timeout)"} ->
+        {{:failed, :timeout}, stop(session)}
+
+      {:ok, other} ->
+        {{:failed, {:reply, other}}, stop(session)}
+
+      {:error, failure} ->
+        {{:failed, failure}, stop(session)}
     end
   end
 

@@ -85,7 +85,8 @@ defmodule Sequent.Types.Member do
   defp tuple(_, _, _), do: false
 
   defp map(program, value, named, others) when is_map(value) do
-    rest = Map.drop(value, Enum.map(named, &elem(&1, 0)))
+    # A list, because a value can be a struct, and those cannot be walked.
+    rest = value |> Map.drop(Enum.map(named, &elem(&1, 0))) |> Map.to_list()
 
     fields =
       all(named, fn {key, type, need} ->

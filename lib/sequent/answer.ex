@@ -11,6 +11,8 @@ defmodule Sequent.Answer do
   | `:unknown` | No answer, with a kind of reason |
   | `:aborted` | The check did not finish, with a kind of reason |
 
+  `time` is what it took to look for a proof, in milliseconds.
+
   An answer names every part of the program that the claim can reach and that was not understood.
   """
 
@@ -28,7 +30,8 @@ defmodule Sequent.Answer do
     sites: [],
     unknowns: [],
     assumptions: [],
-    runs: nil
+    runs: nil,
+    time: 0
   ]
 
   @type verdict :: :proved | :proved_if | :proved_if_returns | :refuted | :unknown | :aborted
@@ -90,7 +93,8 @@ defmodule Sequent.Answer do
           sites: [State.site()],
           unknowns: [State.unknown()],
           assumptions: [assumption()],
-          runs: %{tried: non_neg_integer(), returned: non_neg_integer()} | nil
+          runs: %{tried: non_neg_integer(), returned: non_neg_integer()} | nil,
+          time: non_neg_integer()
         }
 
   # From strongest to weakest.

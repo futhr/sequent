@@ -275,11 +275,11 @@ defmodule Sequent.Eval.Call do
   # -- Ways to answer a call ---------------------------------------------------------------------
 
   # When two versions are compared, a function that is the same in both, or is assumed to be, need not be read.
-  defp assumed(%State{assume: :nothing}, _, _), do: :no
+  defp assumed(%State{settings: %{assume: :nothing}}, _, _), do: :no
 
   defp assumed(state, {_, module, name, arity} = function, arguments) do
     whole? =
-      state.assume == :edited and
+      state.settings.assume == :edited and
         Identity.shared?(state.program, Identity.of(state.program, function))
 
     if whole? or assumed?(state, {module, name, arity}),
@@ -287,11 +287,11 @@ defmodule Sequent.Eval.Call do
       else: :no
   end
 
-  defp assumed?(%State{assume: :nothing}, _), do: false
-  defp assumed?(%State{assume: {:only, function}}, function), do: true
-  defp assumed?(%State{assume: {:only, _}}, _), do: false
+  defp assumed?(%State{settings: %{assume: :nothing}}, _), do: false
+  defp assumed?(%State{settings: %{assume: {:only, function}}}, function), do: true
+  defp assumed?(%State{settings: %{assume: {:only, _}}}, _), do: false
 
-  defp assumed?(%State{assume: :edited, program: program}, {module, name, arity}) do
+  defp assumed?(%State{settings: %{assume: :edited}, program: program}, {module, name, arity}) do
     Program.two_versions?(program, module) and
       Program.defined?(program, {:new, module, name, arity}) and
       Program.defined?(program, {:old, module, name, arity})
@@ -348,6 +348,7 @@ defmodule Sequent.Eval.Call do
 
   defp code(state, {_, module, _, _} = function, arguments) do
     if module in @not_read or function in state.too_big or
+         not (state.settings.read_packages or Program.own?(state.program, module)) or
          not Program.defined?(state.program, function) or
          deep?(state, function, arguments),
        do: :no,
@@ -374,7 +375,7 @@ defmodule Sequent.Eval.Call do
   defp size(value), do: {Value.kind(value), Value.weight(value)}
 
   defp attempt(state, {_, module, _, _} = function, arguments) do
-    full = if Library.standard?(module), do: @library_fuel, else: state.call_fuel
+    full = if Library.standard?(module), do: @library_fuel, else: state.settings.call_fuel
     budget = min(full, state.fuel)
 
     try do
@@ -460,7 +461,7 @@ defmodule Sequent.Eval.Call do
       Library.trusted_spec?({module, name, arity}) ->
         spec_facts(state, function, arguments, value, raises)
 
-      not state.trust_specs or Program.signatures(state.program, function) == [] ->
+      not state.settings.trust_specs or Program.signatures(state.program, function) == [] ->
         {value, state}
 
       true ->
