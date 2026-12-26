@@ -184,7 +184,12 @@ defmodule Sequent.ExUnit do
     with :ok <- Project.ready(),
          {:ok, project} <- Project.current(),
          {:ok, settings} <- Settings.read(project.root),
-         {:ok, outcomes} <- Current.open(project, [], &asked(&1, modules, settings, allowed)) do
+         {:ok, outcomes} <-
+           Current.open(
+             project,
+             [models: settings.models],
+             &asked(&1, modules, settings, allowed)
+           ) do
       outcomes
     else
       {:error, message} -> raise "Sequent could not check anything. " <> message

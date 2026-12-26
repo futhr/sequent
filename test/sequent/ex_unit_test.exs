@@ -52,9 +52,31 @@ defmodule Sequent.ExUnitTest do
     use ExUnit.Case, async: true
     use Sequent.ExUnit, for: [Plain, Card], allow: [:unknown]
   end
+
+  defmodule StepsTest do
+    use ExUnit.Case, async: true
+    use Sequent.ExUnit, for: Steps, allow: [:proved_if]
+  end
   """
 
-  @settings ~s([accept: [{Card, :clock, 1, :law, "nobody sets it"}]])
+  # That a text split at its commas has a length of zero or more is not seen. The model shows it.
+  @steps """
+  defmodule Steps do
+    @spec count([integer()]) :: integer()
+    def count(way), do: way |> Enum.map_join(",", &Integer.to_string/1) |> String.split(",", trim: true) |> length()
+
+    @spec twice([integer()]) :: non_neg_integer()
+    def twice(way), do: 2 * count(way)
+  end
+
+  defmodule StepsModel do
+    @spec count([integer()]) :: non_neg_integer()
+    def count([]), do: 0
+    def count([_ | rest]), do: 1 + count(rest)
+  end
+  """
+
+  @settings ~s([accept: [{Card, :clock, 1, :law, "nobody sets it"}], models: [{&Steps.count/1, &StepsModel.count/1}]])
 
   # The tests of this project are run as a user would run them, in a VM of their own.
   setup_all do
@@ -66,6 +88,7 @@ defmodule Sequent.ExUnitTest do
        %{
          "lib/card.ex" => @card,
          "lib/plain.ex" => @plain,
+         "lib/steps.ex" => @steps,
          ".sequent.exs" => @settings,
          "test/test_helper.exs" => "ExUnit.start(seed: 0)\n",
          "test/card_test.exs" => @tests
@@ -171,6 +194,11 @@ defmodule Sequent.ExUnitTest do
            } = results
 
     refute is_map_key(results, "Plain.fetch!/1 never raises")
+  end
+
+  test "the models of the project are read", %{output: output} do
+    assert %{"Steps.twice/1 never raises" => :passed, "Steps.twice/1 keeps its @spec" => :passed} =
+             results(output, "StepsTest")
   end
 
   test "all of them can be left out", %{without: without} do
