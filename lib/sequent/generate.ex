@@ -113,128 +113,89 @@ defmodule Sequent.Generate do
 
   # -- One value ---------------------------------------------------------------------------------
 
-  defp value(type, context, {depth, width} = size) do
+  defp value(type, context, size) do
     case known(type, context) do
-      {:ok, make} ->
-        make.()
+      {:ok, known} ->
+        known
 
       :error ->
         context.program
         |> Form.of(type)
-        |> form(type, context, {min(depth, @deepest), width}, size)
+        |> form(context, size)
     end
   end
 
   # Types of the standard library whose values obey rules that the type does not state.
-  defp known({{:remote_type, _, [{:atom, _, module}, {:atom, _, :t}, arguments]}, scope}, context) do
-    case {module, arguments} do
-      {Date, []} ->
-        {:ok, fn -> Date.from_gregorian_days(day()) end}
-
-      {Time, []} ->
-        {:ok, fn -> Time.from_seconds_after_midnight(uniform(86_400) - 1, microsecond()) end}
-
-      {NaiveDateTime, []} ->
-        {:ok,
-         fn ->
-           NaiveDateTime.from_gregorian_seconds(day() * 86_400 + uniform(86_399), microsecond())
-         end}
-
-      {DateTime, []} ->
-        {:ok,
-         fn ->
-           DateTime.from_gregorian_seconds(day() * 86_400 + uniform(86_399), microsecond())
-         end}
-
-      {MapSet, []} ->
-        {:ok, fn -> MapSet.new(some({:form, :any}, context, {2, 3})) end}
-
-      {MapSet, [type]} ->
-        {:ok, fn -> MapSet.new(some({type, scope}, context, {2, 3})) end}
-
-      {Range, []} ->
-        {:ok, fn -> Range.new(uniform(12) - 4, uniform(12) - 4, pick([1, 1, 2, -1])) end}
-
-      {Regex, []} ->
-        {:ok, fn -> pick([~r/a/, ~r/^\d+$/, ~r/(b)(c)?/u]) end}
-
-      _ ->
-        :error
-    end
-  end
+  defp known(
+         {{:remote_type, _, [{:atom, _, module}, {:atom, _, :t}, arguments]}, scope},
+         context
+       ),
+       do: known(module, Enum.map(arguments, &{&1, scope}), context)
 
   defp known(_, _), do: :error
+
+  defp known(Date, [], _), do: {:ok, Date.from_gregorian_days(day())}
+
+  defp known(Time, [], _),
+    do: {:ok, Time.from_seconds_after_midnight(uniform(86_400) - 1, microsecond())}
+
+  defp known(NaiveDateTime, [], _),
+    do: {:ok, NaiveDateTime.from_gregorian_seconds(second(), microsecond())}
+
+  defp known(DateTime, [], _), do: {:ok, DateTime.from_gregorian_seconds(second(), microsecond())}
+  defp known(MapSet, [], context), do: known(MapSet, [{:form, :any}], context)
+  defp known(MapSet, [type], context), do: {:ok, MapSet.new(some(type, context, {2, 3}))}
+
+  defp known(Range, [], _),
+    do: {:ok, Range.new(uniform(12) - 4, uniform(12) - 4, pick([1, 1, 2, -1]))}
+
+  defp known(Regex, [], _), do: {:ok, pick([~r/a/, ~r/^\d+$/, ~r/(b)(c)?/u])}
+  defp known(_, _, _), do: :error
+
+  defp second, do: day() * 86_400 + uniform(86_399)
 
   defp day,
     do: pick([738_000 + uniform(3_000), 730_000 + uniform(20_000), 1 + uniform(1_000_000)])
 
   defp microsecond, do: pick([{0, 0}, {0, 6}, {uniform(999) * 1_000, 3}, {uniform(999_999), 6}])
 
-  defp form(form, type, context, {depth, width}, size) do
-    case form do
-      :any ->
-        anything(context, depth, width)
+  defp form(:any, context, {depth, width}), do: anything(context, depth, width)
+  defp form({:literal, literal}, _, _), do: literal
+  defp form({:integer, low, high}, context, _), do: integer(low, high, context)
+  defp form(:atom, context, _), do: pick(@atoms ++ context.literals.atoms)
+  defp form(:float, _, _), do: pick(@floats ++ [:rand.uniform() * 100, -:rand.uniform()])
+  defp form(:pid, _, _), do: self()
+  defp form(:reference, _, _), do: make_ref()
+  defp form({:bits, base, unit}, context, _), do: bits(base, unit, context)
 
-      :none ->
-        throw({:sequent, :no_generator})
+  defp form({:list, element, nonempty?}, context, {depth, width}),
+    do: list(element, nonempty?, context, {min(depth, @deepest), width})
 
-      {:literal, literal} ->
-        literal
+  defp form(:tuple, context, {depth, _}),
+    do: List.to_tuple(some({:form, :any}, context, {depth + 1, 3}))
 
-      {:integer, low, high} ->
-        integer(low, high, context)
+  defp form({:tuple, types}, context, size),
+    do: List.to_tuple(Enum.map(types, &value(&1, context, deeper(size))))
 
-      :atom ->
-        pick(@atoms ++ context.literals.atoms)
-
-      :float ->
-        pick(@floats ++ [:rand.uniform() * 100, -:rand.uniform()])
-
-      :pid ->
-        self()
-
-      :reference ->
-        make_ref()
-
-      :port ->
-        throw({:sequent, :no_generator})
-
-      {:bits, base, unit} ->
-        bits(base, unit, context)
-
-      {:list, element, nonempty?} ->
-        list(element, nonempty?, context, {depth, width})
-
-      :tuple ->
-        List.to_tuple(some({:form, :any}, context, {depth + 1, 3}))
-
-      {:tuple, types} ->
-        List.to_tuple(Enum.map(types, &value(&1, context, deeper(size))))
-
-      :map ->
-        Map.new(some({:form, {:tuple, [{:form, :any}, {:form, :any}]}}, context, {depth + 1, 3}))
-
-      {:map, named, others} ->
-        map(named, others, context, size)
-
-      :struct ->
-        pick([1..3, MapSet.new([1]), %URI{path: "a"}])
-
-      {:function, arity, result} ->
-        function(arity || 1, result || {:form, :any}, context, size)
-
-      {:union, types} ->
-        union(types, type, context, size)
-
-      {:partly, _, _, narrower} ->
-        value(narrower, context, size)
-    end
+  defp form(:map, context, {depth, _}) do
+    pair = {:form, {:tuple, [{:form, :any}, {:form, :any}]}}
+    Map.new(some(pair, context, {depth + 1, 3}))
   end
+
+  defp form({:map, named, others}, context, size), do: map(named, others, context, size)
+  defp form(:struct, _, _), do: pick([1..3, MapSet.new([1]), %URI{path: "a"}])
+
+  defp form({:function, arity, result}, context, size),
+    do: constant(arity || uniform(3) - 1, value(result || {:form, :any}, context, deeper(size)))
+
+  defp form({:union, types}, context, size), do: union(types, context, size)
+  defp form({:partly, _, _, narrower}, context, size), do: value(narrower, context, size)
+  defp form(_, _, _), do: throw({:sequent, :no_generator})
 
   defp deeper({depth, width}), do: {depth + 1, max(width - 1, 1)}
 
   # A type can refer to itself. Deep inside, an alternative that ends is taken, if there is one.
-  defp union(types, _, context, {depth, _} = size) do
+  defp union(types, context, {depth, _} = size) do
     usable = Enum.filter(types, &generator?(&1, context))
     if usable == [], do: throw({:sequent, :no_generator})
     simple = Enum.filter(usable, &simple?(&1, context))
@@ -348,10 +309,6 @@ defmodule Sequent.Generate do
   end
 
   # -- Functions ---------------------------------------------------------------------------------
-
-  # A function that always gives the same value can be written down in a message.
-  defp function(arity, result, context, size),
-    do: constant(arity, value(result, context, deeper(size)))
 
   @doc "A function that ignores its arguments. `source/1` can write it down."
   @spec constant(arity(), term()) :: (... -> term())

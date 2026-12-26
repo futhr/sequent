@@ -24,6 +24,8 @@ defmodule Sequent.Runner do
       {:returned, 2}
       iex> Sequent.Runner.run(fn -> Enum.each(Stream.cycle([1]), & &1) end)
       :limit
+      iex> Sequent.Runner.run(fn -> Integer.pow(2, 1_000_000_000) end)
+      :limit
       iex> {:raised, :error, %ArithmeticError{}} = Sequent.Runner.run(fn -> div(1, String.length("")) end)
   """
   @spec run((-> term()), keyword()) :: outcome()
@@ -52,6 +54,8 @@ defmodule Sequent.Runner do
   defp attempt(fun) do
     {:returned, fun.()}
   rescue
+    # A number or a text that does not fit in memory says nothing about the function either.
+    SystemLimitError -> :limit
     exception -> {:raised, :error, exception}
   catch
     kind, reason -> {:raised, kind, reason}

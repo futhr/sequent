@@ -7,6 +7,7 @@ defmodule Sequent.StdlibSpecsTest do
 
   alias Sequent.Generate
   alias Sequent.Library
+  alias Sequent.Primitives.Lists
   alias Sequent.Program
   alias Sequent.Runner
   alias Sequent.Types.Form
@@ -43,6 +44,35 @@ defmodule Sequent.StdlibSpecsTest do
       wrong = for {_, [first | _]} <- results, do: first
       assert wrong == [], Enum.map_join(wrong, "\n", &inspect/1)
       assert results |> Enum.map(&elem(&1, 0)) |> Enum.sum() > 1_000
+    end
+  end
+
+  # Two sources: the table of the evaluator, and the real functions on random collections.
+  test "walking a proper collection fails only when the given function does", %{program: program} do
+    for {{module, name, arity}, {position, callback, returns}} <- Lists.walks() do
+      result =
+        if returns == :boolean,
+          do: {:form, {:union, [{:form, {:literal, true}}, {:form, {:literal, false}}]}},
+          else: {:form, :any}
+
+      list = {:form, {:list, {:form, :any}, false}}
+      collection = if module == Enum, do: {:form, {:union, [list, {:form, :map}]}}, else: list
+
+      types =
+        for index <- 0..(arity - 1) do
+          cond do
+            index == position -> collection
+            index == callback -> {:form, {:function, 1, result}}
+            true -> {:form, :any}
+          end
+        end
+
+      {:ok, inputs} = Generate.values(program, types, seed: {:walks, name}, count: 60)
+
+      for arguments <- inputs do
+        outcome = Runner.run(fn -> apply(module, name, arguments) end)
+        assert match?({:returned, _}, outcome), inspect({module, name, arguments, outcome})
+      end
     end
   end
 

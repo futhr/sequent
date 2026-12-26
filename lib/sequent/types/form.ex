@@ -23,6 +23,7 @@ defmodule Sequent.Types.Form do
   | `{:function, arity, result}` | both can be `nil` |
   | `{:union, types}` | |
   | `{:partly, type, wider, narrower}` | not understood; it lies between two types that are |
+  | `{:made, collection, function}` | not from a `@spec`: what a function returns for the elements of a collection |
   """
 
   alias Sequent.Program
@@ -58,6 +59,7 @@ defmodule Sequent.Types.Form do
           | {:function, arity() | nil, typed() | nil}
           | {:union, [typed()]}
           | {:partly, type(), typed(), typed()}
+          | {:made, collection :: Sequent.Value.t(), function :: Sequent.Value.t()}
 
   # Aliases that lead only to other aliases stop here.
   @longest_chain 50
@@ -119,39 +121,33 @@ defmodule Sequent.Types.Form do
   defp read(_, {:form, form}, _), do: form
   defp read(_, {type, _}, depth) when depth > @longest_chain, do: unknown(type)
 
-  defp read(program, {type, scope}, depth) do
-    case type do
-      {:ann_type, _, [_, type]} ->
-        read(program, {type, scope}, depth + 1)
+  defp read(program, {{:ann_type, _, [_, type]}, scope}, depth),
+    do: read(program, {type, scope}, depth + 1)
 
-      {:var, _, name} ->
-        variable(program, type, scope.variables[name], depth)
+  defp read(program, {{:var, _, name} = type, scope}, depth),
+    do: variable(program, type, scope.variables[name], depth)
 
-      {:atom, _, atom} ->
-        {:literal, atom}
+  defp read(_, {{:atom, _, atom}, _}, _), do: {:literal, atom}
 
-      {:integer, _, _} ->
-        {:literal, number(type)}
+  defp read(_, {{kind, _, _} = type, _}, _) when kind in [:integer, :char],
+    do: {:literal, number(type)}
 
-      {:op, _, _, _} ->
-        {:literal, number(type)}
+  defp read(_, {type, _}, _) when elem(type, 0) == :op, do: {:literal, number(type)}
 
-      {:op, _, _, _, _} ->
-        {:literal, number(type)}
+  defp read(_, {{:type, _, name, arguments} = type, scope}, _),
+    do: built_in(type, name, arguments, scope)
 
-      {:type, _, name, arguments} ->
-        built_in(type, name, arguments, scope)
+  defp read(program, {{:user_type, _, name, arguments} = type, scope}, depth),
+    do: named(program, {type, scope}, {scope.side, scope.module, name}, arguments, depth)
 
-      {:user_type, _, name, arguments} ->
-        named(program, type, scope, name, arguments, scope, depth)
+  defp read(
+         program,
+         {{:remote_type, _, [{:atom, _, module}, {:atom, _, name}, arguments]} = type, scope},
+         depth
+       ),
+       do: remote(program, {type, scope}, {module, name}, arguments, depth)
 
-      {:remote_type, _, [{:atom, _, m}, {:atom, _, name}, arguments]} ->
-        remote(program, type, {m, name}, arguments, scope, depth)
-
-      _ ->
-        unknown(type)
-    end
-  end
+  defp read(_, {type, _}, _), do: unknown(type)
 
   defp variable(_, type, nil, _), do: unknown(type)
   defp variable(program, _, bound, depth), do: read(program, bound, depth + 1)
@@ -168,6 +164,106 @@ defmodule Sequent.Types.Form do
   defp number({:op, _, :bsl, a, b}), do: Bitwise.bsl(number(a), number(b))
   defp number({:op, _, :div, a, b}), do: div(number(a), number(b))
   defp number({:op, _, :rem, a, b}), do: rem(number(a), number(b))
+
+  # -- One type inside another -------------------------------------------------------------------
+
+  # Two types can both refer to themselves. Below this depth the answer is "not known".
+  @deepest_pair 12
+
+  @doc """
+  Does every value of the first type also have the second one?
+
+  `false` means that this is not known.
+
+      iex> alias Sequent.Types.Form
+      iex> program = Sequent.Program.new()
+      iex> small = {:form, {:list, {:form, {:integer, 0, 9}}, true}}
+      iex> large = {:form, {:list, {:form, {:integer, 0, nil}}, false}}
+      iex> {Form.within?(program, small, large), Form.within?(program, large, small)}
+      {true, false}
+  """
+  @spec within?(Program.t(), typed(), typed()) :: boolean()
+  def within?(program, small, large), do: within?(program, small, large, 0)
+
+  defp within?(_, same, same, _), do: true
+  defp within?(_, _, _, depth) when depth > @deepest_pair, do: false
+
+  defp within?(program, small, large, depth) do
+    inside? = &within?(program, &1, &2, depth + 1)
+
+    case {of(program, small), of(program, large)} do
+      {_, :any} -> true
+      {:none, _} -> true
+      {{:partly, _, wider, _}, _} -> inside?.(wider, large)
+      {_, {:partly, _, _, narrower}} -> inside?.(small, narrower)
+      {{:union, types}, _} -> Enum.all?(types, &inside?.(&1, large))
+      {small_form, {:union, types}} -> Enum.any?(types, &inside?.({:form, small_form}, &1))
+      {small_form, large_form} -> form_within?(small_form, large_form, inside?)
+    end
+  end
+
+  defp form_within?(same, same, _), do: true
+  defp form_within?({:literal, literal}, :atom, _), do: is_atom(literal)
+
+  defp form_within?({:literal, literal}, {:integer, low, high}, _),
+    do: is_integer(literal) and above?(literal, low) and below?(literal, high)
+
+  defp form_within?({:literal, []}, {:list, _, nonempty?}, _), do: not nonempty?
+
+  defp form_within?({:integer, low, high}, {:integer, lowest, highest}, _),
+    do: above?(low, lowest) and below?(high, highest)
+
+  defp form_within?({:bits, _, _}, {:bits, 0, 1}, _), do: true
+
+  defp form_within?({:bits, base, unit}, {:bits, 0, 8}, _),
+    do: rem(base, 8) == 0 and rem(unit, 8) == 0
+
+  defp form_within?({:list, small, nonempty?}, {:list, large, needed?}, inside?),
+    do: (nonempty? or not needed?) and inside?.(small, large)
+
+  defp form_within?({:tuple, _}, :tuple, _), do: true
+
+  defp form_within?({:tuple, small}, {:tuple, large}, inside?),
+    do:
+      length(small) == length(large) and
+        small |> Enum.zip(large) |> Enum.all?(fn {a, b} -> inside?.(a, b) end)
+
+  defp form_within?({:map, _, _}, :map, _), do: true
+  defp form_within?(:struct, :map, _), do: true
+
+  # A map type says nothing about keys that it does not name, unless it also has types for keys.
+  defp form_within?({:map, small, small_others}, {:map, large, large_others}, inside?) do
+    more =
+      for {key, type, _} <- small,
+          not List.keymember?(large, key, 0),
+          do: {{:form, {:literal, key}}, type}
+
+    fits? = fn {key, type} ->
+      Enum.any?(large_others, fn {k, t} -> inside?.(key, k) and inside?.(type, t) end)
+    end
+
+    Enum.all?(large, &field_within?(small, &1, inside?)) and
+      (large_others == [] or (small_others != [] and Enum.all?(more ++ small_others, fits?)))
+  end
+
+  defp form_within?({:function, arity, _}, {:function, wanted, _}, _), do: wanted in [nil, arity]
+  defp form_within?(_, _, _), do: false
+
+  defp field_within?(fields, {key, type, need}, inside?) do
+    case List.keyfind(fields, key, 0) do
+      {_, small, small_need} ->
+        (small_need == :required or need == :optional) and inside?.(small, type)
+
+      nil ->
+        false
+    end
+  end
+
+  # A limit of `nil` is no limit, and a range without one does not fit into a range that has one.
+  defp above?(_, nil), do: true
+  defp above?(low, limit), do: low != nil and low >= limit
+  defp below?(_, nil), do: true
+  defp below?(high, limit), do: high != nil and high <= limit
 
   # -- Built-in types ----------------------------------------------------------------------------
 
@@ -192,10 +288,10 @@ defmodule Sequent.Types.Form do
   defp built_in(_, :nonempty_list, [type], scope), do: {:list, {type, scope}, true}
   defp built_in(_, :bounded_fun, [type, _], scope), do: built_in(type, :fun, elem(type, 3), scope)
 
-  defp built_in(_, :fun, [arguments, result], scope) do
-    arity = with {:type, _, :product, types} <- arguments, do: length(types), else: (_ -> nil)
-    {:function, arity, {result, scope}}
-  end
+  defp built_in(_, :fun, [{:type, _, :product, types}, result], scope),
+    do: {:function, length(types), {result, scope}}
+
+  defp built_in(_, :fun, [_, result], scope), do: {:function, nil, {result, scope}}
 
   # Lists of bytes, binaries and further such lists, which may end in a binary.
   defp built_in(type, :iodata, [], _) do
@@ -228,37 +324,36 @@ defmodule Sequent.Types.Form do
   # -- Types with a name -------------------------------------------------------------------------
 
   # Types that Elixir adds without a module.
-  defp remote(_, _, {:elixir, :struct}, [], _, _), do: :struct
+  defp remote(_, _, {:elixir, :struct}, [], _), do: :struct
+  defp remote(_, _, {:elixir, :charlist}, [], _), do: {:list, {:form, @plain.char}, false}
+  defp remote(_, _, {:elixir, :nonempty_charlist}, [], _), do: {:list, {:form, @plain.char}, true}
+  defp remote(_, _, {:elixir, :keyword}, [], _), do: keyword({:form, :any})
+  defp remote(_, {_, scope}, {:elixir, :keyword}, [type], _), do: keyword({type, scope})
 
-  defp remote(_, _, {:elixir, name}, [], _, _) when name in [:charlist],
-    do: {:list, {:form, @plain.char}, false}
-
-  defp remote(_, _, {:elixir, :nonempty_charlist}, [], _, _),
-    do: {:list, {:form, @plain.char}, true}
-
-  defp remote(_, _, {:elixir, :keyword}, [], _, _), do: keyword({:form, :any})
-  defp remote(_, _, {:elixir, :keyword}, [type], scope, _), do: keyword({type, scope})
-
-  defp remote(program, _, {:elixir, :as_boolean}, [type], scope, depth),
+  defp remote(program, {_, scope}, {:elixir, :as_boolean}, [type], depth),
     do: read(program, {type, scope}, depth + 1)
 
-  defp remote(_, type, {:elixir, _}, _, _, _), do: unknown(type)
+  defp remote(_, {type, _}, {:elixir, _}, _, _), do: unknown(type)
 
-  defp remote(program, type, {module, name}, arguments, scope, depth) do
-    named(program, type, %{scope | module: module}, name, arguments, scope, depth)
-  end
+  defp remote(program, {type, scope}, {module, name}, arguments, depth),
+    do: named(program, {type, scope}, {scope.side, module, name}, arguments, depth)
 
   defp keyword(value), do: {:list, {:form, {:tuple, [{:form, :atom}, value]}}, false}
 
-  # Follows a name to its definition. What is opaque to this module stays unknown.
-  defp named(program, type, there, name, arguments, here, depth) do
-    case Program.type(program, there.side, there.module, {name, length(arguments)}) do
-      {_, _, :opaque} when there.module != here.module ->
+  # Follows a name to its definition. What is opaque to the module that uses it stays unknown.
+  defp named(program, {type, scope}, {side, module, name}, arguments, depth) do
+    case Program.type(program, side, module, {name, length(arguments)}) do
+      {_, _, :opaque} when module != scope.module ->
         unknown(type)
 
       {definition, parameters, _} ->
-        variables = parameters |> Enum.zip(Enum.map(arguments, &{&1, here})) |> Map.new()
-        read(program, {definition, %{there | variables: variables}}, depth + 1)
+        variables = parameters |> Enum.zip(Enum.map(arguments, &{&1, scope})) |> Map.new()
+
+        read(
+          program,
+          {definition, %{side: side, module: module, variables: variables}},
+          depth + 1
+        )
 
       nil ->
         unknown(type)

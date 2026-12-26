@@ -78,6 +78,12 @@ defmodule Sequent.Calls do
     {nil, [{context.module, name, arity} | calls]}
   end
 
+  # Building a struct from a list asks its module for the defaults. `raise "text"` does this in `exception/1`.
+  defp visit({{:., _, [Kernel, name]}, _, [struct | _]} = node, calls, _)
+       when name in [:struct, :struct!] and is_atom(struct) do
+    {node, [{struct, :__struct__, 0}, {struct, :__struct__, 1} | calls]}
+  end
+
   defp visit({{:., _, [module, name]}, _, arguments} = node, calls, context)
        when is_atom(module) and is_atom(name) and is_list(arguments) do
     function = {module, name, length(arguments)}

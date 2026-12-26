@@ -162,13 +162,20 @@ defmodule Sequent.Eval.Call do
       for {_, patterns, guards, body} <- Program.clauses(state.program, function),
           do: {patterns, guards, body}
 
+    frame = %{
+      function: function,
+      sizes: Enum.map(arguments, &size/1),
+      module: state.module,
+      line: state.line
+    }
+
     here = %{
       state
       | side: side,
         module: module,
         function: {name, arity},
         env: %{},
-        stack: [{function, Enum.map(arguments, &size/1)} | state.stack]
+        stack: [frame | state.stack]
     }
 
     # A missing clause is reported at the call, because that is where the argument comes from.
@@ -229,7 +236,7 @@ defmodule Sequent.Eval.Call do
       {value, raises, state} = State.answer(state, key, arguments)
       state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
       {value, state} = result_facts(state, function, arguments, value, raises)
-      value = same_elements(value, {module, name}, arguments)
+      value = known_elements(value, state.program, {module, name}, arguments)
       {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
     else
       {value, raises, state} = State.effect(state, {:call, key}, arguments)
@@ -342,7 +349,7 @@ defmodule Sequent.Eval.Call do
   # Recursion is followed only while one of the arguments gets smaller, as far as it is known. A function that calls
   # itself with another kind of argument is followed too, but not without end.
   defp deep?(state, function, arguments) do
-    case for {^function, sizes} <- state.stack, do: sizes do
+    case for %{function: ^function, sizes: sizes} <- state.stack, do: sizes do
       [] ->
         length(state.stack) > @deepest_nesting
 
@@ -409,7 +416,7 @@ defmodule Sequent.Eval.Call do
   # Walking a value is assumed to have no effects of its own. That is said when the value is not known to be a list.
   defp note_walk(state, module, name, [value | _]) when module in [Enum, Map, MapSet, Keyword] do
     if module == Enum and Value.kind(value) == nil and not match?({:list_of, _}, value.known),
-      do: %{state | walks: MapSet.put(state.walks, {{module, name}, state.module, state.line})},
+      do: %{state | walks: MapSet.put(state.walks, {{module, name}, State.position(state)})},
       else: state
   end
 
@@ -472,8 +479,8 @@ defmodule Sequent.Eval.Call do
 
     with [{_, result, bounds}] <- signatures,
          true <- State.known?(state, hd(fits)),
-         {:list_of, _} = known <-
-           Types.list_of(state.program, {result, Form.scope(side, module, bounds)}) do
+         %{known: {kind, _} = known} when kind in [:list_of, :map_of] <-
+           Types.typed(state.program, {result, Form.scope(side, module, bounds)}, value.term) do
       {%{value | known: known}, state}
     else
       _ -> {value, state}
@@ -508,11 +515,28 @@ defmodule Sequent.Eval.Call do
     :uniq_by
   ]
 
-  defp same_elements(value, {Enum, name}, [%Value{known: {:list_of, _} = known} | _])
+  defp known_elements(value, _, {Enum, name}, [%Value{known: {:list_of, _} = known} | _])
        when name in @same_elements,
        do: %{value | known: known}
 
-  defp same_elements(value, _, _), do: value
+  # What `map` returns is a list of what the function returned.
+  defp known_elements(value, _, {module, :map}, arguments) when module in [Enum, :lists] do
+    [collection, function] = if module == Enum, do: arguments, else: Enum.reverse(arguments)
+    %{value | known: {:list_of, {:form, {:made, collection, function}}}}
+  end
+
+  # The same for the keys, the values and the pairs of a map.
+  defp known_elements(value, program, {module, name}, [map | _])
+       when module in [Map, :maps, Enum] and name in [:keys, :values, :to_list] do
+    case {name, Types.pair(program, map)} do
+      {_, nil} -> value
+      {:keys, {key, _}} -> %{value | known: {:list_of, key}}
+      {:values, {_, type}} -> %{value | known: {:list_of, type}}
+      {:to_list, {key, type}} -> %{value | known: {:list_of, {:form, {:tuple, [key, type]}}}}
+    end
+  end
+
+  defp known_elements(value, _, _, _), do: value
 
   # `Enum` takes the list first, `:lists` takes it last.
   defp list_first(Enum, [list | _]), do: [list]

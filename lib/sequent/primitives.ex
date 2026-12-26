@@ -277,9 +277,10 @@ defmodule Sequent.Primitives do
        when is_map_key(@conversions, name) and arity in [1, 2] do
     {from, to} = @conversions[name]
     {value, fails, state} = State.answer(state, {:erlang, name, arity}, arguments)
-    state = State.fact(state, Term.any([fails, kind(to, value)]))
     # With options, or with a base, even the right kind of argument can be refused.
     safe = if rest == [], do: kind(from, x), else: false
+    fine = Term.any([safe, Term.negate(fails)])
+    state = State.fact(state, Term.any([Term.negate(fine), kind(to, value)]))
 
     {value,
      State.raise_if(

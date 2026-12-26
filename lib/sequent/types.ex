@@ -14,6 +14,8 @@ defmodule Sequent.Types do
   say that there are no other keys.
   """
 
+  alias Sequent.Eval.Call
+  alias Sequent.Primitives.Lists
   alias Sequent.Program
   alias Sequent.State
   alias Sequent.Term
@@ -24,6 +26,8 @@ defmodule Sequent.Types do
   @deepest 56
   @step_known 1
   @step_unknown 8
+  # Tuples inside tuples are taken apart in advance down to here.
+  @deepest_tuple 3
 
   # Which numbers of the case "other" stand for which kind of value. See the table in SQ.04.
   @others %{float: 0, pid: 1, function: 2, reference: 3, port: 4, bits: 5}
@@ -31,24 +35,97 @@ defmodule Sequent.Types do
   @doc """
   A new value that can be anything the type allows.
 
-  The value knows its type when it is a list, because a condition cannot say something about all elements.
+  The value remembers its type where a condition cannot say all of it, as for the elements of a list.
   """
   @spec input(State.t(), Form.typed()) :: {Value.t(), State.t()}
   def input(state, type) do
     {symbol, state} = State.fresh(state, :V)
-    value = Value.new(symbol, list_of(state.program, type))
+    value = typed(state.program, type, symbol)
     {condition, state} = assume(state, type, value)
     {value, State.fact(state, condition)}
   end
 
-  @doc "What is remembered about a list of this type, or `nil` for a type that is not a list."
-  @spec list_of(Program.t(), Form.typed()) :: {:list_of, Form.typed()} | nil
-  def list_of(program, type) do
+  @doc """
+  A value of this type, given its term. It must be certain that the term has the type, or that it does not matter.
+  """
+  @spec typed(Program.t(), Form.typed(), Term.t()) :: Value.t()
+  def typed(program, type, term), do: typed(program, type, term, 0)
+
+  defp typed(program, type, term, depth) do
+    known =
+      case Form.of(program, type) do
+        {:literal, literal} ->
+          {:literal, literal}
+
+        {:list, element, _} ->
+          {:list_of, element}
+
+        {:map, _, _} ->
+          {:map_of, type}
+
+        {:tuple, types} when depth < @deepest_tuple ->
+          parts = tuple_parts(Value.new(term), length(types)).values
+
+          {:tuple,
+           types
+           |> Enum.zip(parts)
+           |> Enum.map(fn {type, part} -> typed(program, type, part.term, depth + 1) end)}
+
+        _ ->
+          nil
+      end
+
+    Value.new(term, known)
+  end
+
+  @doc """
+  What the type of a map says about one of its keys, given what `Sequent.State.lookup/3` found for it.
+  """
+  @spec field(State.t(), Form.typed(), Value.t(), Term.t(), Value.t()) ::
+          {Term.t(), Value.t(), State.t()}
+  def field(state, map_type, key, present, value) do
+    {:map, named, others} = Form.of(state.program, map_type)
+
+    case {key.known, others} do
+      {{:literal, name}, _} ->
+        case List.keyfind(named, name, 0) do
+          {_, type, :required} -> state |> State.fact(present) |> field_value(type, true, value)
+          {_, type, :optional} -> field_value(state, type, present, value)
+          nil -> other_field(state, others, key, present, value)
+        end
+
+      {_, _} when named == [] ->
+        other_field(state, others, key, present, value)
+
+      _ ->
+        {present, value, state}
+    end
+  end
+
+  defp other_field(state, [{key_type, type}], key, present, value) do
+    {fits, state} = assume(state, key_type, key)
+    field_value(State.fact(state, Term.any([Term.negate(present), fits])), type, present, value)
+  end
+
+  defp other_field(state, _, _, present, value), do: {present, value, state}
+
+  defp field_value(state, type, present, value) do
+    {fits, state} = assume(state, type, value)
+
+    {present, typed(state.program, type, value.term),
+     State.fact(state, Term.any([Term.negate(present), fits]))}
+  end
+
+  @doc "The type of the pairs of a map in which every key and every value has one declared type, or `nil`."
+  @spec pair(Program.t(), Value.t()) :: {Form.typed(), Form.typed()} | nil
+  def pair(program, %Value{known: {:map_of, type}}) do
     case Form.of(program, type) do
-      {:list, element, _} -> {:list_of, element}
+      {:map, [], [pair]} -> pair
       _ -> nil
     end
   end
+
+  def pair(_, _), do: nil
 
   @doc "A condition that holds for every value of the type. It may hold for others too."
   @spec assume(State.t(), Form.typed(), Value.t()) :: {Term.t(), State.t()}
@@ -65,6 +142,18 @@ defmodule Sequent.Types do
     {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
   end
 
+  @doc """
+  Like `require/3`, for something that is to be proved.
+
+  This one can say more about lists, by naming an element for which it would be wrong. Such a condition must not be used
+  as something that is known.
+  """
+  @spec goal(State.t(), Form.typed(), Value.t()) :: {Term.t(), [Form.type()], State.t()}
+  def goal(state, type, value) do
+    {condition, inner} = read(%{state | unchecked: []}, type, value, {:goal, 0})
+    {condition, Enum.reverse(inner.unchecked), %{inner | unchecked: state.unchecked}}
+  end
+
   # -- Reading a type ----------------------------------------------------------------------------
 
   # One of two known values: each is looked at alone.
@@ -78,59 +167,69 @@ defmodule Sequent.Types do
     not_understood(state, part(type), mode)
   end
 
-  defp read(state, type, value, mode) do
-    case Form.of(state.program, type) do
-      {:union, types} ->
-        {conditions, state} =
-          Enum.map_reduce(types, state, &read(&2, &1, value, deeper(mode, value)))
-
-        {Term.any(conditions), state}
-
-      {:partly, part, wider, narrower} ->
-        partly(state, part, if(elem(mode, 0) == :assume, do: wider, else: narrower), value, mode)
-
-      {:literal, literal} ->
-        {literal, state} = State.literal(state, literal)
-        {Value.same(value, literal), state}
-
-      {:list, element, nonempty?} ->
-        empty = if nonempty?, do: false, else: Value.is(:N, value)
-        {condition, state} = list(state, element, value, mode)
-        {Term.any([empty, condition]), state}
-
-      {:tuple, types} ->
-        tuple(state, types, value, mode)
-
-      {:map, named, others} ->
-        map(state, {type, named, others}, value, mode)
-
-      :struct ->
-        {has_name, state} = field(state, {:__struct__, {:form, :atom}, :required}, value, mode)
-        {Term.all([Value.is(:M, value), has_name]), state}
-
-      {:bits, base, unit} ->
-        bits(state, type, {base, unit}, value, mode)
-
-      form ->
-        {simple(form, value), state}
-    end
+  defp read(state, type, %Value{known: {:map_of, known}} = value, mode)
+       when elem(mode, 0) != :assume do
+    if Form.within?(state.program, known, type),
+      do: {true, state},
+      else: read_form(state, type, value, mode)
   end
 
-  defp deeper({mode, depth}, %Value{known: nil}), do: {mode, depth + @step_unknown}
-  defp deeper({mode, depth}, _), do: {mode, depth + @step_known}
+  defp read(state, type, value, mode), do: read_form(state, type, value, mode)
 
-  defp partly(state, _, wider, value, {:assume, _} = mode),
+  defp read_form(state, type, value, mode),
+    do: shape(state, {type, Form.of(state.program, type)}, value, mode)
+
+  defp shape(state, {_, {:union, types}}, value, mode) do
+    {conditions, state} =
+      Enum.map_reduce(types, state, &read(&2, &1, value, deeper(mode, value)))
+
+    {Term.any(conditions), state}
+  end
+
+  defp shape(state, {_, {:partly, _, wider, _}}, value, {:assume, _} = mode),
     do: read(state, wider, value, deeper(mode, value))
 
-  defp partly(state, part, narrower, value, mode) do
+  defp shape(state, {_, {:partly, part, _, narrower}}, value, mode) do
     {_, state} = not_understood(state, part, mode)
     read(state, narrower, value, deeper(mode, value))
   end
 
+  defp shape(state, {_, {:made, _, _}}, _, mode),
+    do: not_understood(state, {:type, 0, :term, []}, mode)
+
+  defp shape(state, {_, {:literal, literal}}, value, _) do
+    {literal, state} = State.literal(state, literal)
+    {Value.same(value, literal), state}
+  end
+
+  defp shape(state, {_, {:list, element, nonempty?}}, value, mode) do
+    empty = if nonempty?, do: false, else: Value.is(:N, value)
+    {condition, state} = list(state, element, value, mode)
+    {Term.any([empty, condition]), state}
+  end
+
+  defp shape(state, {_, {:tuple, types}}, value, mode), do: tuple(state, types, value, mode)
+
+  defp shape(state, {type, {:map, named, others}}, value, mode),
+    do: map(state, {type, named, others}, value, mode)
+
+  defp shape(state, {_, :struct}, value, mode) do
+    {has_name, state} = named(state, {:__struct__, {:form, :atom}, :required}, value, mode)
+    {Term.all([Value.is(:M, value), has_name]), state}
+  end
+
+  defp shape(state, {type, {:bits, base, unit}}, value, mode),
+    do: bits(state, type, {base, unit}, value, mode)
+
+  defp shape(state, {_, form}, value, _), do: {simple(form, value), state}
+
+  defp deeper({mode, depth}, %Value{known: nil}), do: {mode, depth + @step_unknown}
+  defp deeper({mode, depth}, _), do: {mode, depth + @step_known}
+
   # The side that is safe for each use.
   defp not_understood(state, _, {:assume, _}), do: {true, state}
 
-  defp not_understood(state, part, {:require, _}) do
+  defp not_understood(state, part, _) do
     unchecked = if part in state.unchecked, do: state.unchecked, else: [part | state.unchecked]
     {false, %{state | unchecked: unchecked}}
   end
@@ -228,13 +327,13 @@ defmodule Sequent.Types do
 
   defp map(state, {type, named, others}, value, mode) do
     state = State.note_map(state, value)
-    {conditions, state} = Enum.map_reduce(named, state, &field(&2, &1, value, mode))
+    {conditions, state} = Enum.map_reduce(named, state, &named(&2, &1, value, mode))
     {rest, state} = other_fields(state, {type, named, others}, value, mode)
     {plain, state} = if named == [], do: not_a_struct(state, others, value), else: {true, state}
     {Term.all([Value.is(:M, value), plain, rest | conditions]), state}
   end
 
-  defp field(state, {key, type, need}, value, mode) do
+  defp named(state, {key, type, need}, value, mode) do
     {key, state} = State.literal(state, key)
     {present, field, state} = State.lookup(state, value, key)
 
@@ -264,6 +363,33 @@ defmodule Sequent.Types do
     {Term.all(conditions), state}
   end
 
+  # Fields that were written into another map, and then the other map.
+  defp other_fields(state, {type, named, others}, %Value{known: {:changed, map, fields}}, mode) do
+    {written, state} =
+      other_fields(state, {type, named, others}, %{map | known: {:map, fields}}, mode)
+
+    named =
+      Enum.uniq_by(named ++ for({key, _} <- fields, do: {key, nil, :optional}), &elem(&1, 0))
+
+    {rest, state} = other_fields(state, {type, named, others}, map, mode)
+    {Term.all([written, rest]), state}
+  end
+
+  # The names do not matter here: they were looked at one by one.
+  defp other_fields(state, {type, named, others}, %Value{known: {:map_of, known}}, mode) do
+    {:map, known_named, known_others} = Form.of(state.program, known)
+    rest = Enum.reject(known_named, fn {key, _, _} -> List.keymember?(named, key, 0) end)
+
+    if known_others != [] and
+         Form.within?(
+           state.program,
+           {:form, {:map, rest, known_others}},
+           {:form, {:map, [], others}}
+         ),
+       do: {true, state},
+       else: not_understood(state, part(type), mode)
+  end
+
   defp other_fields(state, {type, _, _}, _, mode), do: not_understood(state, part(type), mode)
 
   # Keys that can only be strings or integers leave no room for `:__struct__`.
@@ -290,9 +416,9 @@ defmodule Sequent.Types do
   # As an assumption, the type is said of the first two elements. The rest is remembered in the value, and said
   # when a pattern takes the list apart.
   defp list(state, element, value, {:assume, depth} = mode) do
-    head = Value.new(Term.field(:hd, value.term))
+    head = typed(state.program, element, Term.field(:hd, value.term))
     tail = Value.new(Term.field(:tl, value.term))
-    {first, state} = read(state, element, head, deeper(mode, value))
+    {first, state} = read(state, element, %{head | known: nil}, deeper(mode, value))
 
     {rest, state} =
       if depth < 2 * @step_unknown,
@@ -319,8 +445,14 @@ defmodule Sequent.Types do
       {:literal, _} ->
         {false, state}
 
+      {:list_of, {:form, {:made, collection, function}}} when elem(mode, 0) == :goal ->
+        {item, possible, state} = Lists.some_element(state, collection)
+        {made, raised, state} = Call.aside(state, function, [item])
+        {fits, state} = read(state, element, made, deeper(mode, value))
+        {Term.all([Value.is(:C, value), Term.any([Term.negate(possible), raised, fits])]), state}
+
       {:list_of, known} ->
-        if known == element or Form.of(state.program, element) == :any,
+        if Form.within?(state.program, known, element),
           do: {Value.is(:C, value), state},
           else: not_understood(state, {:type, 0, :list, [part(element)]}, mode)
 

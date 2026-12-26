@@ -21,6 +21,7 @@ defmodule Sequent.State do
   alias Sequent.Program
   alias Sequent.Reader
   alias Sequent.Term
+  alias Sequent.Types
   alias Sequent.Value
 
   @enforce_keys [:program, :fuel, :call_fuel]
@@ -58,12 +59,21 @@ defmodule Sequent.State do
     unchecked: []
   ]
 
-  @type unknown :: %{what: term(), module: module(), line: non_neg_integer()}
-  @type site :: %{
-          when: Term.t(),
-          reason: term(),
+  @typedoc """
+  A place in the source. When the program is inside library code, this is the place in the project from where it was
+  called, and `inside` is the library function.
+  """
+  @type position :: %{module: module(), line: non_neg_integer(), inside: mfa() | nil}
+  @type unknown :: %{what: term(), at: position()}
+
+  @typedoc "A place that may fail, the condition under which it is the first to fail, and what goes wrong."
+  @type site :: %{when: Term.t(), reason: term(), at: position()}
+
+  @typedoc "A function that is being read, how large its arguments were, and where it was called."
+  @type frame :: %{
+          function: Program.function_id(),
+          sizes: [term()],
           module: module(),
-          function: {atom(), arity()} | nil,
           line: non_neg_integer()
         }
   @type sort :: :V | :Bool | :Int | :Entry | :Array
@@ -124,6 +134,29 @@ defmodule Sequent.State do
   @doc "Notes where in the source the program is."
   @spec at(t(), keyword()) :: t()
   def at(state, meta), do: %{state | line: meta[:line] || state.line}
+
+  @doc "Where the program is, seen from the project."
+  @spec position(t()) :: position()
+  def position(state) do
+    outside(state.program, state.stack, %{module: state.module, line: state.line, inside: nil})
+  end
+
+  # The outermost function is the one that is being asked about. It is never left.
+  defp outside(program, [frame | [_ | _] = rest], position) do
+    if Program.own?(program, position.module) do
+      position
+    else
+      {_, module, name, arity} = frame.function
+
+      outside(program, rest, %{
+        module: frame.module,
+        line: frame.line,
+        inside: {module, name, arity}
+      })
+    end
+  end
+
+  defp outside(_, _, position), do: position
 
   @doc "Gives values to variables."
   @spec bind(t(), %{term() => Value.t()}) :: t()
@@ -403,14 +436,7 @@ defmodule Sequent.State do
         {:store, [array, key.term, {:some, [value.term]}]}
       end)
 
-    known =
-      with {:map, fields} <- fields(map), true <- literal_keys?(pairs) do
-        {:map, put_pairs(fields, pairs)}
-      else
-        _ -> nil
-      end
-
-    map_from_array(state, array, known)
+    map_from_array(state, array, if(literal_keys?(pairs), do: changed(map, pairs)))
   end
 
   @doc "The map `map` without a key."
@@ -425,6 +451,13 @@ defmodule Sequent.State do
 
     map_from_array(state, {:store, [content(map), key.term, :none]}, known)
   end
+
+  defp changed(%{known: {:map, fields}}, pairs), do: {:map, put_pairs(fields, pairs)}
+
+  defp changed(%{known: {:changed, map, fields}}, pairs),
+    do: {:changed, map, put_pairs(fields, pairs)}
+
+  defp changed(map, pairs), do: {:changed, map, put_pairs(%{}, pairs)}
 
   defp fields(%Value{known: {:map, fields}}), do: {:map, fields}
   defp fields(_), do: nil
@@ -465,10 +498,23 @@ defmodule Sequent.State do
     end
   end
 
+  def lookup(state, %Value{known: {:changed, map, fields}}, %Value{known: {:literal, name}} = key) do
+    case fields do
+      %{^name => value} -> {true, value, state}
+      _ -> lookup(state, map, key)
+    end
+  end
+
   def lookup(state, map, key) do
     state = note_key(state, key)
     {entry, state} = name(state, {:select, [content(map), key.term]}, :Entry)
-    {Term.is(:some, entry), Value.new(Term.field(:val, entry)), state}
+    present = Term.is(:some, entry)
+    value = Value.new(Term.field(:val, entry))
+
+    case map.known do
+      {:map_of, type} -> Types.field(state, type, key, present, value)
+      _ -> {present, value, state}
+    end
   end
 
   @doc """
@@ -482,6 +528,9 @@ defmodule Sequent.State do
 
   @doc "States that equal contents mean equal maps, for a map that came from outside."
   @spec note_map(t(), Value.t()) :: t()
+  def note_map(state, %Value{known: {:map_of, _}} = value),
+    do: note_map(state, %{value | known: nil})
+
   def note_map(state, %Value{known: known}) when known != nil, do: state
 
   def note_map(state, value) do
@@ -510,7 +559,7 @@ defmodule Sequent.State do
   @doc "Remembers a part of the program that was not understood."
   @spec note_unknown(t(), term()) :: t()
   def note_unknown(state, what) do
-    unknown = %{what: what, module: state.module, line: state.line}
+    unknown = %{what: what, at: position(state)}
     if unknown in state.unknowns, do: state, else: %{state | unknowns: [unknown | state.unknowns]}
   end
 
@@ -594,15 +643,19 @@ defmodule Sequent.State do
     site = %{
       when: Term.all([Term.negate(earlier), condition | state.path]),
       reason: reason,
-      module: state.module,
-      function: state.function,
-      line: state.line
+      at: position(state)
     }
 
     {raised, state} = name(state, Term.any([state.raised, condition]), :Bool)
     sites = if site.when == false, do: state.sites, else: [site | state.sites]
     %{state | raised: raised, sites: sites}
   end
+
+  @doc "What goes wrong at a site, without the values that belong to one check."
+  @spec plain_reason(term()) :: term()
+  def plain_reason({kind, _}) when kind in [:raise, :throw, :exit], do: kind
+  def plain_reason({:not_handled, _, _}), do: :not_handled
+  def plain_reason(reason), do: reason
 
   @doc """
   Reads both branches of a decision and joins them.

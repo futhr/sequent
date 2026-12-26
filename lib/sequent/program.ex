@@ -13,12 +13,17 @@ defmodule Sequent.Program do
   code path either, where a leftover from another build could be found.
   """
 
+  alias Sequent.Library
   alias Sequent.Reader
 
   @enforce_keys [:table]
-  defstruct [:table, versions: %{new: [], old: []}]
+  defstruct [:table, :own, versions: %{new: [], old: []}]
 
-  @type t :: %__MODULE__{table: :ets.table(), versions: %{side() => [module()]}}
+  @type t :: %__MODULE__{
+          table: :ets.table(),
+          own: MapSet.t(module()) | nil,
+          versions: %{side() => [module()]}
+        }
   @type side :: :new | :old
 
   @typedoc "A function of one side."
@@ -28,7 +33,8 @@ defmodule Sequent.Program do
   Starts a program. It belongs to the calling process and goes away with it.
 
   `:new` and `:old` are lists of `.beam` file contents that take the place of the code path. `:unread` is a list
-  of modules whose code is not looked at. A call into one of them is an unknown.
+  of modules whose code is not looked at. A call into one of them is an unknown. `:own` lists the modules of the
+  project. Positions in answers point into them.
   """
   @spec new(keyword()) :: t()
   def new(opts \\ []) do
@@ -56,8 +62,17 @@ defmodule Sequent.Program do
           do: store_problem(program, :new, module, :not_in_version)
     end
 
-    %{program | versions: versions}
+    own = if modules = opts[:own], do: MapSet.new(modules)
+    %{program | versions: versions, own: own}
   end
+
+  @doc """
+  Does this module belong to the project? Without a list of its modules, everything does that is not part of
+  Elixir's or Erlang's standard library.
+  """
+  @spec own?(t(), module()) :: boolean()
+  def own?(%{own: nil}, module), do: not Library.standard?(module)
+  def own?(%{own: own}, module), do: MapSet.member?(own, module)
 
   @doc "The clauses of a function, or `nil` when there is no code for it."
   @spec clauses(t(), function_id()) :: [Reader.clause()] | nil

@@ -68,6 +68,12 @@ defmodule Sequent.Primitives.Lists do
 
   defp erlang(state, :keyfind, 3, [key, index, list]), do: keyfind(state, key, index, list)
 
+  defp erlang(state, :keymember, 3, [key, index, list]) do
+    {found, state} = keyfind(state, key, index, list)
+    {no, state} = State.literal(state, false)
+    State.boolean(state, Term.negate(Value.same(found, no)))
+  end
+
   defp erlang(state, :append, 2, [left, right]),
     do: Primitives.call(state, {:erlang, :++, 2}, [left, right])
 
@@ -301,85 +307,133 @@ defmodule Sequent.Primitives.Lists do
 
   defp open(_, _, _, _), do: nil
 
-  # These call their function once for each element and do nothing else that can fail.
-  @each_element [
-    {Enum, :all?, 2},
-    {Enum, :any?, 2},
-    {Enum, :count, 2},
-    {Enum, :drop_while, 2},
-    {Enum, :each, 2},
-    {Enum, :filter, 2},
-    {Enum, :find, 2},
-    {Enum, :find, 3},
-    {Enum, :find_index, 2},
-    {Enum, :find_value, 2},
-    {Enum, :find_value, 3},
-    {Enum, :frequencies_by, 2},
-    {Enum, :group_by, 2},
-    {Enum, :map, 2},
-    {Enum, :reject, 2},
-    {Enum, :sort_by, 2},
-    {Enum, :split_with, 2},
-    {Enum, :take_while, 2},
-    {Enum, :uniq_by, 2}
-  ]
-  # These only walk the list.
-  @no_function [
-    {Enum, :all?, 1},
-    {Enum, :any?, 1},
-    {Enum, :count, 1},
-    {Enum, :dedup, 1},
-    {Enum, :empty?, 1},
-    {Enum, :frequencies, 1},
-    {Enum, :member?, 2},
-    {Enum, :reverse, 1},
-    {Enum, :sort, 1},
-    {Enum, :to_list, 1},
-    {Enum, :uniq, 1},
-    {Enum, :with_index, 1}
-  ]
+  # Library functions that walk a collection and do nothing else that can fail. For each: where the collection is, where
+  # the function is that is called for each element, and what that function must return.
+  @walks %{
+    {Enum, :all?, 1} => {0, nil, :any},
+    {Enum, :all?, 2} => {0, 1, :any},
+    {Enum, :any?, 1} => {0, nil, :any},
+    {Enum, :any?, 2} => {0, 1, :any},
+    {Enum, :count, 1} => {0, nil, :any},
+    {Enum, :count, 2} => {0, 1, :any},
+    {Enum, :dedup, 1} => {0, nil, :any},
+    {Enum, :drop_while, 2} => {0, 1, :any},
+    {Enum, :each, 2} => {0, 1, :any},
+    {Enum, :empty?, 1} => {0, nil, :any},
+    {Enum, :filter, 2} => {0, 1, :any},
+    {Enum, :find, 2} => {0, 1, :any},
+    {Enum, :find, 3} => {0, 2, :any},
+    {Enum, :find_index, 2} => {0, 1, :any},
+    {Enum, :find_value, 2} => {0, 1, :any},
+    {Enum, :find_value, 3} => {0, 2, :any},
+    {Enum, :frequencies, 1} => {0, nil, :any},
+    {Enum, :frequencies_by, 2} => {0, 1, :any},
+    {Enum, :group_by, 2} => {0, 1, :any},
+    {Enum, :map, 2} => {0, 1, :any},
+    {Enum, :member?, 2} => {0, nil, :any},
+    {Enum, :reject, 2} => {0, 1, :any},
+    {Enum, :reverse, 1} => {0, nil, :any},
+    {Enum, :sort, 1} => {0, nil, :any},
+    {Enum, :sort_by, 2} => {0, 1, :any},
+    {Enum, :split_with, 2} => {0, 1, :any},
+    {Enum, :take_while, 2} => {0, 1, :any},
+    {Enum, :to_list, 1} => {0, nil, :any},
+    {Enum, :uniq, 1} => {0, nil, :any},
+    {Enum, :uniq_by, 2} => {0, 1, :any},
+    {Enum, :with_index, 1} => {0, nil, :any},
+    {:lists, :all, 2} => {1, 0, :boolean},
+    {:lists, :any, 2} => {1, 0, :boolean},
+    {:lists, :delete, 2} => {1, nil, :any},
+    {:lists, :dropwhile, 2} => {1, 0, :boolean},
+    {:lists, :enumerate, 1} => {0, nil, :any},
+    {:lists, :filter, 2} => {1, 0, :boolean},
+    {:lists, :foreach, 2} => {1, 0, :any},
+    {:lists, :map, 2} => {1, 0, :any},
+    {:lists, :partition, 2} => {1, 0, :boolean},
+    {:lists, :reverse, 1} => {0, nil, :any},
+    {:lists, :search, 2} => {1, 0, :boolean},
+    {:lists, :sort, 1} => {0, nil, :any},
+    {:lists, :splitwith, 2} => {1, 0, :boolean},
+    {:lists, :takewhile, 2} => {1, 0, :boolean},
+    {:lists, :uniq, 1} => {0, nil, :any},
+    {:lists, :uniq, 2} => {1, 0, :any},
+    {:lists, :usort, 1} => {0, nil, :any}
+  }
+
+  @doc "The library functions about which `failure_facts/4` says something. For tests."
+  @spec walks() :: %{mfa() => {non_neg_integer(), non_neg_integer() | nil, :any | :boolean}}
+  def walks, do: @walks
 
   @doc """
   Says when a library function that walks a collection cannot fail, given the condition that it does fail.
 
-  If the collection is a proper list, or a map that is not a struct, then the only thing that can go wrong is that the
-  given function fails for some element. That element gets a name, and the function is read for it.
+  If the collection is a proper list, or for `Enum` a map that is not a struct, then the only thing that can go wrong is
+  the given function. It fails for some element, or it returns something that is not allowed. That
+  element gets a name, and the function is read for it.
   """
   @spec failure_facts(State.t(), mfa(), [Value.t()], Term.t()) :: State.t()
-  def failure_facts(state, function, [collection | rest], fails)
-      when function in @no_function or function in @each_element do
-    {improper, state} = improper(state, collection)
-    {name, state} = State.literal(state, :__struct__)
-    {struct?, _, state} = State.lookup(state, collection, name)
+  def failure_facts(state, {module, _, _} = function, arguments, fails)
+      when is_map_key(@walks, function) do
+    {position, callback, returns} = @walks[function]
+    collection = Enum.at(arguments, position)
+    {walked, state} = walkable(state, module, collection)
 
-    walked =
-      Term.any([
-        Term.negate(improper),
-        Term.all([Value.is(:M, collection), Term.negate(struct?)])
-      ])
-
-    if walked == false or function in @no_function do
+    if walked == false or callback == nil do
       State.fact(state, Term.any([Term.negate(fails), Term.negate(walked)]))
     else
-      {symbol, state} = State.fresh(state, :V)
-      element = Value.new(symbol)
-
-      state =
-        case collection.known do
-          {:list_of, type} ->
-            {fits, state} = Types.assume(state, type, element)
-            State.fact(state, fits)
-
-          _ ->
-            state
-        end
-
-      {_, raised, state} = Call.aside(state, List.last(rest), [element])
-      State.fact(state, Term.any([Term.negate(fails), Term.negate(walked), raised]))
+      {element, fits, state} = some_element(state, collection)
+      {value, raised, state} = Call.aside(state, Enum.at(arguments, callback), [element])
+      wrong = if returns == :boolean, do: Term.negate(Types.boolean?(value)), else: false
+      cause = Term.all([fits, Term.any([raised, wrong])])
+      State.fact(state, Term.any([Term.negate(fails), Term.negate(walked), cause]))
     end
   end
 
   def failure_facts(state, _, _, _), do: state
+
+  defp walkable(state, :lists, collection) do
+    {improper, state} = improper(state, collection)
+    {Term.negate(improper), state}
+  end
+
+  defp walkable(state, Enum, collection) do
+    {improper, state} = improper(state, collection)
+    {name, state} = State.literal(state, :__struct__)
+    {struct?, _, state} = State.lookup(state, collection, name)
+    map? = Term.all([Value.is(:M, collection), Term.negate(struct?)])
+    {Term.any([Term.negate(improper), map?]), state}
+  end
+
+  @doc """
+  A value that stands for any one element of a collection, and the condition that it can be an element.
+
+  The condition is not a fact. A list of an impossible type is empty, and has no elements at all.
+  """
+  @spec some_element(State.t(), Value.t()) :: {Value.t(), Term.t(), State.t()}
+  def some_element(state, collection) do
+    case collection.known do
+      {:list_of, {:form, {:made, source, function}}} ->
+        {element, fits, state} = some_element(state, source)
+        {value, raised, state} = Call.aside(state, function, [element])
+        {value, Term.all([fits, Term.negate(raised)]), state}
+
+      {:list_of, type} ->
+        {symbol, state} = State.fresh(state, :V)
+        element = Types.typed(state.program, type, symbol)
+        {fits, state} = Types.assume(state, type, element)
+        {element, fits, state}
+
+      _ ->
+        case Types.pair(state.program, collection) do
+          nil ->
+            {symbol, state} = State.fresh(state, :V)
+            {Value.new(symbol), true, state}
+
+          {key, type} ->
+            some_element(state, %{collection | known: {:list_of, {:form, {:tuple, [key, type]}}}})
+        end
+    end
+  end
 
   # -- Membership, search by key, length ---------------------------------------------------------
 
@@ -466,32 +520,31 @@ defmodule Sequent.Primitives.Lists do
   defp open_keyfind(state, key, index, list) do
     {found, fails, state} = State.answer(state, {:lists, :keyfind}, [key, index, list])
     {no, state} = State.literal(state, false)
-
-    fits =
-      if match?({:literal, 1}, index.known) do
-        first = Value.new({:th, [Term.field(:ts, found.term)]})
-
-        Term.all([
-          Value.is(:T, found),
-          Term.is(:TC, Term.field(:ts, found.term)),
-          Primitives.loosely_same(first, key)
-        ])
-      else
-        Value.is(:T, found)
-      end
-
-    state = State.fact(state, Term.any([fails, Value.same(found, no), fits]))
-    empty = Term.any([Term.negate(Value.is(:N, list)), Value.same(found, no)])
-    state = State.fact(state, empty)
+    first? = match?({:literal, 1}, index.known)
 
     # A proper list and a position in the tuples are all that is needed.
     {improper, state} = improper(state, list)
+    unsafe = if first?, do: improper, else: Term.negate(Value.is(:N, list))
+    fails = Term.all([unsafe, fails])
 
-    unsafe =
-      if match?({:literal, 1}, index.known), do: improper, else: Term.negate(Value.is(:N, list))
+    has_key =
+      if first? do
+        first = Value.new({:th, [Term.field(:ts, found.term)]})
+        Term.all([Term.is(:TC, Term.field(:ts, found.term)), Primitives.loosely_same(first, key)])
+      else
+        true
+      end
 
-    {found,
-     State.raise_if(state, Term.all([unsafe, fails]), {:bad_argument, {:lists, :keyfind, 3}})}
+    {of_type, state} =
+      case list.known do
+        {:list_of, type} -> Types.assume(state, type, found)
+        _ -> {true, state}
+      end
+
+    hit = Term.all([Value.is(:T, found), has_key, of_type])
+    state = State.fact(state, Term.any([fails, Value.same(found, no), hit]))
+    state = State.fact(state, Term.any([Term.negate(Value.is(:N, list)), Value.same(found, no)]))
+    {found, State.raise_if(state, fails, {:bad_argument, {:lists, :keyfind, 3}})}
   end
 
   @doc "`length/1`: a number that fits what is known about the first elements."

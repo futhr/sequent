@@ -14,6 +14,8 @@ defmodule Sequent.Value do
     * `{:function, function}` - a function whose code is at hand;
     * `{:either, condition, value, value}` - one of two values;
     * `{:list_of, type}` - a list whose elements have this declared type, see `Sequent.Types`;
+    * `{:map_of, type}` - a map of this declared type;
+    * `{:changed, map, fields}` - another map with these fields written into it. The keys are literals;
     * `nil` - nothing.
   """
 
@@ -34,6 +36,8 @@ defmodule Sequent.Value do
           | {:function, function_value()}
           | {:either, Term.t(), t(), t()}
           | {:list_of, Sequent.Types.Form.typed()}
+          | {:map_of, Sequent.Types.Form.typed()}
+          | {:changed, t(), %{term() => t()}}
   @type t :: %__MODULE__{term: Term.t(), known: known()}
 
   @typedoc "An anonymous function with the variables it took along, or a named one."
@@ -60,6 +64,8 @@ defmodule Sequent.Value do
   def kind(%__MODULE__{known: {:cons, _, _}}), do: :C
   def kind(%__MODULE__{known: {:tuple, _}}), do: :T
   def kind(%__MODULE__{known: {:map, _}}), do: :M
+  def kind(%__MODULE__{known: {:map_of, _}}), do: :M
+  def kind(%__MODULE__{known: {:changed, _, _}}), do: :M
   def kind(%__MODULE__{known: {:function, _}}), do: :O
   def kind(%__MODULE__{known: {:boolean, _}}), do: :A
   def kind(%__MODULE__{known: {:text, _}}), do: :B

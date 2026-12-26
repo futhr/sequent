@@ -161,6 +161,7 @@ defmodule Sequent.Eval.Pattern do
     case value.known do
       {:list_of, type} ->
         {of_type, state} = Types.assume(state, type, head)
+        head = Types.typed(state.program, type, head.term)
         list? = Term.any([Term.is(:N, tail.term), Term.is(:C, tail.term)])
         empty_or = Term.negate(Value.is(:C, value))
         {head, tail, State.fact(state, Term.any([empty_or, Term.all([of_type, list?])]))}

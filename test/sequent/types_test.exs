@@ -5,6 +5,7 @@ defmodule Sequent.TypesTest do
 
   alias Sequent.Engine
   alias Sequent.Engine.Session
+  alias Sequent.Generate
   alias Sequent.Problem
   alias Sequent.Program
   alias Sequent.State
@@ -224,4 +225,71 @@ defmodule Sequent.TypesTest do
     assert {condition, [], state} = Types.require(state, type, list)
     assert closed?(session, state, condition)
   end
+
+  test "a type lies inside another only if all of its values do", %{program: program} do
+    any = {:form, :any}
+    int = &{:form, {:integer, &1, &2}}
+    lit = &{:form, {:literal, &1}}
+
+    types = [
+      any,
+      {:form, :atom},
+      lit.(:a),
+      lit.(3),
+      lit.([]),
+      int.(nil, nil),
+      int.(0, nil),
+      int.(nil, 0),
+      int.(0, 9),
+      int.(3, 5),
+      {:form, {:bits, 0, 8}},
+      {:form, {:bits, 0, 1}},
+      {:form, {:bits, 16, 0}},
+      {:form, {:bits, 3, 5}},
+      {:form, {:list, int.(0, 9), false}},
+      {:form, {:list, int.(0, nil), true}},
+      {:form, {:tuple, [int.(3, 5), any]}},
+      {:form, {:tuple, [int.(nil, nil), any]}},
+      {:form, :tuple},
+      {:form, :map},
+      {:form, :struct},
+      {:form, {:map, [{:a, int.(0, 9), :required}], []}},
+      {:form, {:map, [{:a, int.(0, nil), :optional}], []}},
+      {:form, {:map, [{:b, any, :required}], []}},
+      {:form, {:map, [], [{{:form, :atom}, any}]}},
+      {:form, {:function, 1, nil}},
+      {:form, {:function, nil, nil}},
+      {:form, {:union, [lit.(:a), int.(0, 9)]}},
+      {:form, {:union, [{:form, :atom}, int.(nil, nil), {:form, {:bits, 0, 8}}]}},
+      {:form, {:partly, {:type, 0, :hidden, []}, {:form, :tuple}, {:form, {:tuple, [any]}}}}
+    ]
+
+    samples =
+      for type <- types, into: %{} do
+        {:ok, values} = Generate.values(program, [type], count: 150)
+        {type, Enum.map(values, &hd/1)}
+      end
+
+    inside =
+      for small <- types, large <- types, Form.within?(program, small, large) do
+        wrong = Enum.reject(samples[small], &(Member.of?(program, &1, large) == true))
+        assert wrong == [], inspect({small, large, Enum.take(wrong, 3)})
+        {small, large}
+      end
+
+    # Apart from the cases that are left out on purpose, what is not claimed has a value that shows why.
+    for small <- types,
+        large <- types,
+        {small, large} not in inside,
+        not left_out?(small),
+        not left_out?(large) do
+      assert Enum.any?(samples[small], &(Member.of?(program, &1, large) != true)),
+             inspect({small, large})
+    end
+  end
+
+  # Random structs have no field `:a`, random maps have only the named fields, and no value shows that a type is not
+  # understood.
+  defp left_out?({:form, form}),
+    do: form == :struct or match?({:partly, _, _, _}, form) or match?({:map, _, _}, form)
 end
