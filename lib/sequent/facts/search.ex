@@ -54,8 +54,14 @@ defmodule Sequent.Facts.Search do
   # Different types that are looked at, and equations that are given.
   @most_sorts 8
   @most_equations 60
-  # In milliseconds. All rows are run at once, and each function has already returned for most of what it is given.
+  # In steps of the VM for each row, and in milliseconds, for all rows, for what does not count as steps. Each function has
+  # already returned for most of what it is given.
+  @steps 5_000
   @guard 500
+  # A function that reached a limit so many times is not used any more. The search would mostly wait for it.
+  @most_limits 3
+  # Results of calls with the further arguments that are kept.
+  @most_remembered 100
   # In words, for all rows together. A function that doubles its argument would soon fill the memory.
   @largest_results 40_000
   @largest_number 1_000
@@ -340,7 +346,9 @@ defmodule Sequent.Facts.Search do
       equations: [],
       left: @most_expressions,
       further: work.further,
-      run: run
+      run: run,
+      limits: %{},
+      again: %{}
     }
 
     found = Enum.reduce(leaves, start, &add(&2, 1, &1))
@@ -463,11 +471,17 @@ defmodule Sequent.Facts.Search do
     expressions = Enum.map(arguments, &elem(&1, 0))
     columns = Enum.map(arguments, &elem(&1, 1))
 
-    case results(operator, columns) do
+    tired? = Map.get(found.limits, name(operator), 0) == @most_limits
+
+    case if(tired?, do: :error, else: results(operator, columns)) do
       {:ok, results} -> add(found, size, {{name(operator), expressions}, sort, results})
+      :limit -> reached_limit(found, operator)
       :error -> found
     end
   end
+
+  defp reached_limit(found, operator),
+    do: %{found | limits: Map.update(found.limits, name(operator), 1, &(&1 + 1))}
 
   defp name({function, _}), do: function
   defp name(operator), do: operator
@@ -479,35 +493,43 @@ defmodule Sequent.Facts.Search do
     earlier = Map.get(found.seen, key, [])
 
     case equal(found, earlier, expression) do
-      :known ->
+      {:known, found} ->
         found
 
-      {:new, equation} ->
+      {:limit, found} ->
+        reached_limit(found, elem(expression, 0))
+
+      {{:new, equation}, found} ->
         %{found | equations: [equation | found.equations]}
 
-      :no ->
+      {:no, found} ->
         choice = {expression, results}
         built = Map.update(found.built, {size, sort}, [choice], &[choice | &1])
         %{found | seen: Map.put(found.seen, key, [expression | earlier]), built: built}
     end
   end
 
-  defp equal(_, [], _), do: :no
+  defp equal(found, [], _), do: {:no, found}
 
   defp equal(found, earlier, expression) do
     if Enum.any?(earlier, &known?(found, {&1, expression})) do
-      :known
+      {:known, found}
     else
-      results = evaluate(expression, found.further, found.run)
-
-      other =
-        Enum.find(
-          earlier,
-          &(results != :error and evaluate(&1, found.further, found.run) == results)
-        )
-
-      if other, do: {:new, {other, expression}}, else: :no
+      case evaluate(expression, found) do
+        {{:ok, _} = results, found} -> equal_to(results, found, earlier, expression)
+        {:limit, found} -> {:limit, found}
+        {:error, found} -> {:no, found}
+      end
     end
+  end
+
+  defp equal_to(results, found, earlier, expression) do
+    Enum.reduce_while(earlier, {:no, found}, fn other, {_, found} ->
+      case evaluate(other, found) do
+        {^results, found} -> {:halt, {{:new, {other, expression}}, found}}
+        {_, found} -> {:cont, {:no, found}}
+      end
+    end)
   end
 
   # Without a call it is about numbers and lists only, and the engine knows those.
@@ -539,11 +561,13 @@ defmodule Sequent.Facts.Search do
           results = Enum.map(rows, &apply(module, name, &1))
           if :erts_debug.flat_size(results) <= @largest_results, do: {:ok, results}, else: :error
         end,
+        reductions: @steps * length(rows),
         guard: @guard
       )
 
     case outcome do
       {:returned, results} -> results
+      :limit -> :limit
       _ -> :error
     end
   end
@@ -574,20 +598,35 @@ defmodule Sequent.Facts.Search do
 
   defp matched(_, _), do: :error
 
-  # What an expression gives for each row of random arguments.
-  defp evaluate({:literal, literal}, rows, _), do: {:ok, Enum.map(rows, fn _ -> literal end)}
+  # What an expression gives for each row of the further arguments. Calls are remembered, because they come back often.
+  defp evaluate({:literal, literal}, found),
+    do: {{:ok, Enum.map(found.further, fn _ -> literal end)}, found}
 
-  defp evaluate({:var, sort, number}, rows, _),
-    do: {:ok, Enum.map(rows, &Enum.at(&1, sort * @variables + number))}
+  defp evaluate({:var, sort, number}, found),
+    do: {{:ok, Enum.map(found.further, &Enum.at(&1, sort * @variables + number))}, found}
 
-  defp evaluate({operator, arguments}, rows, run) do
-    columns = Enum.map(arguments, &evaluate(&1, rows, run))
+  defp evaluate(expression, %{again: again} = found) when is_map_key(again, expression),
+    do: {again[expression], found}
 
-    if Enum.all?(columns, &match?({:ok, _}, &1)) do
-      operator = if is_tuple(operator), do: {operator, run[operator]}, else: operator
-      results(operator, for({:ok, column} <- columns, do: column))
-    else
-      :error
-    end
+  defp evaluate({operator, arguments} = expression, found) do
+    {columns, found} = Enum.map_reduce(arguments, found, &evaluate/2)
+
+    results =
+      cond do
+        :limit in columns -> :limit
+        :error in columns -> :error
+        true -> results(with_run(operator, found), for({:ok, column} <- columns, do: column))
+      end
+
+    {results, remember(found, expression, results)}
   end
+
+  defp with_run(operator, found) when is_tuple(operator), do: {operator, found.run[operator]}
+  defp with_run(operator, _), do: operator
+
+  defp remember(found, {operator, _} = expression, results)
+       when is_tuple(operator) and map_size(found.again) < @most_remembered,
+       do: put_in(found.again[expression], results)
+
+  defp remember(found, _, _), do: found
 end

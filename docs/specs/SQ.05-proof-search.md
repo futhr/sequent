@@ -59,6 +59,7 @@ sequenceDiagram
 | Length up to which open list claims are tried | 4 |
 | Facts: functions, parts of an expression, random inputs | 5, 7, then 40 and 200 more |
 | Facts: counted steps for each question, questions for each claim | 50,000, then 600 |
+| Facts: limit for one call, and how often a function may reach it | 5,000 reductions, 3 times |
 
 These values are part of every key ([SQ.08](SQ.08-incremental-checking-and-receipts.md)). They
 are constants in one module. A change to them is a change to this table.
