@@ -48,16 +48,12 @@ defmodule Sequent.Engine.Certificate do
   def check(problem, opts \\ []) do
     with {:ok, cvc5} <- located(opts, :cvc5), {:ok, ethos} <- located(opts, :ethos) do
       in_folder(fn folder ->
-        file = Path.join(folder, "problem.smt2")
-        File.write!(file, problem)
-        reference = Path.join(folder, "reference.smt2")
-        File.write!(reference, Keyword.get(opts, :reference, problem))
+        file = write(folder, "problem.smt2", problem)
+        reference = write(folder, "reference.smt2", Keyword.get(opts, :reference, problem))
 
-        with {:ok, proof} <- prove(cvc5, file, opts), :ok <- scan(proof) do
-          proof_file = Path.join(folder, "proof.cpc")
-          File.write!(proof_file, proof)
-          verify(ethos, reference, proof_file, opts)
-        end
+        with {:ok, proof} <- prove(cvc5, file, opts),
+             :ok <- scan(proof),
+             do: verify(ethos, reference, write(folder, "proof.cpc", proof), opts)
       end)
     else
       {:error, problem} -> {:failed, problem}
@@ -145,23 +141,24 @@ defmodule Sequent.Engine.Certificate do
     end
   end
 
-  @doc "A digest of all rules that the checker knows."
+  @doc "A digest of all rules that the checker knows. They are part of this library, so it is computed once."
   @spec rules_digest() :: binary()
   def rules_digest do
-    folder = Application.app_dir(:sequent, "priv/cpc")
-    files = folder |> Path.join("**/*.eo") |> Path.wildcard()
+    Command.once(:rules_digest, fn ->
+      files = rules() |> Path.join("**/*.eo") |> Path.wildcard()
 
-    :crypto.hash(
-      :sha256,
-      for(file <- files, do: [Path.relative_to(file, folder), 0, File.read!(file), 0])
-    )
+      :crypto.hash(
+        :sha256,
+        for(file <- files, do: [Path.relative_to(file, rules()), 0, File.read!(file), 0])
+      )
+    end)
   end
 
-  defp verify(ethos, reference, proof_file, opts) do
-    rules = Application.app_dir(:sequent, "priv/cpc/Cpc.eo")
+  defp rules, do: Command.once(:rules, fn -> Application.app_dir(:sequent, "priv/cpc") end)
 
+  defp verify(ethos, reference, proof_file, opts) do
     args = [
-      "--include=#{rules}",
+      "--include=#{Path.join(rules(), "Cpc.eo")}",
       "--require-proof-of-false",
       "--reference=#{reference}",
       proof_file
@@ -174,16 +171,27 @@ defmodule Sequent.Engine.Certificate do
     end
   end
 
+  # Files are written and deleted `:raw`, which means without the one process of the VM that does this for everybody.
+  defp write(folder, name, text) do
+    file = Path.join(folder, name)
+    :ok = :file.write_file(file, text, [:raw])
+    file
+  end
+
   defp in_folder(fun) do
     name = "sequent-#{System.pid()}-#{System.unique_integer([:positive])}"
-    folder = Path.join(System.tmp_dir!(), name)
+    folder = Path.join(Command.temporary(), name)
     File.mkdir!(folder)
     File.chmod!(folder, 0o700)
 
     try do
       fun.(folder)
     after
-      File.rm_rf!(folder)
+      for name <- ["problem.smt2", "reference.smt2", "proof.cpc"],
+          do: :file.delete(Path.join(folder, name), [:raw])
+
+      # Only what is in the way of that takes longer.
+      with {:error, _} <- File.rmdir(folder), do: File.rm_rf!(folder)
     end
   end
 end

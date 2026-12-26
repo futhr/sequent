@@ -151,10 +151,10 @@ defmodule Sequent.Engine.Pinned do
       path = System.get_env(@variables[program]) || cached_path(program, target)
       expected = release(program, target).digest
 
-      cond do
-        not File.regular?(path) -> {:error, {:missing, program}}
-        digest_of_file(path) != expected -> {:error, {:wrong_digest, program, path}}
-        true -> {:ok, path}
+      case digest_of_file(path) do
+        nil -> {:error, {:missing, program}}
+        ^expected -> {:ok, path}
+        _ -> {:error, {:wrong_digest, program, path}}
       end
     end
   end
@@ -178,10 +178,15 @@ defmodule Sequent.Engine.Pinned do
   @spec digest(iodata()) :: String.t()
   def digest(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
+  # `nil` when there is no such file.
   defp digest_of_file(path) do
-    stat = File.stat!(path)
-    key = {__MODULE__, path, stat.size, stat.mtime, stat.inode}
+    with {:ok, info} <- :file.read_file_info(path, [:raw, time: :posix]),
+         %File.Stat{type: :regular} = stat <- File.Stat.from_record(info),
+         do: digest_of_file(path, {__MODULE__, path, stat.size, stat.mtime, stat.inode}),
+         else: (_ -> nil)
+  end
 
+  defp digest_of_file(path, key) do
     case :persistent_term.get(key, nil) do
       nil ->
         digest = path |> File.read!() |> digest()

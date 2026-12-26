@@ -53,10 +53,20 @@ defmodule Sequent.Reader do
   """
   @spec module(module()) :: {:ok, t()} | {:error, problem()}
   def module(module) do
-    case :code.get_object_code(module) do
+    case loaded(module) || :code.get_object_code(module) do
       {^module, binary, _} -> beam(binary)
       :error -> {:error, :no_beam}
     end
+  end
+
+  # The VM knows where a loaded module came from. The other way goes through the one process that loads all code. It looks in
+  # each folder of the code path, while everybody else waits.
+  defp loaded(module) do
+    with {:file, [_ | _] = path} <- :code.is_loaded(module),
+         true <- Path.basename(path) == "#{module}.beam",
+         {:ok, binary} <- :file.read_file(path, [:raw]),
+         do: {module, binary, path},
+         else: (_ -> nil)
   end
 
   @doc "Reads a module from the contents of a `.beam` file."

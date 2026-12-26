@@ -29,7 +29,7 @@ defmodule Sequent.Engine.Command do
       :hide,
       :stderr_to_stdout,
       args: args,
-      cd: Keyword.get_lazy(opts, :folder, &System.tmp_dir!/0),
+      cd: Keyword.get_lazy(opts, :folder, &temporary/0),
       env: opts |> Keyword.get_lazy(:environment, &nothing/0) |> Enum.map(&variable/1)
     ])
   end
@@ -62,6 +62,29 @@ defmodule Sequent.Engine.Command do
     monitor = Port.monitor(port)
     Process.unlink(port)
     monitor
+  end
+
+  @doc """
+  The folder for temporary files.
+
+  It is looked up once. A lookup, like most work with files, goes through a single process of the VM, and there workers that
+  run at the same time would wait for each other.
+  """
+  @spec temporary() :: Path.t()
+  def temporary, do: once({:temporary, System.get_env("TMPDIR")}, &System.tmp_dir!/0)
+
+  @doc "The value of a function that gives the same one for as long as the VM runs. It is called once for each key."
+  @spec once(term(), (-> value)) :: value when value: term()
+  def once(key, fun) do
+    case :persistent_term.get({__MODULE__, key}, nil) do
+      nil ->
+        value = fun.()
+        :persistent_term.put({__MODULE__, key}, value)
+        value
+
+      value ->
+        value
+    end
   end
 
   @doc "Ends the program behind a port, also when it is busy."
