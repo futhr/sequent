@@ -1,0 +1,149 @@
+defmodule Sequent.Message do
+  @moduledoc """
+  Says in words what an answer contains: what was not understood, where a call may fail, and what an answer leans on.
+
+  Messages use the names of the project and the syntax of Elixir. They never show how Sequent names things inside.
+  """
+
+  alias Sequent.Generate
+
+  @doc """
+  A function by its name.
+
+      iex> Sequent.Message.function({Enum, :map, 2})
+      "Enum.map/2"
+      iex> Sequent.Message.function({:lists, :"odd name", 1})
+      ~s(:lists."odd name"/1)
+  """
+  @spec function(mfa()) :: String.t()
+  def function({module, name, arity}), do: Exception.format_mfa(module, name, arity)
+
+  @doc """
+  A call that can be pasted into IEx.
+
+      iex> Sequent.Message.call({Enum, :at, 2}, [[1], nil])
+      "Enum.at([1], nil)"
+      iex> Sequent.Message.call({Kernel, :self?, 1}, [make_ref()]) =~ "#Reference<"
+      true
+  """
+  @spec call(mfa(), [term()]) :: String.t()
+  def call({module, name, arity}, arguments) do
+    name = String.replace_suffix(Exception.format_mfa(module, name, arity), "/#{arity}", "")
+    name <> "(" <> Enum.map_join(arguments, ", ", &value/1) <> ")"
+  end
+
+  @doc """
+  A value as Elixir source. A value without a source, such as a process id, is shown as `inspect/1` shows it.
+
+      iex> Sequent.Message.value(%{a: {1.0, "b"}})
+      ~s(%{a: {1.0, "b"}})
+  """
+  @spec value(term()) :: String.t()
+  def value(value) do
+    case Generate.source(value) do
+      {:ok, source} -> source
+      :error -> inspect(value, limit: :infinity, printable_limit: :infinity)
+    end
+  end
+
+  @doc """
+  What happened to a call.
+
+      iex> Sequent.Message.outcome({:returned, [1]})
+      "returned [1]"
+      iex> Sequent.Message.outcome({:raised, :error, "KeyError: key :a not found"})
+      "raised KeyError: key :a not found"
+  """
+  @spec outcome(Sequent.Runner.outcome()) :: String.t()
+  def outcome({:returned, value}), do: "returned " <> value(value)
+  def outcome({:raised, :error, text}) when is_binary(text), do: "raised " <> text
+  def outcome({:raised, :throw, text}) when is_binary(text), do: "threw " <> text
+  def outcome({:raised, :exit, text}) when is_binary(text), do: "exited with " <> text
+  def outcome({:raised, kind, reason}), do: "raised " <> inspect({kind, reason})
+  def outcome(:limit), do: "used too much memory or too many steps"
+
+  @doc """
+  A part of the program that was not understood.
+
+      iex> Sequent.Message.part({:call, {Regex, :run, 2}})
+      "Regex.run/2"
+      iex> Sequent.Message.part(:function_value)
+      "a function that is passed in"
+  """
+  @spec part(term()) :: String.t()
+  def part({:call, {_, _, _} = function}), do: function(function)
+  def part(:function_value), do: "a function that is passed in"
+
+  def part({:module_value, name}),
+    do: "a call to `#{name}` on a module that is chosen at run time"
+
+  def part(:bytes), do: "the bytes in a pattern"
+  def part(:rescue), do: "which errors a `rescue` or `catch` handles"
+  def part(:for), do: "a comprehension"
+  def part(:receive), do: "a message from `receive`"
+  def part(:raise), do: "an error that is made at run time"
+  def part(:pattern), do: "a pattern"
+  def part({:struct, struct}), do: "the defaults of #{inspect(struct)}"
+  def part({:variable, name}), do: "`#{name}`"
+  def part({:form, name}), do: "`#{name}`"
+  def part(name) when is_atom(name), do: "`#{name}`"
+  def part(other), do: "`#{inspect(other)}`"
+
+  @doc """
+  A place where a call may fail.
+
+      iex> Sequent.Message.site({:no_clause, {Card, :issue, 1}})
+      "no clause of Card.issue/1 matches"
+      iex> Sequent.Message.site({:arithmetic, :div})
+      "`div` gets something that is not an integer, or divides by zero"
+  """
+  @spec site(term()) :: String.t()
+  def site({:unknown_call, function}), do: "#{function(function)} may raise"
+  def site({:unknown, what}), do: "#{part(what)} may raise"
+  def site({:raises, function}), do: "#{function(function)} raises"
+
+  def site({:bad_argument, function}),
+    do: "#{function(function)} gets an argument that it does not accept"
+
+  def site({:no_clause, {_, _, _} = function}), do: "no clause of #{function(function)} matches"
+  def site({:no_clause, form}), do: "no clause of `#{form}` matches"
+
+  def site({:arithmetic, name}) when name in [:div, :rem, :/] do
+    kind = if name == :/, do: "a number", else: "an integer"
+    "`#{name}` gets something that is not #{kind}, or divides by zero"
+  end
+
+  def site({:arithmetic, name}), do: "`#{name}` gets something that is not a number"
+  def site({:no_key, {:known, key}}), do: "the key #{inspect(key)} is missing"
+  def site({:no_key, _}), do: "a key is missing"
+  def site({:not_a_struct, struct}), do: "a value is not a #{inspect(struct)}"
+  def site(kind) when kind in [:raise, :throw, :exit], do: "`#{kind}` is reached"
+  def site(:no_match), do: "the left side of `=` does not match"
+  def site(:not_handled), do: "an error is not handled by any clause"
+  def site(:not_a_boolean), do: "a condition is neither true nor false"
+  def site(:not_a_function), do: "something that is not a function is called"
+  def site(:not_a_module), do: "a function is called on something that is not a module"
+  def site(:wrong_arity), do: "a function is called with the wrong number of arguments"
+  def site(:empty_list), do: "the first element or the rest of an empty list is taken"
+  def site(:not_a_map), do: "a value is not a map"
+  def site(:not_a_list), do: "a value is not a list"
+  def site(:not_a_binary), do: "a value is not a string"
+  def site(other), do: inspect(other)
+
+  @doc """
+  What an answer leans on, as the words after "if".
+
+      iex> Sequent.Message.assumption({:spec, {Card, :clean, 1}})
+      "Card.clean/1 keeps its @spec"
+      iex> Sequent.Message.assumption({:same, {Card, :clean, 1}})
+      "Card.clean/1 behaves as before"
+  """
+  @spec assumption(Sequent.Answer.assumption()) :: String.t()
+  def assumption({:spec, function}), do: "#{function(function)} keeps its @spec"
+  def assumption({:same, function}), do: "#{function(function)} behaves as before"
+  def assumption({:returns, {_, _, _} = function, _}), do: "#{function(function)} returns"
+  def assumption({:returns, what, _}), do: "#{part(what)} returns"
+
+  def assumption({:walk, function, _}),
+    do: "the value that #{function(function)} goes through has no effects of its own"
+end

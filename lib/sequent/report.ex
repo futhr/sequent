@@ -1,0 +1,356 @@
+defmodule Sequent.Report do
+  @moduledoc """
+  Writes answers for people, or as one JSON object per line for programs.
+
+  The first word of an entry says what it is. After it come the function and its place in the source, and below that
+  what a reader needs: the call that shows a failure, what an answer leans on, or what was not understood.
+  """
+
+  alias Sequent.Against
+  alias Sequent.Answer
+  alias Sequent.Message
+  alias Sequent.Program
+
+  @typedoc "How an answer is called when two versions are compared."
+  @type name :: :same | :same_if | :different | :open | :aborted
+
+  # Entries are cut after this many parts or places.
+  @most 3
+  @width 61
+
+  # -- Two versions ------------------------------------------------------------------------------
+
+  @doc """
+  The word for an answer about two versions.
+
+      iex> Sequent.Report.name(%Sequent.Answer{claim: {:same, {A, :b, 0}}, verdict: :refuted})
+      :different
+  """
+  @spec name(Answer.t()) :: name()
+  def name(%{verdict: :proved}), do: :same
+  def name(%{verdict: :proved_if}), do: :same_if
+  def name(%{verdict: :refuted}), do: :different
+  def name(%{verdict: :aborted}), do: :aborted
+  def name(_), do: :open
+
+  @doc "The report on two versions: what differs first, then what is open, then what is the same under a condition."
+  @spec against(Program.t(), Against.changes(), [Answer.t()]) :: iodata()
+  def against(program, changes, answers) do
+    named = Enum.group_by(answers, &name/1)
+
+    entries =
+      Enum.map(changes.removed, &removed(program, &1)) ++
+        for(
+          name <- [:different, :aborted, :open],
+          answer <- named[name] || [],
+          do: against_entry(program, name, answer)
+        ) ++
+        Enum.map(changes.unreadable, &unreadable/1) ++
+        for(answer <- named[:same_if] || [], do: against_entry(program, :same_if, answer))
+
+    [headline(changes, named), entries, footer(changes, named[:same] || [])]
+  end
+
+  defp headline(%{edited: [], removed: [], unreadable: []}, _), do: "No function was edited.\n"
+
+  defp headline(changes, named) do
+    counts =
+      for name <- [:same, :same_if, :different, :open, :aborted],
+          count = length(named[name] || []) + extra(name, changes),
+          count > 0,
+          do: "#{count} #{name}"
+
+    edited = count(length(changes.edited), "function")
+    removed = if changes.removed != [], do: ", #{length(changes.removed)} removed"
+    [edited, " edited", removed || "", ": ", Enum.join(counts, ", "), "\n"]
+  end
+
+  defp extra(:different, changes), do: length(changes.removed)
+  defp extra(:open, changes), do: length(changes.unreadable)
+  defp extra(_, _), do: 0
+
+  defp removed(program, {module, name, arity} = function) do
+    [{meta, _, _, _} | _] = Program.clauses(program, {:old, module, name, arity})
+
+    entry(
+      :different,
+      Message.function(function),
+      {Program.file(program, :old, module), meta[:line]},
+      ["no longer exists"]
+    )
+  end
+
+  defp unreadable(module),
+    do:
+      entry(:open, inspect(module), {nil, nil}, [
+        "The module changed, and there is no Elixir code to read."
+      ])
+
+  defp against_entry(program, name, answer),
+    do:
+      entry(
+        name,
+        answer |> function() |> Message.function(),
+        place(answer),
+        against_lines(program, name, answer)
+      )
+
+  defp against_lines(program, :different, answer) do
+    %{arguments: arguments, before: before, outcome: now} = answer.example
+
+    [
+      call(program, answer, arguments),
+      "  before  " <> Message.outcome(before),
+      "  now     " <> Message.outcome(now)
+    ]
+  end
+
+  defp against_lines(_, :same_if, answer), do: conditions(answer)
+  defp against_lines(_, :aborted, answer), do: [aborted(answer)]
+
+  defp against_lines(program, :open, answer) do
+    runs =
+      case answer.runs do
+        %{tried: tried} ->
+          "Not a difference: #{count(tried, "input")} gave the same answer in both versions."
+
+        nil ->
+          "It was not run, because it has effects, or calls something that may have them."
+      end
+
+    [runs | missing(program, answer)]
+  end
+
+  defp footer(changes, same) do
+    limited = Enum.count(same, &match?(%{detail: %{inputs: :spec}}, &1))
+
+    [
+      if(limited > 0,
+        do: ["\nFor #{limited} of the same, only inputs that both @specs allow were compared.\n"],
+        else: []
+      ),
+      listed("The @spec changed: ", changes.specs),
+      listed("Added: ", changes.added)
+    ]
+  end
+
+  defp listed(_, []), do: []
+
+  defp listed(title, functions),
+    do: ["\n", title, Enum.map_join(functions, ", ", &Message.function/1), "\n"]
+
+  # -- Sweep -------------------------------------------------------------------------------------
+
+  @doc "One answer of a sweep."
+  @spec claim(Program.t(), Answer.t()) :: iodata()
+  def claim(program, answer) do
+    title = "#{answer |> function() |> Message.function()} #{words(elem(answer.claim, 0))}"
+    entry(answer.verdict, title, place(answer), claim_lines(program, answer.verdict, answer))
+  end
+
+  defp words(:never_raises), do: "never raises"
+  defp words(:keeps_spec), do: "keeps its @spec"
+
+  defp claim_lines(program, :refuted, answer),
+    do: [
+      call(program, answer, answer.example.arguments),
+      "  " <> Message.outcome(answer.example.outcome)
+    ]
+
+  defp claim_lines(_, :proved, _), do: []
+  defp claim_lines(_, :proved_if, answer), do: conditions(answer)
+  defp claim_lines(_, :aborted, answer), do: [aborted(answer)]
+
+  defp claim_lines(program, :proved_if_returns, answer),
+    do: ["It holds whenever the call returns." | sites(program, answer)]
+
+  defp claim_lines(program, :unknown, answer) do
+    runs =
+      case answer.runs do
+        %{tried: tried} when tried > 0 -> ["Not a failure: #{count(tried, "input")} passed."]
+        _ -> []
+      end
+
+    runs ++ missing(program, answer) ++ sites(program, answer)
+  end
+
+  @doc "The numbers at the end of a sweep, and what stood in the way most often."
+  @spec summary([Answer.t()]) :: iodata()
+  def summary(answers) do
+    tables =
+      for {claim, answers} <- Enum.group_by(answers, &elem(&1.claim, 0)) do
+        counts = Enum.frequencies_by(answers, & &1.verdict)
+
+        shown =
+          for verdict <- [:proved, :proved_if, :proved_if_returns, :refuted, :unknown, :aborted],
+              count = counts[verdict],
+              do: "#{count} #{verdict}"
+
+        [String.pad_trailing(words(claim), 17), Enum.join(shown, ", "), "\n"]
+      end
+
+    parts =
+      answers
+      |> Enum.filter(&(&1.verdict == :unknown))
+      |> Enum.flat_map(fn answer -> answer.unknowns |> Enum.map(& &1.what) |> Enum.uniq() end)
+      |> Enum.frequencies()
+      |> Enum.sort_by(fn {what, count} -> {-count, Message.part(what)} end)
+      |> Enum.take(10)
+      |> Enum.map(fn {what, count} ->
+        [
+          "  ",
+          count |> Integer.to_string() |> String.pad_leading(4),
+          "  ",
+          Message.part(what),
+          "\n"
+        ]
+      end)
+
+    [
+      "\n",
+      tables,
+      if(parts == [], do: [], else: ["\nNot understood, and part of an unknown:\n", parts])
+    ]
+  end
+
+  # -- Parts of an entry -------------------------------------------------------------------------
+
+  defp entry(word, title, place, lines) do
+    head = "#{String.pad_trailing("#{word}", 10)} #{title}"
+
+    [
+      IO.iodata_to_binary([String.pad_trailing(head, @width), " ", position(place)])
+      |> String.trim_trailing()
+      |> then(&["\n", &1]),
+      "\n",
+      Enum.map(lines, &["  ", &1, "\n"])
+    ]
+  end
+
+  defp position({nil, _}), do: ""
+  defp position({file, nil}), do: file
+  defp position({file, line}), do: "#{file}:#{line}"
+
+  defp place(answer), do: {answer.file, answer.line}
+  defp function(answer), do: elem(answer.claim, 1)
+
+  defp call(program, answer, arguments) do
+    {module, name, arity} = function = function(answer)
+    private? = not MapSet.member?(Program.exports(program, :new, module), {name, arity})
+    Message.call(function, arguments) <> if(private?, do: "   # private", else: "")
+  end
+
+  defp conditions(answer) do
+    [first | rest] = answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq()
+    ["if " <> first | Enum.map(cut(rest), &("and " <> &1))]
+  end
+
+  defp aborted(%{kind: :guard}),
+    do: "The prover did not answer in time. This can happen on a busy machine."
+
+  defp aborted(%{detail: detail}), do: "The prover failed: #{inspect(detail)}"
+
+  defp missing(program, answer) do
+    parts =
+      answer.unknowns
+      |> Enum.group_by(& &1.what, & &1.at)
+      |> Enum.sort_by(fn {_, places} -> {-length(places), hd(places).line} end)
+      |> Enum.map(fn {what, [at | _]} -> "  #{Message.part(what)}#{located(program, at)}" end)
+
+    reason(answer.kind, parts) ++ cut(parts)
+  end
+
+  defp reason(:budget, _), do: ["The proof was not found within its limits."]
+
+  defp reason(:not_checkable, _),
+    do: ["The result type has a part that cannot be checked for this code."]
+
+  defp reason(_, []), do: ["No proof was found, although every part of the code is understood."]
+  defp reason(_, _), do: ["The proof may need to know more about:"]
+
+  defp sites(program, answer) do
+    sites =
+      for site <- answer.sites, do: "  #{Message.site(site.reason)}#{located(program, site.at)}"
+
+    if sites == [], do: [], else: ["It may not return, because" | cut(Enum.uniq(sites))]
+  end
+
+  defp located(_, %{line: nil}), do: ""
+
+  defp located(program, at) do
+    case Program.file(program, :new, at.module) || Program.file(program, :old, at.module) do
+      nil -> ""
+      file -> " at #{file}:#{at.line}"
+    end
+  end
+
+  defp cut(lines) do
+    case Enum.split(lines, @most) do
+      {lines, []} -> lines
+      {lines, rest} -> Enum.concat(lines, ["  and #{length(rest)} more"])
+    end
+  end
+
+  defp count(1, word), do: "1 #{word}"
+  defp count(number, word), do: "#{number} #{word}s"
+
+  # -- JSON --------------------------------------------------------------------------------------
+
+  @doc "One answer as a JSON object, on a line of its own."
+  @spec json(Program.t(), Answer.t()) :: iodata()
+  def json(program, answer) do
+    {claim, function} = answer.claim
+
+    fields = %{
+      claim: claim,
+      function: Message.function(function),
+      verdict: answer.verdict,
+      kind: answer.kind,
+      file: answer.file,
+      line: answer.line,
+      inputs: if(match?(%{inputs: _}, answer.detail), do: answer.detail.inputs),
+      example: example(function, answer.example),
+      runs: answer.runs,
+      assumptions: answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq(),
+      sites:
+        for(site <- answer.sites, do: located_part(program, Message.site(site.reason), site.at)),
+      unknowns:
+        for(part <- answer.unknowns, do: located_part(program, Message.part(part.what), part.at))
+    }
+
+    [JSON.encode_to_iodata!(fields), "\n"]
+  end
+
+  @doc "What changed besides edited functions, as JSON objects in the form of answers."
+  @spec json_changes(Program.t(), Against.changes()) :: iodata()
+  def json_changes(program, changes) do
+    removed =
+      for {module, _, _} = function <- changes.removed,
+          do: %{
+            claim: :same,
+            function: Message.function(function),
+            verdict: :refuted,
+            kind: :removed,
+            file: Program.file(program, :old, module)
+          }
+
+    unreadable =
+      for module <- changes.unreadable,
+          do: %{claim: :same, module: inspect(module), verdict: :unknown, kind: :unreadable}
+
+    for fields <- removed ++ unreadable, do: [JSON.encode_to_iodata!(fields), "\n"]
+  end
+
+  defp example(_, nil), do: nil
+
+  defp example(function, example) do
+    example
+    |> Map.take([:before, :outcome])
+    |> Map.new(fn {key, outcome} -> {key, Message.outcome(outcome)} end)
+    |> Map.put(:call, Message.call(function, example.arguments))
+  end
+
+  defp located_part(program, text, at) do
+    %{text: text, file: Program.file(program, :new, at.module), line: at.line}
+  end
+end

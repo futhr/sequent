@@ -58,7 +58,7 @@ defmodule Sequent.Trial do
   end
 
   defp calls({module, name, _}, nil),
-    do: fn inputs -> Enum.map(inputs, &Runner.run(fn -> apply(module, name, &1) end)) end
+    do: fn inputs -> Runner.each(inputs, &apply(module, name, &1)) end
 
   defp calls(function, peer), do: fn inputs -> peer |> Peer.run([{function, inputs}]) |> hd() end
 

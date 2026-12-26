@@ -44,7 +44,14 @@ defmodule Sequent.Peer do
     options = %{connection: :standard_io, args: [~c"-kernel", ~c"logger_level", ~c"none"]}
 
     with {:ok, node, _} <- :peer.start(options) do
-      paths = [folder(Kernel), folder(Logger), folder(__MODULE__) | paths]
+      # Elixir's own applications, such as Logger and Mix, lie next to each other.
+      elixir =
+        [folder(Kernel), "..", "..", "*", "ebin"]
+        |> Path.join()
+        |> Path.wildcard()
+        |> Enum.map(&Path.expand/1)
+
+      paths = Enum.uniq([folder(__MODULE__) | elixir ++ paths])
       :ok = :peer.call(node, :code, :add_paths, [Enum.map(paths, &to_charlist/1)])
       :ok = :peer.call(node, __MODULE__, :prepare, [])
 
@@ -190,12 +197,10 @@ defmodule Sequent.Peer do
     sink = Process.whereis(:standard_error)
 
     for {{module, name, _}, inputs} <- work do
-      for arguments <- inputs do
-        Runner.run(fn ->
-          Process.group_leader(self(), sink)
-          apply(module, name, arguments)
-        end)
-      end
+      Runner.each(inputs, fn arguments ->
+        Process.group_leader(self(), sink)
+        apply(module, name, arguments)
+      end)
     end
   end
 end

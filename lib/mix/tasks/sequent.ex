@@ -1,0 +1,71 @@
+defmodule Mix.Tasks.Sequent do
+  @shortdoc "Checks what an edit changed, or what holds with nothing written"
+  @moduledoc """
+  Checks the code of a project.
+
+  ## Did an edit change behaviour?
+
+      $ mix sequent --against main
+
+  Compares each edited function with the last commit that your branch and `main` have in common. For each it says one of:
+
+    * `same` - both versions return the same for every input, if both end. This is proved;
+    * `same_if` - the same, if the functions that are listed behave as assumed;
+    * `different` - with a call for which the two versions really gave different answers;
+    * `open` - no answer. A person should look at it.
+
+  Options:
+
+    * `--exact` - compare with the named revision itself, not with the last commit in common;
+    * `--allow open`, `--allow same_if` - do not fail because of such answers. Both can be given;
+    * `--current-packages` - compare although `mix.lock` changed. Both versions then use the packages of today, and a change
+      inside a package is not seen.
+
+  The earlier version is compiled below `_build/sequent`. Your files and your index are not touched. Its macros and
+  its configuration run, as they do whenever you compile that commit.
+
+  ## What holds with nothing written?
+
+      $ mix sequent --sweep
+
+  Asks two questions about every public function that has a `@spec`: does it never raise, and does it return what
+  the `@spec` says? It is a report, not a gate.
+
+    * `--all` - show every answer, not only failures;
+    * `--strict` - set the exit code by the answers.
+
+  ## Options for both
+
+    * files, such as `lib/card.ex` - only what these define;
+    * `--runs N` - how often each function is run with random arguments, 400 by default for `--against`;
+    * `--jobs N` - how many functions are checked at the same time. It never changes an answer;
+    * `--format json` - one JSON object per line.
+
+  Only pure functions are run, in a second VM. A function that writes a file, sends a message or calls code that may do so
+  is read, but never run.
+
+  ## Exit codes
+
+  | Code | `--against` | `--sweep --strict` |
+  |-----:|-------------|--------------------|
+  | 0 | all are `same`, or allowed | all are `proved` |
+  | 1 | something is `different` | something is `refuted` |
+  | 2 | something is `open` or `same_if` | something is not proved |
+  | 3 | the check could not be done | the check could not be done |
+
+  Run `mix sequent.setup` once before the first check.
+  """
+
+  use Mix.Task
+
+  alias Sequent.Command
+
+  @impl Mix.Task
+  @spec run([String.t()]) :: :ok
+  def run(arguments) do
+    case Command.run(arguments, &IO.write/1, &IO.write(:stderr, &1)) do
+      0 -> :ok
+      code -> exit({:shutdown, code})
+    end
+  end
+end

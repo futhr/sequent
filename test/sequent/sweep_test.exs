@@ -39,7 +39,7 @@ defmodule Sequent.SweepTest do
 
   test "each failing input fails when it is run", %{answers: answers} do
     for {{claim, {module, name, _}}, %{verdict: :refuted, example: example}} <- answers do
-      outcome = Runner.run(fn -> apply(module, name, example.arguments) end)
+      outcome = Runner.run(fn -> apply(module, name, example.arguments) end, describe: true)
       assert {name, outcome} == {name, example.outcome}
 
       if claim == :never_raises,
