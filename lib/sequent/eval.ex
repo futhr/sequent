@@ -212,7 +212,14 @@ defmodule Sequent.Eval do
 
   defp read(state, {:&, _, [{:/, _, [{{:., _, [module, name]}, _, _}, arity]}]})
        when is_atom(module) and is_integer(arity) do
-    capture(state, module, name, arity, {:named, module, name, arity})
+    place = {:named, module, name, arity}
+
+    if Sequent.Program.absent?(state.program, {state.side, module, name, arity}) do
+      absent = {:absent, {module, name, arity}}
+      State.function(state, absent, place, [], absent, arity)
+    else
+      capture(state, module, name, arity, place)
+    end
   end
 
   defp read(state, {:&, meta, [{:/, _, [{name, _, context}, arity]}]})
@@ -237,7 +244,7 @@ defmodule Sequent.Eval do
        when is_atom(name) and is_list(arguments) do
     if is_atom(module) do
       {arguments, state} = exprs(state, arguments)
-      Call.named(State.at(state, meta), {state.side, module, name, length(arguments)}, arguments)
+      Call.remote(State.at(state, meta), {state.side, module, name, length(arguments)}, arguments)
     else
       {[module | arguments], state} = exprs(state, [module | arguments])
       Call.on_module(State.at(state, meta), module, name, arguments)
@@ -661,6 +668,9 @@ defmodule Sequent.Eval do
         Purity.taken_as_pure?(state.program, function)
 
       {:given, _, _} ->
+        true
+
+      {:absent, _} ->
         true
     end
   end

@@ -178,7 +178,19 @@ defmodule Sequent.Program do
     MapSet.member?(info(program, side, module, :own).exports, {name, arity})
   end
 
-  @doc "The modules of the project that have a public function of this name. The program has to be made from an index."
+  @doc """
+  Does a call fail that names the module, because the module has no such public function?
+
+  A private function cannot be called so, not even from its own module. `false` also stands for a module that is not there or cannot
+  be read, and for one that takes such calls in `$handle_undefined_function/2`.
+  """
+  @spec absent?(t(), function_id()) :: boolean()
+  def absent?(program, {side, module, _, _} = function) do
+    not public?(program, function) and info(program, side, module, :own).problem == nil and
+      not public?(program, {side, module, :"$handle_undefined_function", 2})
+  end
+
+  @doc "The modules of the project that have a public function of this name."
   @spec with_public(t(), Reader.name()) :: [module()]
   def with_public(program, name) do
     note(program, :with_public, nil, name)

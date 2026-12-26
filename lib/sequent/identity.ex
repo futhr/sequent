@@ -247,8 +247,12 @@ defmodule Sequent.Identity do
 
   defp walk({:&, _, [{:/, _, [{{:., _, [module, name]}, _, _}, arity]}]}, reading)
        when is_atom(module) and is_integer(arity) do
-    {number, reading} = call(reading, module, name, arity)
-    {{:capture, number}, reading}
+    if absent?(reading, module, name, arity) do
+      {{:capture, {:absent, module, name, arity}}, reading}
+    else
+      {number, reading} = call(reading, module, name, arity)
+      {{:capture, number}, reading}
+    end
   end
 
   defp walk({:&, _, [{:/, _, [{name, _, context}, arity]}]}, reading)
@@ -259,9 +263,14 @@ defmodule Sequent.Identity do
 
   defp walk({{:., _, [module, name]}, _, arguments}, reading)
        when is_atom(module) and is_list(arguments) do
-    {number, reading} = call(reading, module, name, length(arguments))
-    {arguments, reading} = walk(arguments, reading)
-    {{:call, number, arguments}, reading}
+    if absent?(reading, module, name, length(arguments)) do
+      {arguments, reading} = walk(arguments, reading)
+      {{:call, {:absent, module, name}, arguments}, reading}
+    else
+      {number, reading} = call(reading, module, name, length(arguments))
+      {arguments, reading} = walk(arguments, reading)
+      {{:call, number, arguments}, reading}
+    end
   end
 
   defp walk({{:., _, [value, name]}, meta, arguments}, reading) when is_list(arguments) do
@@ -330,6 +339,10 @@ defmodule Sequent.Identity do
       {{:form, name, arguments}, reading}
     end
   end
+
+  # A call that names the module does not reach a private function, so it matters whether one is public.
+  defp absent?(reading, module, name, arity),
+    do: Program.absent?(reading.program, {reading.side, module, name, arity})
 
   defp call(reading, module, name, arity) do
     side = Program.side_of(reading.program, reading.side, module)

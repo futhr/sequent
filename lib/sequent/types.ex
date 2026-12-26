@@ -604,6 +604,7 @@ defmodule Sequent.Types do
     do: clauses |> Eval.arrows() |> hd() |> elem(1) |> length()
 
   defp arity_of({:capture, {_, _, _, arity}}), do: arity
+  defp arity_of({:absent, {_, _, arity}}), do: arity
   defp arity_of({:given, types, _}), do: length(types)
 
   # The length of a binary is known. That of another bitstring is not.

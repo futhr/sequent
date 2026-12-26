@@ -45,6 +45,8 @@ and the kind of claim to check again.
 - `models:` in `.sequent.exs` names a function that says what another one gives, such as one that is written in C. Proofs then read the
   model, and say that they lean on it. Both are run on the same arguments where that is safe, and a wrong model takes back every answer
   that needs it.
+- A call such as `Shop.price(x)` counts as a failure when `price/1` is private. The compiler only warns about it. `--against` finds
+  the callers of a function that became private.
 - Functions that a native library can replace are never read and never run.
 - Code that no VM can stop, such as the comparison of two huge values that share their parts, does not hold up a run. The second VM is
   ended from outside, a new one takes over, and all other answers arrive.

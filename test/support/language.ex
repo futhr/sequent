@@ -253,6 +253,21 @@ defmodule Sequent.Test.Language do
   def fail_between(x), do: {ask(:first), 1 + x, ask(:last)}
   def fail_first(x), do: {1 + x, ask(:last)}
 
+  # A private function is only reached by its short name.
+  @compile {:no_warn_undefined, [{__MODULE__, :paired, 1}, {__MODULE__, :not_there, 1}]}
+  defp paired(x), do: {x, x}
+  def by_short_name(x), do: paired(x)
+  def by_full_name(x), do: {ask(x), __MODULE__.paired(x)}
+  def by_full_name_rarely(x), do: if(x == 7, do: __MODULE__.paired(x), else: x)
+  def not_defined(x), do: {ask(x), __MODULE__.not_there(x)}
+  def captured_by_short_name(x), do: Enum.map([x], &paired/1)
+  def captured_by_full_name(x), do: Enum.map([x], &__MODULE__.paired/1)
+  def captured_and_left(x), do: {is_function(&__MODULE__.paired/1, 1), x}
+  def applied_by_name(x), do: apply(__MODULE__, :by_short_name, [x])
+  def applied_to_private(x), do: apply(__MODULE__, :paired, [x])
+  def applied_function(x), do: apply(&paired/1, [x])
+  def applied_with_too_many(x), do: apply(&paired/1, [x, x])
+
   def unused(x),
     do:
       (

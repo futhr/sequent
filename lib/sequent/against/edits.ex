@@ -180,8 +180,11 @@ defmodule Sequent.Against.Edits do
 
   # What a node does with its parts: a function that is called, or plain syntax. `nil` for everything that is not looked into.
   defp operator({{:., _, [module, name]}, _, arguments}, side, walk)
-       when is_atom(module) and is_atom(name),
-       do: called(walk, side, module, name, length(arguments))
+       when is_atom(module) and is_atom(name) do
+    if Program.absent?(walk.program, {side, module, name, length(arguments)}),
+      do: {:absent, module, name, length(arguments)},
+      else: called(walk, side, module, name, length(arguments))
+  end
 
   defp operator({name, _, arguments}, side, %{module: module} = walk) when is_atom(name) do
     cond do

@@ -165,6 +165,11 @@ Each of these was wrong in a prototype, or was tried on the VM because the docum
   still the division. Sequent does not ask for the version, because others may run the code with an older one. One case is
   left out: a claim about a private function that the whole module only ever calls with that zero.
 
+- **SQ03-R37** `Shop.price(x)` only reaches a public function. If `price/1` is private, the call fails, also when it stands in
+  `Shop` itself, and also through `&Shop.price/1` and `apply(Shop, :price, [x])`. The compiler only warns. So such a call is
+  read as a failure. When two versions are compared, a function that became private has changed for every caller that
+  names its module. Found by a review: before, such a call was read as if it worked.
+
 Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
 of [SQ.06](SQ.06-soundness-gates-and-trust.md).
 
@@ -212,6 +217,7 @@ The first release aims at about 120.
 | SQ03-T19 | The attack laws of R.07 | R1 R7 R8 R10 R15 R19 R26 |
 | SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
 | SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
+| SQ03-T22 | A private function called by its short name, by its full name, through `&` and through `apply`, compared with the VM. Two versions, of which the second makes a function private: every caller from outside is found | R37 |
 
 ## Sources
 

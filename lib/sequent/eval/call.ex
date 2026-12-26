@@ -99,7 +99,17 @@ defmodule Sequent.Eval.Call do
   @deepest_recursion 400
   @changes_of_kind 2
 
-  @doc "Calls a function by its name. `side` is the side of the code that makes the call."
+  @doc "Calls a function whose module is named in the code. That does not reach a private one."
+  @spec remote(State.t(), Program.function_id(), [Value.t()]) :: Eval.result()
+  def remote(state, {_, module, name, arity} = function, arguments) do
+    if Program.absent?(state.program, function),
+      do: never(state, {:absent, {module, name, arity}}),
+      else: named(state, function, arguments)
+  end
+
+  @doc """
+  Calls a function by its name, whether it is public or not. `side` is the side of the code that makes the call.
+  """
   @spec named(State.t(), Program.function_id(), [Value.t()]) :: Eval.result()
   def named(%State{raised: true} = state, _, _), do: {State.nothing(), state}
 
@@ -280,6 +290,10 @@ defmodule Sequent.Eval.Call do
       else: never(state, :wrong_arity)
   end
 
+  def value(state, %Value{known: {:function, {:absent, {_, _, arity} = function}}}, arguments) do
+    never(state, if(arity == length(arguments), do: {:absent, function}, else: :wrong_arity))
+  end
+
   # A function that a law speaks about in general.
   def value(state, %Value{known: {:function, {:given, types, result}}} = function, arguments) do
     if length(types) == length(arguments) do
@@ -334,7 +348,7 @@ defmodule Sequent.Eval.Call do
   @spec on_module(State.t(), Value.t(), atom(), [Value.t()]) :: Eval.result()
   def on_module(state, %Value{known: {:literal, module}}, name, arguments)
       when is_atom(module) and module not in [nil, true, false] do
-    named(state, {state.side, module, name, length(arguments)}, arguments)
+    remote(state, {state.side, module, name, length(arguments)}, arguments)
   end
 
   # No module can be called `nil`, `true` or `false`: the numbers 0 to 2 in `Sequent.State`.

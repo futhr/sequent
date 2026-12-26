@@ -11,6 +11,7 @@ defmodule Sequent.Primitives do
   """
 
   alias Sequent.Eval
+  alias Sequent.Eval.Call
   alias Sequent.Primitives.Lists
   alias Sequent.Primitives.Maps
   alias Sequent.Primitives.Neutral
@@ -65,6 +66,19 @@ defmodule Sequent.Primitives do
 
   def call(state, {String.Chars, :to_string, 1}, [value]), do: to_string(state, value)
   def call(_, _, _), do: nil
+
+  # `apply(Module, :name, [a, b])` is an ordinary call when all of this is known.
+  defp erlang(state, :apply, 3, [module, name, list]) do
+    with {:literal, name} when is_atom(name) <- name.known,
+         arguments when arguments != nil <- Value.elements(list),
+         do: Call.on_module(state, module, name, arguments),
+         else: (_ -> nil)
+  end
+
+  defp erlang(state, :apply, 2, [function, list]) do
+    with arguments when arguments != nil <- Value.elements(list),
+         do: Call.value(state, function, arguments)
+  end
 
   # -- Arithmetic --------------------------------------------------------------------------------
 

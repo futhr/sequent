@@ -223,6 +223,27 @@ defmodule Sequent.AgainstTest do
     assert run.(1, 2) == {[:outside_erlang], :unknown}
   end
 
+  test "a call from outside notices that a function is no longer public" do
+    old = """
+    defmodule Inner do
+      def twice(x), do: {x, x}
+      def shown(x), do: twice(x)
+    end
+
+    defmodule Outer do
+      def call(x), do: Inner.twice(x)
+      def hand_on(list), do: Enum.map(list, &Inner.twice/1)
+      def ask(x), do: Inner.shown(x)
+    end
+    """
+
+    new = String.replace(old, "def twice", "defp twice")
+
+    assert [{:call, :unknown, _}, {:hand_on, verdict, _}] = Enum.sort(verdicts(old, new))
+    assert verdict in [:unknown, :proved_if]
+    assert verdicts(new, new) == []
+  end
+
   test "functions that a macro wrote are compared like all others" do
     old = "defmodule Written do def __schema__(:fields), do: [:a] end"
     new = "defmodule Written do def __schema__(:fields), do: [:a, :b] end"

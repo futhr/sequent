@@ -22,13 +22,14 @@ defmodule Sequent.Against.Changes do
   def list(program) do
     {new, old} = {functions(program, :new), functions(program, :old)}
     both = MapSet.intersection(new, old)
-    exported = fn side, set -> Enum.filter(set, &exported?(program, side, &1)) end
+    [now, before] = for side <- [:new, :old], do: exported(program, side)
 
     %{
       edited:
         both |> Enum.filter(&Identity.edited?(program, &1)) |> without_builders() |> Enum.sort(),
-      added: :new |> exported.(MapSet.difference(new, old)) |> Enum.sort(),
-      removed: :old |> exported.(MapSet.difference(old, new)) |> Enum.sort(),
+      # For everybody outside of its module, a function that became private is gone.
+      added: now |> MapSet.difference(before) |> Enum.sort(),
+      removed: before |> MapSet.difference(now) |> Enum.sort(),
       specs: both |> Enum.filter(&spec_changed?(program, &1)) |> Enum.sort(),
       unreadable: Enum.filter(Program.modules(program, :new), &unreadable?(program, &1))
     }
@@ -69,8 +70,12 @@ defmodule Sequent.Against.Changes do
         do: {module, name, arity}
   end
 
-  defp exported?(program, side, {module, name, arity}),
-    do: MapSet.member?(Program.exports(program, side, module), {name, arity})
+  defp exported(program, side) do
+    for {module, name, arity} = function <- functions(program, side),
+        MapSet.member?(Program.exports(program, side, module), {name, arity}),
+        into: MapSet.new(),
+        do: function
+  end
 
   defp spec_changed?(program, {module, name, arity}) do
     [new, old] =

@@ -160,6 +160,7 @@ defmodule Sequent.Message do
   def site({:unknown_call, function}), do: "#{function(function)} may raise"
   def site({:unknown, what}), do: "#{part(what)} may raise"
   def site({:raises, function}), do: "#{function(function)} raises"
+  def site({:absent, function}), do: "there is no public function #{function(function)}"
 
   def site({:callee_requires, function}),
     do: "the @requires of #{function(function)} may not hold"

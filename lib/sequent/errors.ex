@@ -28,6 +28,7 @@ defmodule Sequent.Errors do
   def of(%{reason: {:no_clause, {_, _, _}}}), do: FunctionClauseError
   def of(%{reason: {:no_clause, form}}), do: @clauses[form]
   def of(%{reason: :no_match}), do: MatchError
+  def of(%{reason: {:absent, _}}), do: UndefinedFunctionError
   def of(%{reason: {:no_key, _}}), do: KeyError
 
   def of(%{reason: {:arithmetic, name}}) when name in [:+, :-, :*, :/, :div, :rem],

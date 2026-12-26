@@ -78,7 +78,7 @@ end still ends. `same` therefore means "same, if both end".
 - **SQ13-R10** Struct defaults and module attributes are part of the text of whatever uses them. A `@spec`
   is not: it is compared apart, and a change is listed as "the `@spec` changed".
 - **SQ13-R11** Added and removed functions are listed. A public function that was removed is reported as
-  `different`, with "no longer exists" in place of an input. A module that changed and has no readable
+  `different`, with "no longer exists" in place of an input. One that became private is "no longer public". A module that changed and has no readable
   Elixir code is `open`. A call into it is never taken to be the same in both versions.
 
 ### How it is shown

@@ -133,6 +133,7 @@ defmodule Sequent.Eval.Handed do
   end
 
   defp parts({:function, {:given, _, _}}), do: []
+  defp parts({:function, {:absent, _}}), do: []
   defp parts({:function, _}), do: :itself
   defp parts({:either, _, yes, no}), do: [yes, no]
   defp parts({:tuple, parts}), do: parts

@@ -43,12 +43,13 @@ defmodule Sequent.Value do
   @type t :: %__MODULE__{term: Term.t(), known: known()}
 
   @typedoc """
-  An anonymous function with the variables it took along and the function it is written in, a named one, or any pure
-  function with these types.
+  An anonymous function with the variables it took along and the function it is written in, a named one, one with a name that
+  does not exist, or any pure function with these types.
   """
   @type function_value ::
           {:fn, clauses :: [Macro.t()], variables :: map(), written_in :: Program.function_id()}
           | {:capture, Program.function_id()}
+          | {:absent, mfa()}
           | {:given, [Sequent.Types.Form.typed()], Sequent.Types.Form.typed()}
 
   @doc "A value about which only its term is known."

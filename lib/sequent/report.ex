@@ -82,12 +82,13 @@ defmodule Sequent.Report do
 
   defp removed(program, {module, name, arity} = function) do
     [{meta, _, _, _} | _] = Program.clauses(program, {:old, module, name, arity})
+    still_there? = Program.defined?(program, {:new, module, name, arity})
 
     entry(
       :different,
       Message.function(function),
       {Program.file(program, :old, module), meta[:line]},
-      ["no longer exists"]
+      [if(still_there?, do: "is no longer public", else: "no longer exists")]
     )
   end
 
