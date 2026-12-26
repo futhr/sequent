@@ -6,6 +6,7 @@ defmodule Sequent.Trial do
   that was found once is found again.
   """
 
+  alias Sequent.Contract
   alias Sequent.Generate
   alias Sequent.Peer
   alias Sequent.Program
@@ -46,7 +47,8 @@ defmodule Sequent.Trial do
     literals = Generate.literals(program, function)
     options = [seed: {module, name, arity}, count: count, literals: literals]
 
-    with true <- MapSet.member?(Program.exports(program, side, module), {name, arity}),
+    with [] <- Contract.of(program, function, :requires),
+         true <- MapSet.member?(Program.exports(program, side, module), {name, arity}),
          true <- Purity.pure?(program, function),
          {:ok, inputs} <- Generate.values(program, types, options) do
       call = calls({module, name, arity}, peer)

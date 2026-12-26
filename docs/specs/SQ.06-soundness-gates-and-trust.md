@@ -45,7 +45,8 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 - **SQ06-R6** Every claim is proved together with "this expression returns". That includes values
   that are computed and not used.
 - **SQ06-R7** The condition for a call covers its arguments, the callee's `@requires`, and whether the
-  callee returns.
+  callee returns. When the program runs, a call that breaks a `@requires` raises nothing. The claim
+  still fails there, and no `rescue` around the call makes up for it.
 - **SQ06-R8** Calls to a function with `@requires` from a caller that is not checked are listed in the
   summary.
 
@@ -86,6 +87,12 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   when every function that it calls counts already. `@spec`s are settled the other way, by the
   largest set that supports itself. That is allowed because a `@spec` says only what is true when a
   function returns. For the same reason, no `@spec` may be settled with the help of an ending.
+- **SQ06-R19** What a function `@ensures` may be used in the proof of another claim. That is settled
+  from the bottom up too, so contracts that lean on each other support nothing. A function never
+  helps with its own `@ensures`, except as a smaller instance in an induction.
+- **SQ06-R20** Everything that is said about a function with `@requires` is said only for arguments that
+  pass it: that it returns, what its `@spec` promises, and what it ensures. A comparison of two
+  versions leaves contracts out, because it is about what the code does.
 
 ## Trusted parts
 
@@ -150,6 +157,7 @@ to break it, and what they find joins the set.
 | SQ06-T8 | `@trusted` and an unknown `@spec` give `proved_if`; a refuted `@spec` is not used | R15 |
 | SQ06-T9 | Planted bugs are refuted, or reported as not covered | R17 |
 | SQ06-T10 | All attack laws of R.07 | R4 R6 R7 R12 |
+| SQ06-T11 | Callers that break a `@requires`, one of them inside a `rescue`; contracts that call themselves or each other; claims about a function outside of its `@requires` | R7 R19 R20 |
 
 ## Sources
 

@@ -13,9 +13,12 @@ defmodule Sequent.Eval.Call do
 
   Reading a callee has a budget. When that is used up, everything that was learned in between is dropped and
   the call is left unknown.
+
+  Before all that comes the `@requires` of the function. A call that may break it is a place where the claim may fail.
   """
 
   alias Sequent.Calls
+  alias Sequent.Contract
   alias Sequent.Eval
   alias Sequent.Identity
   alias Sequent.Library
@@ -94,7 +97,13 @@ defmodule Sequent.Eval.Call do
 
   def named(state, {side, module, name, arity}, arguments) do
     function = {Program.side_of(state.program, side, module), module, name, arity}
+    {allowed, state} = allowed(state, function, arguments)
+    reason = {:callee_requires, {module, name, arity}}
+    state = State.raise_if(state, Term.negate(allowed), reason)
+    if state.raised == true, do: {State.nothing(), state}, else: call(state, function, arguments)
+  end
 
+  defp call(state, function, arguments) do
     with :no <- assumed(state, function, arguments),
          :no <- computed(state, function, arguments),
          :no <- equation(state, function, arguments),
@@ -102,6 +111,60 @@ defmodule Sequent.Eval.Call do
          :no <- code(state, function, arguments) do
       unknown(state, function, arguments)
     end
+  end
+
+  @doc "The condition that a function's `@requires` holds for these arguments."
+  @spec allowed(State.t(), Program.function_id(), [Value.t()]) :: {Term.t(), State.t()}
+  def allowed(state, {_, module, name, arity} = function, arguments) do
+    conditions =
+      if Program.own?(state.program, module),
+        do: Contract.of(state.program, function, :requires),
+        else: []
+
+    all_true(
+      state,
+      Enum.map(conditions, & &1.function),
+      arguments,
+      {:call, {module, name, arity}}
+    )
+  end
+
+  @doc """
+  The condition that each of some functions returns exactly `true` for these arguments. `what` is named when that is not
+  followed.
+  """
+  @spec all_true(State.t(), [Program.function_id()], [Value.t()], term()) :: {Term.t(), State.t()}
+  def all_true(state, [], _, _), do: {true, state}
+
+  def all_true(state, functions, arguments, what) do
+    key = {functions, Enum.map(arguments, & &1.term)}
+
+    case state.equations.conditions do
+      %{^key => holds} ->
+        {holds, state}
+
+      _ ->
+        {holds, state} =
+          if Enum.any?(state.stack, &(&1.function in functions)),
+            # A condition that asks for itself.
+            do: State.unknown_condition(state, what),
+            else: read_conditions(state, functions, arguments)
+
+        {holds, state} = State.name(state, holds, :Bool)
+        {holds, put_in(state.equations.conditions[key], holds)}
+    end
+  end
+
+  defp read_conditions(state, functions, arguments) do
+    {yes, state} = State.literal(state, true)
+
+    {conditions, state} =
+      Enum.map_reduce(functions, state, fn function, state ->
+        {value, raised, state} = State.apart(state, &read(&1, function, arguments))
+        {Term.all([Term.negate(raised), Value.same(value, yes)]), state}
+      end)
+
+    {Term.all(conditions), state}
   end
 
   @doc "Calls a function that is held in a value."
@@ -662,6 +725,9 @@ defmodule Sequent.Eval.Call do
         %{state | trusted: MapSet.put(state.trusted, function)}
         |> spec_facts(function, signatures, arguments, {value, raises})
         |> then(fn {value, state} -> {value, returning(state, function, arguments, raises)} end)
+        |> then(fn {value, state} ->
+          {value, ensured(state, function, arguments, value, raises)}
+        end)
     end
   end
 
@@ -685,12 +751,55 @@ defmodule Sequent.Eval.Call do
       |> Program.signatures(function)
       |> Enum.reduce(state, fn {types, _, bounds}, state ->
         {fits, state} = arguments_fit(state, types, arguments, Form.scope(side, module, bounds))
-        State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))
+        {allowed, state} = allowed(state, function, arguments)
+
+        State.fact(
+          state,
+          Term.any([Term.negate(fits), Term.negate(allowed), Term.negate(raises)])
+        )
       end)
     else
       state
     end
   end
+
+  # What a function ensures. The expression may call other functions, and what those ensure is not looked at.
+  defp ensured(state, function, arguments, value, raises) do
+    conditions =
+      if state.settings.trust_ensures and function not in state.settings.distrusted_ensures and
+           not (state.stack |> Enum.drop(-1) |> Enum.any?(&contract?/1)),
+         do: Contract.of(state.program, function, :ensures),
+         else: []
+
+    if conditions == [] do
+      state
+    else
+      ensured = [function | List.delete(state.equations.ensured, function)]
+      state = put_in(state.equations.ensured, ensured)
+      {allowed, state} = allowed(state, function, arguments)
+
+      {fits, state} =
+        state.program
+        |> Program.signatures(function)
+        |> Enum.map_reduce(state, fn {types, _, bounds}, state ->
+          scope = Form.scope(elem(function, 0), elem(function, 1), bounds)
+          arguments_fit(state, types, arguments, scope)
+        end)
+
+      arguments = Enum.concat(arguments, [value])
+      functions = Enum.map(conditions, & &1.function)
+      {holds, state} = all_true(state, functions, arguments, {:call, mfa(function)})
+
+      State.fact(
+        state,
+        Term.any([Term.negate(allowed), Term.negate(Term.any(fits)), raises, holds])
+      )
+    end
+  end
+
+  # The last on the stack is the claim that is being asked about.
+  defp contract?(frame), do: frame.function |> elem(2) |> Contract.kept?()
+  defp mfa({_, module, name, arity}), do: {module, name, arity}
 
   defp given?(state, function, arguments) do
     state.program
@@ -705,11 +814,14 @@ defmodule Sequent.Eval.Call do
     end)
   end
 
-  defp spec_facts(state, {side, module, _, _}, signatures, arguments, {value, raises}) do
+  defp spec_facts(state, {side, module, _, _} = function, signatures, arguments, {value, raises}) do
+    {allowed, state} = allowed(state, function, arguments)
+
     {fits, state} =
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
         {fits, state} = arguments_fit(state, types, arguments, scope)
+        fits = Term.all([allowed, fits])
         {returns, state} = Types.assume(state, {result, scope}, value)
         {fits, State.fact(state, Term.any([raises, Term.negate(fits), returns]))}
       end)

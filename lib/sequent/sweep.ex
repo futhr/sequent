@@ -243,6 +243,26 @@ defmodule Sequent.Sweep do
     {arguments, state} =
       Enum.map_reduce(types, state, fn type, state -> Types.input(state, {type, scope}) end)
 
+    {allowed, state} = Call.allowed(state, function, arguments)
+    {empty?, session} = Claim.empty?(session, state, allowed)
+
+    if empty? do
+      {both(function, :empty_requires, nil), session}
+    else
+      state |> State.fact(allowed) |> ask_read(function, arguments, {result, scope}, session)
+    end
+  catch
+    {:sequent, :out_of_fuel} -> {both(function, :budget, :reading), session}
+  end
+
+  defp both(function, kind, detail) do
+    Map.new([:never_raises, :keeps_spec], fn claim ->
+      {claim,
+       %Answer{claim: claim(claim, function), verdict: :unknown, kind: kind, detail: detail}}
+    end)
+  end
+
+  defp ask_read(state, function, arguments, {result, scope}, session) do
     {value, state} = Call.read(state, function, arguments)
     {returns, session} = Claim.returns(session, state, claim(:never_raises, function))
     {fits, unchecked, state} = Types.goal(state, {result, scope}, value)
@@ -256,12 +276,6 @@ defmodule Sequent.Sweep do
         else: kept
 
     {%{never_raises: returns, keeps_spec: kept}, session}
-  catch
-    {:sequent, :out_of_fuel} ->
-      answer =
-        &%Answer{claim: claim(&1, function), verdict: :unknown, kind: :budget, detail: :reading}
-
-      {%{never_raises: answer.(:never_raises), keeps_spec: answer.(:keeps_spec)}, session}
   end
 
   # -- Running it --------------------------------------------------------------------------------

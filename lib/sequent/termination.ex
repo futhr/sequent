@@ -12,8 +12,8 @@ defmodule Sequent.Termination do
 
     * **Other functions of the project return.** At the end, a function counts only if all functions that it leans on
       count already. Two functions that lean on each other never do.
-    * **A smaller call of the function itself returns.** This is said only for arguments that fit the `@spec` and whose
-      measure is smaller, but not below zero. There is no endless way down from any number, so each call comes to an end.
+    * **A smaller call of the function itself returns.** This is said only for arguments that fit the `@spec`, that pass
+      `@requires`, and whose measure is smaller, but not below zero. There is no endless way down from any number, so each call comes to an end.
       All calls are compared by one and the same measure. With one measure for each of two calls, a function could go
       down by the first and up again by the second.
 
@@ -113,7 +113,8 @@ defmodule Sequent.Termination do
         {Types.given(value, {type, scope}), state}
       end)
 
-    {_, state} = Call.read(state, function, arguments)
+    {allowed, state} = Call.allowed(state, function, arguments)
+    {_, state} = state |> State.fact(allowed) |> Call.read(function, arguments)
 
     case for %{function: ^function} = call <- state.calls, do: call do
       [] ->
@@ -122,7 +123,10 @@ defmodule Sequent.Termination do
       own ->
         program
         |> Measure.candidates(Enum.map(types, &{&1, scope}), changing(arguments, own))
-        |> first(session, &returns(&2, smaller(state, {types, scope}, arguments, own, &1)))
+        |> first(
+          session,
+          &returns(&2, smaller(state, {function, types, scope}, arguments, own, &1))
+        )
     end
   end
 
@@ -147,13 +151,14 @@ defmodule Sequent.Termination do
   end
 
   # What is known about the calls of a function to itself, if this measure is the right one.
-  defp smaller(state, {types, scope}, arguments, calls, measure) do
+  defp smaller(state, {function, types, scope}, arguments, calls, measure) do
     {whole, state} = Measure.of(state, measure, arguments)
 
     Enum.reduce(calls, state, fn call, state ->
       {part, state} = Measure.of(state, measure, call.arguments)
       {fits, state} = Call.arguments_fit(state, types, call.arguments, scope)
-      smaller = Term.all([fits, {:>=, [part, 0]}, {:<, [part, whole]}])
+      {allowed, state} = Call.allowed(state, function, call.arguments)
+      smaller = Term.all([fits, allowed, {:>=, [part, 0]}, {:<, [part, whole]}])
       State.fact(state, Term.any([Term.negate(smaller), Term.negate(call.raises)]))
     end)
   end
@@ -173,6 +178,8 @@ defmodule Sequent.Termination do
 
   @doc "The answer about a function that was found to return."
   @spec settled(Answer.t()) :: Answer.t()
+  def settled(%Answer{kind: :empty_requires} = answer), do: answer
+
   def settled(%Answer{verdict: verdict} = answer) when verdict in [:refuted, :proved], do: answer
 
   def settled(%Answer{claim: {:never_raises, _}} = answer),

@@ -7,7 +7,8 @@ defmodule Sequent.Eval.Try do
   the program built itself. Everything else about a failure is unknown, but the same failure gives the same
   three values.
 
-  A call that is not understood may also run forever. No handler ends that, so then the whole `try` does not return.
+  A call that is not understood may also run forever. No handler ends that, so then the whole `try` does not return. A call
+  that breaks the `@requires` of what it calls is not ended by a handler either.
   """
 
   alias Sequent.Eval
@@ -32,7 +33,7 @@ defmodule Sequent.Eval.Try do
     # With handlers, the failure of the body is over. Without them, it goes on.
     after_body =
       if handled?,
-        do: endless(%{body | raised: state.raised, sites: state.sites}, sites),
+        do: lasting(%{body | raised: state.raised, sites: state.sites}, sites),
         else: %{body | raised: Term.any([state.raised, body.raised])}
 
     {value, done} =
@@ -46,21 +47,34 @@ defmodule Sequent.Eval.Try do
     if options[:after], do: finally(done, value, options[:after], earlier), else: {value, done}
   end
 
-  defp endless(state, sites) do
+  # What goes wrong in the body and is not over when it is handled.
+  defp lasting(state, sites) do
     sites
     |> Enum.reverse()
-    |> Enum.filter(&State.unknown_reason?(&1.reason))
     |> Enum.reduce(state, fn site, state ->
-      {endless, state} = State.endless(state, site.cause)
-      # The place is the call, not the `try` around it.
-      case State.raise_if(state, Term.all([site.when, endless]), site.reason) do
-        %{sites: [added | earlier]} = after_call when earlier == state.sites ->
-          %{after_call | sites: [%{added | at: site.at, cause: site.cause} | earlier]}
+      cond do
+        State.broken_contract?(site.reason) ->
+          again(state, site, site.when)
 
-        after_call ->
-          after_call
+        State.unknown_reason?(site.reason) ->
+          {endless, state} = State.endless(state, site.cause)
+          again(state, site, Term.all([site.when, endless]))
+
+        true ->
+          state
       end
     end)
+  end
+
+  # The place is the call, not the `try` around it.
+  defp again(state, site, condition) do
+    case State.raise_if(state, condition, site.reason) do
+      %{sites: [added | earlier]} = after_call when earlier == state.sites ->
+        %{after_call | sites: [%{added | at: site.at, cause: site.cause} | earlier]}
+
+      after_call ->
+        after_call
+    end
   end
 
   defp otherwise(state, nil, value), do: {value, state}

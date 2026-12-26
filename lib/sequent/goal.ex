@@ -116,16 +116,10 @@ defmodule Sequent.Goal do
   @doc "Reads the claim for some values. Nothing that it does is part of what the state goes through."
   @spec read(State.t(), t(), [Value.t()]) :: {reading(), State.t()}
   def read(state, goal, values) do
-    {given, state} =
-      Enum.map_reduce(goal.requires, state, fn condition, state ->
-        {value, raised, state} = State.apart(state, &Call.read(&1, condition, values))
-        {holds, state} = true?(state, value)
-        {Term.all([Term.negate(raised), holds]), state}
-      end)
-
+    {given, state} = Call.all_true(state, goal.requires, values, :requires)
     {value, raised, state} = State.apart(state, &body(&1, goal, values))
-    {holds, state} = true?(state, value)
-    {%{given: Term.all(given), returns: Term.negate(raised), holds: holds}, state}
+    {yes, state} = State.literal(state, true)
+    {%{given: given, returns: Term.negate(raised), holds: Value.same(value, yes)}, state}
   end
 
   defp body(state, %{function: nil} = goal, values),
@@ -142,9 +136,4 @@ defmodule Sequent.Goal do
   @doc "The condition that these values have the types of the variables. It can be false for some that do."
   @spec fits(State.t(), t(), [Value.t()]) :: {Term.t(), State.t()}
   def fits(state, goal, values), do: Call.fits(state, goal.types, values)
-
-  defp true?(state, value) do
-    {yes, state} = State.literal(state, true)
-    {Value.same(value, yes), state}
-  end
 end

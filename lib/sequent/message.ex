@@ -101,6 +101,9 @@ defmodule Sequent.Message do
   def site({:unknown, what}), do: "#{part(what)} may raise"
   def site({:raises, function}), do: "#{function(function)} raises"
 
+  def site({:callee_requires, function}),
+    do: "the @requires of #{function(function)} may not hold"
+
   def site({:bad_argument, function}),
     do: "#{function(function)} gets an argument that it does not accept"
 
@@ -139,6 +142,7 @@ defmodule Sequent.Message do
   """
   @spec assumption(Sequent.Answer.assumption()) :: String.t()
   def assumption({:spec, function}), do: "#{function(function)} keeps its @spec"
+  def assumption({:ensures, function}), do: "#{function(function)} keeps its @ensures"
   def assumption({:same, function}), do: "#{function(function)} behaves as before"
   def assumption({:returns, {_, _, _} = function, _}), do: "#{function(function)} returns"
   def assumption({:returns, what, _}), do: "#{part(what)} returns"

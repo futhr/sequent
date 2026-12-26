@@ -57,7 +57,7 @@ defmodule Sequent.State do
     made: [],
     too_big: MapSet.new(),
     types: %{unchecked: [], parts: 0, open: [], opened: MapSet.new(), members: %{}},
-    equations: %{split: MapSet.new(), read: %{}, unfolded: []}
+    equations: %{split: MapSet.new(), read: %{}, unfolded: [], conditions: %{}, ensured: []}
   ]
 
   @typedoc """
@@ -111,8 +111,9 @@ defmodule Sequent.State do
     * `ends`, `calls` - the functions that were taken to return, and the calls of project functions that were not followed;
     * `types` - what `Sequent.Types` notes: parts of a type that were not understood, how many may still be read, the types
       that are being read, and the values of which a type is known;
-    * `equations` - the values that may be split into their shapes, the calls whose equation is there already, and for
-      each of them the calls that the function makes to itself.
+    * `equations` - the values that may be split into their shapes, the calls whose equation is there already, for each
+      of them the calls that the function makes to itself, what `@requires` says about the arguments of a call, and the
+      functions whose `@ensures` was believed.
   """
   @type t :: %__MODULE__{}
 
@@ -123,8 +124,10 @@ defmodule Sequent.State do
     assume: :nothing,
     trust_specs: false,
     trust_ends: false,
+    trust_ensures: false,
     distrusted_specs: [],
     distrusted_ends: [],
+    distrusted_ensures: [],
     equations: false,
     read_packages: true
   }
@@ -141,7 +144,8 @@ defmodule Sequent.State do
     * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
     * `:trust_specs` - is a `@spec` of the project believed?
     * `:trust_ends` - is a function of the project taken to return for all arguments that its `@spec` allows?
-    * `:distrusted_specs`, `:distrusted_ends` - functions for which the last two are not done;
+    * `:trust_ensures` - is a function of the project taken to keep its `@ensures`?
+    * `:distrusted_specs`, `:distrusted_ends`, `:distrusted_ensures` - functions for which these three are not done;
     * `:equations` - is a recursive function an unknown with equations, as a proof by induction needs it?
     * `:read_packages` - is the code of functions outside of the project read, when they have no model?
   """
@@ -709,6 +713,16 @@ defmodule Sequent.State do
   @spec unknown_reason?(term()) :: boolean()
   def unknown_reason?({kind, _}), do: kind in [:unknown, :unknown_call]
   def unknown_reason?(_), do: false
+
+  @doc """
+  Is this a call that breaks the `@requires` of what it calls?
+
+  Nothing is raised there when the program runs. Everything after such a call is outside of what was agreed, so the claim
+  fails at this place, and no `rescue` can make up for it.
+  """
+  @spec broken_contract?(term()) :: boolean()
+  def broken_contract?({:callee_requires, _}), do: true
+  def broken_contract?(_), do: false
 
   @doc """
   The condition that something unknown runs forever, given the condition that it does not return.

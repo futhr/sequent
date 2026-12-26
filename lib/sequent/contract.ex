@@ -66,8 +66,14 @@ defmodule Sequent.Contract do
     Enum.sort_by(found, &{&1.line, &1.kind, &1.index})
   end
 
-  @doc "The contracts of one kind that a function has."
+  @doc """
+  The contracts of one kind that a function has.
+
+  While two versions are compared there are none. That comparison is about what the code does, and a contract does nothing.
+  """
   @spec of(Program.t(), Program.function_id(), kind()) :: [t()]
+  def of(%Program{versions: %{old: [_ | _]}}, _, _), do: []
+
   def of(program, {_, module, name, arity}, kind) do
     by_function =
       Program.remember(program, {:contracts, module}, fn ->

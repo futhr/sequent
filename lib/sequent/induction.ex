@@ -29,10 +29,11 @@ defmodule Sequent.Induction do
   @type way :: :direct | {:induction, tuple()}
 
   @doc """
-  Looks for a proof. Gives the way that worked, and the state that was read for it.
+  Looks for a proof. Gives the way that worked, and the state that was read for it. When no values pass `requires`, there is
+  nothing to prove, and that is said instead.
   """
   @spec prove(Program.t(), Goal.t(), Claim.session(), keyword()) ::
-          {{:proved, way(), State.t()} | {:open, State.t() | nil}, Claim.session()}
+          {{:proved, way(), State.t()} | {:open, State.t() | nil} | :empty, Claim.session()}
   def prove(program, goal, session, opts \\ []) do
     strict = Goal.strict(goal)
     stronger = strict || goal
@@ -47,6 +48,7 @@ defmodule Sequent.Induction do
     Enum.reduce_while(steps, {{:open, nil}, session}, fn step, {_, session} ->
       case step.(session) do
         {{:proved, _, _}, _} = done -> {:halt, done}
+        {:empty, _} = done -> {:halt, done}
         other -> {:cont, other}
       end
     end)
@@ -55,14 +57,27 @@ defmodule Sequent.Induction do
   end
 
   defp start(program, goal, opts) do
-    settings = [trust_specs: true, trust_ends: true, equations: true, fuel: @fuel]
-    program |> State.new(Keyword.merge(settings, opts)) |> Goal.variables(goal)
+    # A function never helps with what it ensures itself.
+    distrusted = List.wrap(goal.function) ++ Keyword.get(opts, :distrusted_ensures, [])
+
+    settings = [
+      trust_specs: true,
+      trust_ends: true,
+      trust_ensures: true,
+      equations: true,
+      fuel: @fuel
+    ]
+
+    program
+    |> State.new(settings |> Keyword.merge(opts) |> Keyword.put(:distrusted_ensures, distrusted))
+    |> Goal.variables(goal)
   end
 
   defp direct(program, goal, session, opts) do
     {variables, state} = start(program, goal, opts)
     {reading, state} = Goal.read(state, goal, variables)
-    ask(session, state, reading, :direct)
+    {empty?, session} = Claim.empty?(session, state, reading.given)
+    if empty?, do: {:empty, session}, else: ask(session, state, reading, :direct)
   end
 
   # `depth` says how often a loop is followed from a variable: into its parts, and into the parts of those.

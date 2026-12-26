@@ -132,9 +132,23 @@ defmodule Sequent.Claim do
       outcome == :budget ->
         {%{answer | verdict: :unknown, kind: :budget}, session}
 
+      Enum.all?(own, &State.broken_contract?(&1.reason)) ->
+        {%{answer | verdict: :unknown, kind: :callee_requires}, session}
+
       true ->
         {%{answer | verdict: :unknown, kind: :open}, session}
     end
+  end
+
+  @doc """
+  Can it be shown that no input passes a condition? Then a claim about those that do says nothing.
+  """
+  @spec empty?(session(), State.t(), Term.t()) :: {boolean(), session()}
+  def empty?(session, _, true), do: {false, session}
+
+  def empty?(session, state, given) do
+    {outcome, session} = holds(session, state, Term.negate(given))
+    {outcome == :proved, session}
   end
 
   # The same place can be reached on several ways through the program.

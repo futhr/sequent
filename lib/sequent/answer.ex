@@ -63,12 +63,14 @@ defmodule Sequent.Answer do
 
     * `{:returns, what, position}` - this call returns;
     * `{:spec, function}` - this function keeps its `@spec`;
+    * `{:ensures, function}` - this function keeps its `@ensures`;
     * `{:same, function}` - this function behaves as it did in the earlier version;
     * `{:walk, function, position}` - walking the value has no effects.
   """
   @type assumption ::
           {:returns, term(), State.position() | nil}
           | {:spec, mfa()}
+          | {:ensures, mfa()}
           | {:same, mfa()}
           | {:walk, term(), State.position()}
 
