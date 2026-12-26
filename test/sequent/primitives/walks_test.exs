@@ -285,7 +285,7 @@ defmodule Sequent.Primitives.WalksTest do
     assert open.("wrong", :keeps_spec, [:unknown]) == []
 
     counted = Enum.frequencies_by(verdicts, fn {{kind, _}, _, _} -> kind end)
-    assert %{"true" => 82, "raises" => 42, "wrong" => 34} = counted
+    assert %{"true" => 90, "raises" => 46, "wrong" => 38} = counted
 
     # The twins are what their names say. A run shows it.
     run = verdicts(runs: 400)

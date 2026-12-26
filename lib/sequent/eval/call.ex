@@ -64,8 +64,13 @@ defmodule Sequent.Eval.Call do
     URI,
     Version
   ]
-  # These do one thing to the map inside, see `Sequent.Primitives.Sets`.
+  # The first four choose which arguments of the longer form are left out: an order, or what to do with an empty list. The others do
+  # one thing to the map inside, see `Sequent.Primitives.Sets`.
   @read [
+    {Enum, :max, 2},
+    {Enum, :max_by, 3},
+    {Enum, :min, 2},
+    {Enum, :min_by, 3},
     {MapSet, :delete, 2},
     {MapSet, :equal?, 2},
     {MapSet, :member?, 2},

@@ -302,6 +302,32 @@ defmodule Sequent.Test.Walks do
   @spec raises_product_by([integer()]) :: integer()
   def raises_product_by(list), do: Enum.product_by(list, &div(12, &1))
 
+  # -- What to do with an empty list ---------------------------------------------------------------
+
+  @spec true_top([non_neg_integer()]) :: non_neg_integer()
+  def true_top(list), do: Enum.max(list, fn -> 0 end)
+
+  @spec wrong_top([integer()]) :: non_neg_integer()
+  def wrong_top(list), do: Enum.max(list, fn -> 0 end)
+
+  @spec wrong_top_of_none([pos_integer()]) :: pos_integer()
+  def wrong_top_of_none(list), do: Enum.max(list, fn -> 0 end)
+
+  @spec true_lowest([non_neg_integer()]) :: non_neg_integer() | nil
+  def true_lowest(list), do: Enum.min(list, fn -> nil end)
+
+  @spec raises_lowest([non_neg_integer()]) :: non_neg_integer()
+  def raises_lowest(list), do: Enum.min(list, &<=/2)
+
+  @spec true_dearest([item()]) :: item() | nil
+  def true_dearest(items), do: Enum.max_by(items, & &1.price, fn -> nil end)
+
+  @spec raises_dearest([item()]) :: item() | nil
+  def raises_dearest(items), do: Enum.max_by(items, &div(&1.price, &1.price), fn -> nil end)
+
+  @spec true_cheapest([item()]) :: item() | nil
+  def true_cheapest(items), do: Enum.min_by(items, & &1.price, fn -> nil end)
+
   # Nothing is left of the list, and still a function that takes the wrong number of arguments is not accepted.
   @spec raises_map_nothing([integer()]) :: [integer()]
   def raises_map_nothing(list), do: list |> nothing() |> Enum.map(fn -> 1 end)
