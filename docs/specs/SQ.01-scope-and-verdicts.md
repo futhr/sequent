@@ -183,7 +183,7 @@ flowchart LR
 | Module | Purpose | Spec |
 |--------|---------|------|
 | `Sequent` | `use Sequent`, and the functions behind the Mix task | SQ.02, SQ.09 |
-| `Sequent.Contract` | `@requires`, `@ensures`, `law`, `defghost` | SQ.02 |
+| `Sequent.Contract`, `.Attribute` | `@requires`, `@ensures`, `@trusted`, `law`, `defghost`: writing them down and finding them again | SQ.02 |
 | `Sequent.Reader` | Definitions, specs and types from a BEAM file | SQ.02 |
 | `Sequent.Twin` | The in-memory module in which contracts and private functions run | SQ.02 |
 | `Sequent.Library` | The allowed lists: pure functions, primitives, known effects | SQ.03 |

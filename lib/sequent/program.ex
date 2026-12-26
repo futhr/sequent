@@ -13,6 +13,7 @@ defmodule Sequent.Program do
   code path either, where a leftover from another build could be found.
   """
 
+  alias Sequent.Contract
   alias Sequent.Library
   alias Sequent.Reader
 
@@ -106,9 +107,13 @@ defmodule Sequent.Program do
     lookup(program, {:type, side, module, name})
   end
 
-  @doc "The names of all functions in a module, private ones included."
+  @doc "The names of all functions in a module, private ones included. Contracts are not among them."
   @spec functions(t(), side(), module()) :: [Reader.name()]
   def functions(program, side, module), do: info(program, side, module).functions
+
+  @doc "The names under which `Sequent.Contract` keeps what was written in a module."
+  @spec written(t(), module()) :: [Reader.name()]
+  def written(program, module), do: info(program, :new, module).written
 
   @doc "The names of the public functions in a module."
   @spec exports(t(), side(), module()) :: MapSet.t(Reader.name())
@@ -203,8 +208,12 @@ defmodule Sequent.Program do
         for({name, spec} <- read.specs, do: {{:spec, side, module, name}, spec}) ++
         for {name, type} <- read.types, do: {{:type, side, module, name}, type}
 
+    {written, functions} =
+      read.clauses |> Map.keys() |> Enum.sort() |> Enum.split_with(&Contract.kept?(elem(&1, 0)))
+
     info = %{
-      functions: read.clauses |> Map.keys() |> Enum.sort(),
+      functions: functions,
+      written: written,
       exports: read.exports,
       file: read.file,
       digest: read.digest,
@@ -217,7 +226,15 @@ defmodule Sequent.Program do
   end
 
   defp store_problem(program, side, module, problem) do
-    info = %{functions: [], exports: MapSet.new(), file: nil, digest: nil, problem: problem}
+    info = %{
+      functions: [],
+      written: [],
+      exports: MapSet.new(),
+      file: nil,
+      digest: nil,
+      problem: problem
+    }
+
     :ets.insert(program.table, {{:module, side, module}, info})
   end
 

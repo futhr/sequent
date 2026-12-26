@@ -53,14 +53,19 @@ If the second clause forgets to lower the limit, the answer is `refuted` with
 | `@covers "PAY-6"` | The requirement that the next claim comes from. Shown in messages and receipts |
 | `@example pick([3], 5)` | An allowed input, for when random ones rarely pass `@requires` |
 
-Two names exist only inside contracts and laws. `a ~> b` is "if `a` then `b`". `failed?(call)`
-is true when that call answered `{:error, _}` during the run:
+Two names exist only inside contracts and laws. `implies(a, b)` is "if `a`, then `b`", and does not
+look at `b` when `a` is false. `failed?(call)` is true when that call answered `{:error, _}` during
+the run. It comes after contracts and laws, together with the other rows that M4 adds:
 
 ```elixir
-@ensures failed?(Store.load(id)) ~> match?({:error, _}, result)
+@ensures implies(failed?(Store.load(id)), match?({:error, _}, result))
 ```
 
 That claim says that an error is never turned into an empty answer.
+
+An operator such as `a ~> b` would be shorter. Elixir reads it before `==`, `and` and `>`, though,
+so `x > 0 and y > 0 ~> z == 0` would mean something else without any warning. A claim that says
+something else than its author meant is the worst mistake a prover can help with.
 
 A module with `use Sequent` also gets two checks for each public function with a `@spec`: it
 never raises, and it keeps its `@spec`. `use Sequent, check: :contracts` turns these off.
@@ -107,7 +112,7 @@ end
 - **SQ02-R12** A law inside a module may call its private functions. A law in another module may
   call public ones only.
 - **SQ02-R13** `failed?/1` is accepted only in `@ensures`, and only on a call that the function can
-  make. `~>` and `failed?/1` are not available outside contracts and laws.
+  make. `implies/2` and `failed?/1` are not available outside contracts and laws.
 - **SQ02-R14** The dependency is used with `runtime: false`. A compiled module never refers to
   Sequent.
 

@@ -9,12 +9,15 @@ defmodule Sequent.Test.Versions do
   The modules are not left behind in the VM, so two versions can have the same names.
   """
   @spec compile(String.t()) :: [binary()]
-  def compile(source) do
+  def compile(source), do: source |> compile_with_messages() |> elem(0)
+
+  @doc "The same, with what the compiler had to say."
+  @spec compile_with_messages(String.t()) :: {[binary()], String.t()}
+  def compile_with_messages(source) do
     # `mix test` switches this off, and without it the code cannot be read back. It stays on, so that tests that run at
     # the same time do not get in each other's way.
     Code.put_compiler_option(:debug_info, true)
-    {binaries, _} = ExUnit.CaptureIO.with_io(:stderr, fn -> compile_all(source) end)
-    binaries
+    ExUnit.CaptureIO.with_io(:stderr, fn -> compile_all(source) end)
   end
 
   defp compile_all(source) do
