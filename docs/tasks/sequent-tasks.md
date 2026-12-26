@@ -44,8 +44,9 @@ of this repository.
 
 - [x] Name: Sequent. Licence: Apache-2.0.
 - [x] Every requirement has a test in its spec, and every open design question has an answer.
-- [ ] Mix project: formatter, Credo, Dialyzer, Doctor, dependency audits, ExDoc, `mix check`, changelog.
-- [ ] CI on Linux and macOS, on the oldest and the newest supported Elixir.
+- [x] Mix project: formatter, Credo, Dialyzer, Doctor, dependency audits, ExDoc, `mix check`, changelog.
+- [ ] CI on Linux and macOS, on the oldest and the newest supported Elixir. The workflow is written, and the tests pass by hand
+      with Elixir 1.18, 1.19 and 1.20 on macOS, and with 1.20 on Debian and Alpine. It has not run on GitHub yet.
 - [x] A check of the documents: links, requirement numbers, and test coverage of requirements.
 - [ ] Traps, attack laws and edits with a known answer in `test/`.
 

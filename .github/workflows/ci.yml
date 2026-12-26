@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MIX_ENV: test
+  # The solver and the checker are put here, so that they can be cached.
+  SEQUENT_CACHE: ${{ github.workspace }}/.engines
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Elixir ${{ matrix.elixir }}, OTP ${{ matrix.otp }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest and the newest supported pair, and what lies between them.
+          - { os: ubuntu-latest, elixir: "1.18", otp: "27" }
+          - { os: ubuntu-latest, elixir: "1.19", otp: "28" }
+          - { os: ubuntu-latest, elixir: "1.20", otp: "29" }
+          # An answer must not depend on the system.
+          - { os: ubuntu-24.04-arm, elixir: "1.20", otp: "29" }
+          - { os: macos-latest, elixir: "1.20", otp: "29" }
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        id: beam
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build/test/lib
+          key: build-${{ runner.os }}-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      # `mix sequent.setup` compares the digest of each program with the one in the source, cached or not.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .engines
+          key: engines-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lib/sequent/engine/pinned.ex') }}
+
+      - run: mix deps.get --check-locked
+      - run: mix compile --warnings-as-errors
+      - run: mix sequent.setup
+      # Without `--warnings-as-errors`: some tests compile code with a mistake in it, and that counts too.
+      - run: mix test
+
+  # A small image has none of the programs that a developer's machine has, such as `kill`.
+  bare:
+    name: Tests (a small Linux image)
+    runs-on: ubuntu-latest
+    container: elixir:1.20-slim
+    timeout-minutes: 30
+
+    steps:
+      - run: apt-get update && apt-get install --yes --no-install-recommends ca-certificates git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: mix local.hex --force && mix local.rebar --force
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      - run: mix test
+
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        id: beam
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build/test/lib
+            _build/plts
+          key: quality-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      - run: mix check
