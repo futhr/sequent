@@ -5,9 +5,10 @@ defmodule Sequent.Eval.Call do
   In this order, the first that applies:
 
     1. All arguments are known, and the function is a pure one of the standard library: the real function is run.
-    2. There is a model for it in `Sequent.Primitives`.
-    3. Its code is at hand and small: the code is read, as if it stood here.
-    4. The call is left as an unknown. It may return anything or not return. If it is pure, equal arguments give
+    2. A proof by induction is under way, and the function calls itself: the call is an unknown with an equation.
+    3. There is a model for it in `Sequent.Primitives`.
+    4. Its code is at hand and small: the code is read, as if it stood here.
+    5. The call is left as an unknown. It may return anything or not return. If it is pure, equal arguments give
        equal results. If not, it asks the outside world.
 
   Reading a callee has a budget. When that is used up, everything that was learned in between is dropped and
@@ -18,10 +19,12 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Eval
   alias Sequent.Identity
   alias Sequent.Library
+  alias Sequent.Models
   alias Sequent.Primitives
   alias Sequent.Primitives.Lists
   alias Sequent.Program
   alias Sequent.Purity
+  alias Sequent.Purity.Passed
   alias Sequent.Runner
   alias Sequent.State
   alias Sequent.Term
@@ -77,6 +80,10 @@ defmodule Sequent.Eval.Call do
   @largest_integer Bitwise.bsl(1, 512)
   @largest_result 4_000
 
+  # Steps for one equation, and how often a call is looked at twice because an argument is one of two values.
+  @equation_fuel 1_500
+  @most_shapes 3
+
   @deepest_nesting 24
   @deepest_recursion 400
   @changes_of_kind 2
@@ -90,6 +97,7 @@ defmodule Sequent.Eval.Call do
 
     with :no <- assumed(state, function, arguments),
          :no <- computed(state, function, arguments),
+         :no <- equation(state, function, arguments),
          :no <- modelled(state, function, arguments),
          :no <- code(state, function, arguments) do
       unknown(state, function, arguments)
@@ -130,6 +138,23 @@ defmodule Sequent.Eval.Call do
       else: never(state, :wrong_arity)
   end
 
+  # A function that a law speaks about in general.
+  def value(state, %Value{known: {:function, {:given, types, result}}} = function, arguments) do
+    if length(types) == length(arguments) do
+      key = {:given, length(types)}
+      {value, raises, state} = State.answer(state, key, [function | arguments])
+      {fits, state} = fits(state, types, arguments)
+      {allowed, state} = Types.assume(state, result, value)
+      state = State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))
+      state = State.fact(state, Term.any([Term.negate(fits), allowed]))
+      typed = Types.typed(state.program, result, value.term)
+      value = if State.known?(state, fits), do: typed, else: value
+      {value, State.raise_if(state, raises, {:unknown, :function_value})}
+    else
+      never(state, :wrong_arity)
+    end
+  end
+
   def value(state, function, arguments) do
     State.branch(
       state,
@@ -165,13 +190,18 @@ defmodule Sequent.Eval.Call do
 
   @doc "Reads the code of a function with these arguments, whatever it takes."
   @spec read(State.t(), Program.function_id(), [Value.t()]) :: Eval.result()
-  def read(state, {side, module, name, arity} = function, arguments) do
-    clauses =
-      for {_, patterns, guards, body} <- Program.clauses(state.program, function),
-          do: {patterns, guards, body}
+  def read(state, function, arguments),
+    do: read(state, function, arguments, Program.clauses(state.program, function))
+
+  @doc "Reads these clauses as if they were the code of the function."
+  @spec read(State.t(), Program.function_id(), [Value.t()], [Sequent.Reader.clause()]) ::
+          Eval.result()
+  def read(state, {side, module, name, arity} = function, arguments, clauses) do
+    clauses = for {_, patterns, guards, body} <- clauses, do: {patterns, guards, body}
 
     frame = %{
       function: function,
+      arguments: Enum.map(arguments, & &1.term),
       sizes: Enum.map(arguments, &size/1),
       side: state.side,
       module: state.module,
@@ -215,50 +245,166 @@ defmodule Sequent.Eval.Call do
   Gives the value and the condition that the function raises. The program goes on as if nothing had happened.
   """
   @spec aside(State.t(), Value.t(), [Value.t()]) :: {Value.t(), Term.t(), State.t()}
-  def aside(state, function, arguments) do
-    {value, inner} = value(%{state | raised: false, before: false, path: []}, function, arguments)
-
-    {value, inner.raised,
-     %{
-       inner
-       | raised: state.raised,
-         before: state.before,
-         path: state.path,
-         sites: state.sites,
-         history: state.history
-     }}
-  end
+  def aside(state, function, arguments), do: State.apart(state, &value(&1, function, arguments))
 
   @doc """
   Leaves a call unread: any value, or no return.
   """
   @spec unknown(State.t(), Program.function_id(), [Value.t()]) :: Eval.result()
   def unknown(state, {_, module, name, arity} = function, arguments) do
-    {key, state} = key(state, function)
-
-    state =
-      state
-      |> State.note_unknown({:call, {module, name, arity}})
-      |> note_walk(module, name, arguments)
-
     if pure?(state, function, arguments) do
-      {value, raises, state} = State.answer(state, key, arguments)
-      state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
-
-      state =
-        if Program.own?(state.program, module),
-          do: State.note_call(state, function, arguments, raises),
-          else: state
-
-      {value, state} = result_facts(state, function, arguments, value, raises)
-      value = known_elements(value, state.program, {module, name}, arguments)
+      {value, raises, state} = pure_unknown(state, function, arguments)
       {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
     else
+      {key, state} = state |> note_unread(function, arguments) |> key(function)
       {value, raises, state} = State.effect(state, {:call, key}, arguments)
       {value, state} = State.name_value(state, value)
       {value, state} = result_facts(state, function, arguments, value, raises)
       {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
     end
+  end
+
+  defp note_unread(state, {_, module, name, arity}, arguments) do
+    state
+    |> State.note_unknown({:call, {module, name, arity}})
+    |> note_walk(module, name, arguments)
+  end
+
+  defp pure_unknown(state, {_, module, name, arity} = function, arguments) do
+    {key, state} = state |> note_unread(function, arguments) |> key(function)
+    {value, raises, state} = State.answer(state, key, arguments)
+    state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
+
+    state =
+      if state.settings.equations or Program.own?(state.program, module),
+        do: State.note_call(state, function, arguments, raises),
+        else: state
+
+    {value, state} = result_facts(state, function, arguments, value, raises)
+    {known_elements(value, state.program, {module, name}, arguments), raises, state}
+  end
+
+  # -- Equations ---------------------------------------------------------------------------------
+
+  # A function that calls itself is an unknown: a value, and whether it returns. Where the shape of an argument is known,
+  # its code is read once, and an equation says that this is what the unknown gives. "Does not return" is one of the things
+  # that an unknown can do, so the equation of a function that runs forever is true as well, and says nothing.
+  defp equation(%State{settings: %{equations: false}}, _, _), do: :no
+
+  defp equation(state, function, arguments) do
+    with {:ok, definition} <- definition(state, function),
+         true <- pure?(state, function, arguments) do
+      by_shape(state, {function, definition}, arguments, @most_shapes)
+    else
+      _ -> :no
+    end
+  end
+
+  # An argument that is one of two values is looked at twice, because each of them may have a shape.
+  defp by_shape(state, functions, arguments, left) do
+    either = Enum.find_index(arguments, &(left > 0 and shapes?(&1)))
+
+    if either do
+      %{known: {:either, condition, yes, no}} = Enum.at(arguments, either)
+      ask = &by_shape(&1, functions, List.replace_at(arguments, either, &2), left - 1)
+      State.branch(state, condition, &ask.(&1, yes), &ask.(&1, no))
+    else
+      equation_for(state, functions, arguments)
+    end
+  end
+
+  defp shapes?(%Value{known: {:either, _, yes, no}}), do: shape?(yes) or shape?(no)
+  defp shapes?(_), do: false
+  defp shape?(value), do: Value.kind(value) != nil or shapes?(value)
+
+  defp equation_for(state, {function, definition}, arguments) do
+    key = {function, Enum.map(arguments, & &1.term)}
+
+    case state.equations.read do
+      %{^key => {value, raises}} ->
+        {value, raise_unknown(state, function, raises)}
+
+      _ ->
+        {value, raises, state} = pure_unknown(state, function, arguments)
+        state = put_equation(state, key, {value, raises})
+
+        {value, state} =
+          if split?(state, definition, arguments),
+            do: read_once(state, {function, definition}, arguments, {value, raises}),
+            else: {value, state}
+
+        {value, raise_unknown(state, function, raises)}
+    end
+  end
+
+  defp raise_unknown(state, {_, module, name, arity}, raises),
+    do: State.raise_if(state, raises, {:unknown_call, {module, name, arity}})
+
+  defp put_equation(state, key, result), do: put_in(state.equations.read[key], result)
+
+  # Where one step of the function is written: a model for a library function, or its own code.
+  defp definition(state, {side, module, name, arity} = function) do
+    case Models.for({module, name, arity}) do
+      {model, model_name, arity} ->
+        {:ok, {side, model, model_name, arity}}
+
+      nil ->
+        if module not in @not_read and Program.defined?(state.program, function) and
+             Calls.recursive?(state.program, function),
+           do: {:ok, function},
+           else: :no
+    end
+  end
+
+  # An equation is used where an argument has a shape, or where all shapes of a value are looked at. Inside of itself a
+  # function is read again only while an argument gets smaller, or when an argument that has changed is such a value.
+  defp split?(state, definition, arguments) do
+    within = Enum.find(state.stack, &(&1.function == definition))
+    terms = Enum.map(arguments, & &1.term)
+
+    cond do
+      length(state.stack) > @deepest_nesting ->
+        false
+
+      within == nil ->
+        Enum.any?(terms, &(&1 in state.equations.split)) or
+          Enum.any?(arguments, &(Value.kind(&1) != nil))
+
+      Enum.any?(terms -- within.arguments, &(&1 in state.equations.split)) ->
+        true
+
+      true ->
+        not deep?(state, definition, arguments)
+    end
+  end
+
+  # The code is read as if the call stood alone, because the equation holds wherever the call stands.
+  defp read_once(state, {function, definition}, arguments, {value, raises}) do
+    fuel = min(state.fuel, @equation_fuel)
+
+    {read, raised, inner} =
+      State.apart(%{state | fuel: fuel, calls: []}, &read(&1, definition, arguments))
+
+    {read, inner} = State.name_value(inner, read)
+    own = for %{function: ^function} = call <- inner.calls, do: call.arguments
+    unfolded = %{function: function, arguments: arguments, calls: own}
+
+    state =
+      %{
+        inner
+        | fuel: state.fuel - fuel + inner.fuel,
+          calls: Enum.uniq(inner.calls ++ state.calls),
+          equations: Map.update!(inner.equations, :unfolded, &[unfolded | &1])
+      }
+      |> State.fact(Term.equal(raises, raised))
+      |> State.fact(Term.any([raises, Term.equal(value.term, read.term)]))
+
+    value = if read.known, do: %{value | known: read.known}, else: value
+    key = {function, Enum.map(arguments, & &1.term)}
+    {value, put_equation(state, key, {value, raises})}
+  catch
+    {:sequent, :out_of_fuel} when state.fuel > 1 ->
+      {value, %{state | fuel: max(state.fuel - @equation_fuel, 0)}}
   end
 
   @doc """
@@ -419,12 +565,21 @@ defmodule Sequent.Eval.Call do
 
   defp never(state, reason), do: {State.nothing(), State.raise_if(state, true, reason)}
 
-  # A library function that calls the function it is given has that function's effects.
+  # A function that calls the function it is given has that function's effects.
   defp pure?(state, {_, module, name, arity} = function, arguments) do
-    Purity.pure?(state.program, function) and
-      state.program
-      |> Calls.function_positions({module, name, arity})
-      |> Enum.all?(&harmless?(state, Enum.at(arguments, &1)))
+    positions =
+      cond do
+        Purity.pure?(state.program, function) ->
+          Calls.function_positions(state.program, {module, name, arity})
+
+        Enum.any?(arguments, &match?({:function, _}, &1.known)) ->
+          Passed.positions(state.program, function)
+
+        true ->
+          nil
+      end
+
+    positions != nil and Enum.all?(positions, &harmless?(state, Enum.at(arguments, &1)))
   end
 
   defp harmless?(_, %Value{known: {:literal, order}})
@@ -438,14 +593,26 @@ defmodule Sequent.Eval.Call do
   defp harmless?(state, %Value{known: {:tuple, [_, module]}}), do: harmless?(state, module)
   defp harmless?(state, value), do: Eval.pure_function?(state, value)
 
-  # Walking a value is assumed to have no effects of its own. That is said when the value is not known to be a list.
+  # Walking a value is assumed to have no effects of its own. That is said when the value is not known to be a list. In a
+  # model it is a list, or it was said before.
+  defp note_walk(%State{module: Models} = state, _, _, _), do: state
+
   defp note_walk(state, module, name, [value | _]) when module in [Enum, Map, MapSet, Keyword] do
-    if module == Enum and Value.kind(value) == nil and not match?({:list_of, _}, value.known),
+    if module == Enum and not walked?(state, value),
       do: %{state | walks: MapSet.put(state.walks, {{module, name}, State.position(state)})},
       else: state
   end
 
   defp note_walk(state, _, _, _), do: state
+
+  # `Enum` goes through a list by itself, and through something else as that says. A struct is always something else.
+  defp walked?(_, %Value{known: {:list_of, _}}), do: true
+
+  defp walked?(state, %Value{known: {:either, _, yes, no}} = value),
+    do: (walked?(state, yes) and walked?(state, no)) or list?(state, value)
+
+  defp walked?(state, value), do: Value.kind(value) != nil or list?(state, value)
+  defp list?(state, value), do: State.known?(state, Primitives.list?(value))
 
   # -- What is known about the result ------------------------------------------------------------
 
@@ -473,23 +640,44 @@ defmodule Sequent.Eval.Call do
         raises
       )
 
+    {value, state} =
+      case Models.signature({module, name, arity}) do
+        nil -> {value, state}
+        signature -> signature_facts(state, function, signature, arguments, {value, raises})
+      end
+
     cond do
       Library.trusted_spec?({module, name, arity}) ->
-        spec_facts(state, function, arguments, value, raises)
+        signatures = Program.signatures(state.program, function)
+        spec_facts(state, function, signatures, arguments, {value, raises})
 
-      not state.settings.trust_specs or Program.signatures(state.program, function) == [] ->
+      not state.settings.trust_specs or function in state.settings.distrusted_specs or
+        not Program.own?(state.program, module) or
+          Program.signatures(state.program, function) == [] ->
         {value, state}
 
       true ->
+        signatures = Program.signatures(state.program, function)
+
         %{state | trusted: MapSet.put(state.trusted, function)}
-        |> spec_facts(function, arguments, value, raises)
+        |> spec_facts(function, signatures, arguments, {value, raises})
         |> then(fn {value, state} -> {value, returning(state, function, arguments, raises)} end)
     end
   end
 
-  # The function that is being asked about is never taken to return: that would be going round in a circle.
+  # What is said in `Sequent.Models` about a library function holds for its result, and says when it returns.
+  defp signature_facts(state, {_, module, _, _} = function, signature, arguments, {value, raises}) do
+    {value, state} = spec_facts(state, function, [signature], arguments, {value, raises})
+    {fits, state} = arguments_fit(state, elem(signature, 0), arguments, Form.scope(:new, module))
+    {value, State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))}
+  end
+
+  # The function that is being asked about is never taken to return: that would be going round in a circle. When a function
+  # is passed on, it has to be one that returns as well.
   defp returning(state, function, arguments, raises) do
-    if state.settings.trust_ends and function != List.last(state.stack)[:function] do
+    if state.settings.trust_ends and function != List.last(state.stack)[:function] and
+         function not in state.settings.distrusted_ends and
+         given?(state, function, arguments) do
       state = %{state | ends: MapSet.put(state.ends, function)}
       {side, module, _, _} = function
 
@@ -504,9 +692,20 @@ defmodule Sequent.Eval.Call do
     end
   end
 
-  defp spec_facts(state, {side, module, _, _} = function, arguments, value, raises) do
-    signatures = Program.signatures(state.program, function)
+  defp given?(state, function, arguments) do
+    state.program
+    |> Program.signatures(function)
+    |> Enum.all?(fn {types, _, bounds} ->
+      types
+      |> Enum.zip(arguments)
+      |> Enum.all?(fn {type, argument} ->
+        match?(%{known: {:function, {:given, _, _}}}, argument) or
+          not (Calls.mentions_function?(type) or Calls.mentions_function?(Map.values(bounds)))
+      end)
+    end)
+  end
 
+  defp spec_facts(state, {side, module, _, _}, signatures, arguments, {value, raises}) do
     {fits, state} =
       Enum.map_reduce(signatures, state, fn {types, result, bounds}, state ->
         scope = Form.scope(side, module, bounds)
@@ -528,12 +727,17 @@ defmodule Sequent.Eval.Call do
   @doc "The condition that arguments fit their declared types. It can be false for some that do."
   @spec arguments_fit(State.t(), [Form.type()], [Value.t()], Form.scope()) ::
           {Term.t(), State.t()}
-  def arguments_fit(state, types, arguments, scope) do
+  def arguments_fit(state, types, arguments, scope),
+    do: fits(state, Enum.map(types, &{&1, scope}), arguments)
+
+  @doc "The condition that values have these types. It can be false for some that do."
+  @spec fits(State.t(), [Form.typed()], [Value.t()]) :: {Term.t(), State.t()}
+  def fits(state, types, values) do
     {conditions, state} =
       types
-      |> Enum.zip(arguments)
-      |> Enum.map_reduce(state, fn {type, argument}, state ->
-        {condition, _, state} = Types.require(state, {type, scope}, argument)
+      |> Enum.zip(values)
+      |> Enum.map_reduce(state, fn {type, value}, state ->
+        {condition, _, state} = Types.require(state, type, value)
         {condition, state}
       end)
 

@@ -187,11 +187,12 @@ flowchart LR
 | `Sequent.Reader` | Definitions, specs and types from a BEAM file | SQ.02 |
 | `Sequent.Twin` | The in-memory module in which contracts and private functions run | SQ.02 |
 | `Sequent.Library` | The allowed lists: pure functions, primitives, known effects | SQ.03 |
-| `Sequent.Purity` | Whether a function can reach an effect | SQ.03 |
+| `Sequent.Purity`, `.Passed` | Whether a function can reach an effect, and whether that depends on a function it is given | SQ.03 |
 | `Sequent.Calls` | What a function calls | SQ.03 |
 | `Sequent.Program` | The code of one or two versions, shared by all workers | SQ.03, SQ.13 |
 | `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | From Elixir's compiled form to values, step by step | SQ.03 |
 | `Sequent.Primitives`, `.Lists`, `.Maps` | Models of Erlang's built-in and library functions | SQ.03 |
+| `Sequent.Models` | One step of library functions that go through a list, for proofs by induction | SQ.05 |
 | `Sequent.Types`, `.Form`, `.Member` | A `@spec` as an assumption, as a goal, and as a test of a real value | SQ.04 |
 | `Sequent.Specs` | When a `@spec` may be believed | SQ.06 |
 | `Sequent.Term` | The terms that a question is made of | SQ.04 |
@@ -200,7 +201,9 @@ flowchart LR
 | `Sequent.Problem` | Selects what a goal needs, and writes the engine's text | SQ.04 |
 | `Sequent.Generate`, `Sequent.Shapes` | Random inputs from a `@spec` or from what the code expects, and shrinking | SQ.05 |
 | `Sequent.Runner` | Runs pure code within limits | SQ.05 |
+| `Sequent.Goal` | A claim about all values of some variables, read for them or for smaller ones | SQ.05 |
 | `Sequent.Induction` | The fixed list of inductions | SQ.05 |
+| `Sequent.Laws` | Answers what was written, and settles what the proofs lean on | SQ.05, SQ.06 |
 | `Sequent.Termination`, `.Measure` | Which functions return, and the numbers that show it | SQ.06 |
 | `Sequent.Engine`, `.Session`, `.Command`, `.Pinned`, `.Setup` | cvc5 and Ethos: sessions, versions, installation | SQ.07 |
 | `Sequent.Engine.Certificate` | Has a proof written, scanned and checked | SQ.07 |

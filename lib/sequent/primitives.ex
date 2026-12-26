@@ -337,6 +337,7 @@ defmodule Sequent.Primitives do
 
   defp arity({:fn, clauses, _, _}), do: clauses |> Eval.arrows() |> hd() |> elem(0) |> length()
   defp arity({:capture, {_, _, _, arity}}), do: arity
+  defp arity({:given, types, _}), do: length(types)
 
   # An operation that is exact for an integer. For a float it is not opened, but its kind is known.
   defp of_number(state, name, x, exact, float_result) do

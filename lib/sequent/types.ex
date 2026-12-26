@@ -52,11 +52,32 @@ defmodule Sequent.Types do
   """
   @spec input(State.t(), Form.typed()) :: {Value.t(), State.t()}
   def input(state, type) do
-    {symbol, state} = State.fresh(state, :V)
-    value = typed(state.program, type, symbol)
+    {value, state} =
+      case Form.of(state.program, type) do
+        # The kind is known at once, so arithmetic on it needs no case for floats.
+        {:integer, _, _} ->
+          {number, state} = State.fresh(state, :Int)
+          {Value.new({:I, [number]}), state}
+
+        _ ->
+          {symbol, state} = State.fresh(state, :V)
+          {typed(state.program, type, symbol), state}
+      end
+
     {condition, state} = assume(state, type, value)
     {value, State.fact(state, condition)}
   end
+
+  @doc """
+  The same value, taken to be any pure function that returns for all arguments of its type. When the type is not written
+  as `(... -> ...)`, nothing changes.
+  """
+  @spec given(Value.t(), Form.typed()) :: Value.t()
+  def given(value, {{:type, _, :fun, [{:type, _, :product, types}, result]}, scope}) do
+    %{value | known: {:function, {:given, Enum.map(types, &{&1, scope}), {result, scope}}}}
+  end
+
+  def given(value, _), do: value
 
   @doc """
   A value of this type, given its term. It must be certain that the term has the type, or that it does not matter.

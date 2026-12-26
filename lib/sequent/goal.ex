@@ -1,0 +1,150 @@
+defmodule Sequent.Goal do
+  @moduledoc """
+  A claim about all values of some variables.
+
+  A law is one: its arguments are the variables, and its body has to return exactly `true`. An `@ensures` is another: the
+  variables are the arguments of the function, and the expression has to be `true` for them and for what the function
+  returns.
+
+  The same claim is read for its variables, and in a proof by induction also for smaller values.
+  """
+
+  alias Sequent.Contract
+  alias Sequent.Eval.Call
+  alias Sequent.Program
+  alias Sequent.State
+  alias Sequent.Term
+  alias Sequent.Types
+  alias Sequent.Types.Form
+  alias Sequent.Value
+
+  @enforce_keys [:claim, :module, :types, :requires, :body, :clauses]
+  defstruct [:claim, :module, :types, :requires, :body, :clauses, :function, :file, :line]
+
+  @typedoc """
+  `requires` and `body` are the functions that hold the expressions, and `clauses` is the code of the body. `function` is
+  the one that an `@ensures` belongs to.
+  """
+  @type t :: %__MODULE__{
+          claim: Sequent.Answer.claim(),
+          module: module(),
+          types: [Form.typed()],
+          requires: [Program.function_id()],
+          body: Program.function_id(),
+          clauses: [Sequent.Reader.clause()],
+          function: Program.function_id() | nil,
+          file: String.t() | nil,
+          line: non_neg_integer() | nil
+        }
+
+  @typedoc """
+  What the claim says for some values: `given` is the condition under which it says anything, `returns` that everything in
+  it returns, and `holds` that it is true.
+  """
+  @type reading :: %{given: Term.t(), returns: Term.t(), holds: Term.t()}
+
+  @doc "The claims that a contract makes. There is one for each clause of the `@spec`."
+  @spec all(Program.t(), Contract.t()) :: [t()]
+  def all(program, %Contract{kind: kind} = contract) when kind in [:law, :ensures] do
+    own = {:new, contract.module, contract.name, contract.arity}
+    {function, conditions} = if kind == :law, do: {nil, :law_requires}, else: {own, :requires}
+
+    for {types, _, bounds} <- Program.signatures(program, function || contract.function) do
+      scope = Form.scope(:new, contract.module, bounds)
+
+      %__MODULE__{
+        claim: {kind, {contract.module, contract.name, contract.arity}},
+        module: contract.module,
+        types: Enum.map(types, &{&1, scope}),
+        requires:
+          for(%{function: function} <- Contract.of(program, own, conditions), do: function),
+        body: contract.function,
+        clauses: Program.clauses(program, contract.function),
+        function: function,
+        file: Program.file(program, :new, contract.module),
+        line: contract.line
+      }
+    end
+  end
+
+  @doc """
+  The same claim with `===` in place of `==`, or `nil` when that makes no difference.
+
+  Values that are identical are equal too, so this claim is at least as strong. It is also much easier to use: when two
+  values are identical, everything that is computed from them is. This is done only where the result of the comparison is
+  the result of the claim, or one of several that all have to hold, or one that is enough.
+  """
+  @spec strict(t()) :: t() | nil
+  def strict(goal) do
+    clauses =
+      for {meta, patterns, guards, body} <- goal.clauses,
+          do: {meta, patterns, guards, identical(body)}
+
+    if clauses != goal.clauses, do: %{goal | clauses: clauses}
+  end
+
+  defp identical({{:., dot, [:erlang, :==]}, meta, arguments}),
+    do: {{:., dot, [:erlang, :"=:="]}, meta, arguments}
+
+  defp identical({{:., _, [:erlang, name]} = function, meta, arguments})
+       when name in [:andalso, :orelse],
+       do: {function, meta, Enum.map(arguments, &identical/1)}
+
+  defp identical({:__block__, meta, [_ | _] = expressions}),
+    do: {:__block__, meta, List.update_at(expressions, -1, &identical/1)}
+
+  defp identical({:case, meta, [value, [do: clauses]]}) do
+    clauses = for {:->, meta, [head, body]} <- clauses, do: {:->, meta, [head, identical(body)]}
+    {:case, meta, [value, [do: clauses]]}
+  end
+
+  defp identical(code), do: code
+
+  @doc """
+  New variables of the right types.
+
+  A variable that is a function stands for every pure function that returns for all arguments of its type.
+  """
+  @spec variables(State.t(), t()) :: {[Value.t()], State.t()}
+  def variables(state, goal) do
+    Enum.map_reduce(goal.types, %{state | side: :new, module: goal.module}, fn type, state ->
+      {value, state} = Types.input(state, type)
+      {if(goal.function, do: value, else: Types.given(value, type)), state}
+    end)
+  end
+
+  @doc "Reads the claim for some values. Nothing that it does is part of what the state goes through."
+  @spec read(State.t(), t(), [Value.t()]) :: {reading(), State.t()}
+  def read(state, goal, values) do
+    {given, state} =
+      Enum.map_reduce(goal.requires, state, fn condition, state ->
+        {value, raised, state} = State.apart(state, &Call.read(&1, condition, values))
+        {holds, state} = true?(state, value)
+        {Term.all([Term.negate(raised), holds]), state}
+      end)
+
+    {value, raised, state} = State.apart(state, &body(&1, goal, values))
+    {holds, state} = true?(state, value)
+    {%{given: Term.all(given), returns: Term.negate(raised), holds: holds}, state}
+  end
+
+  defp body(state, %{function: nil} = goal, values),
+    do: Call.read(state, goal.body, values, goal.clauses)
+
+  defp body(state, goal, values) do
+    {result, state} = Call.named(state, goal.function, values)
+
+    if state.raised == true,
+      do: {result, state},
+      else: Call.read(state, goal.body, Enum.concat(values, [result]), goal.clauses)
+  end
+
+  @doc "The condition that these values have the types of the variables. It can be false for some that do."
+  @spec fits(State.t(), t(), [Value.t()]) :: {Term.t(), State.t()}
+  def fits(state, goal, values), do: Call.fits(state, goal.types, values)
+
+  defp true?(state, value) do
+    {yes, state} = State.literal(state, true)
+    {Value.same(value, yes), state}
+  end
+end

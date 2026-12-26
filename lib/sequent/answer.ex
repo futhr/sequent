@@ -67,7 +67,7 @@ defmodule Sequent.Answer do
     * `{:walk, function, position}` - walking the value has no effects.
   """
   @type assumption ::
-          {:returns, term(), State.position()}
+          {:returns, term(), State.position() | nil}
           | {:spec, mfa()}
           | {:same, mfa()}
           | {:walk, term(), State.position()}

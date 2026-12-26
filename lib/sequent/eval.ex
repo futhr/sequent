@@ -618,6 +618,9 @@ defmodule Sequent.Eval do
 
       {:capture, function} ->
         Purity.pure?(state.program, function)
+
+      {:given, _, _} ->
+        true
     end
   end
 

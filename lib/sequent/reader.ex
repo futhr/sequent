@@ -13,6 +13,8 @@ defmodule Sequent.Reader do
   A module that was not written in Elixir has no clauses here, but its `@spec`s and types are read.
   """
 
+  alias Sequent.Contract
+
   @enforce_keys [:module, :file, :clauses, :exports, :specs, :types, :digest]
   defstruct [:module, :file, :clauses, :exports, :specs, :types, :digest, :problem]
 
@@ -131,10 +133,22 @@ defmodule Sequent.Reader do
   defp specs(binary) do
     case Code.Typespec.fetch_specs(binary) do
       {:ok, specs} ->
-        Map.new(specs, fn {name, forms} -> {name, Enum.map(forms, &signature/1)} end)
+        specs
+        |> Map.new(fn {name, forms} -> {name, Enum.map(forms, &signature/1)} end)
+        |> Map.merge(types_of_laws(binary))
 
       :error ->
         %{}
+    end
+  end
+
+  # `Sequent.Contract` keeps the types of a law as a type with the name of the law.
+  defp types_of_laws(binary) do
+    {:ok, types} = Code.Typespec.fetch_types(binary)
+
+    for {_, {name, form, []}} <- types, Contract.kept?(name), into: %{} do
+      {arguments, _, _} = signature = signature(form)
+      {{name, length(arguments)}, [signature]}
     end
   end
 
@@ -156,7 +170,7 @@ defmodule Sequent.Reader do
   defp types(binary) do
     case Code.Typespec.fetch_types(binary) do
       {:ok, types} ->
-        for {kind, {name, type, variables}} <- types, into: %{} do
+        for {kind, {name, type, variables}} <- types, not Contract.kept?(name), into: %{} do
           parameters = for {:var, _, variable} <- variables, do: variable
           {{name, length(variables)}, {type, parameters, kind}}
         end

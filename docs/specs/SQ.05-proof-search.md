@@ -84,9 +84,9 @@ are constants in one module. A change to them is a change to this table.
   function, so an answer does not depend on what was asked before.
 - **SQ05-R9** When the counted budget runs out, the case is open and the kind is `budget`. When the
   time guard fires, the answer is `aborted`, kind `guard`. The two are never mixed.
-- **SQ05-R10** A recursive function is given to the engine as one equation for each clause shape. An
-  equation is used only when the argument has that shape. The engine never unfolds a function on
-  its own.
+- **SQ05-R10** A recursive function is given to the engine as an equation for one call. There is one
+  where an argument has a known shape, and one for each call on a variable of the claim. The engine
+  never unfolds a function on its own, and no question has a quantifier.
 - **SQ05-R11** Functions that do not recurse are opened before the search starts.
 - **SQ05-R12** A call is opened to the callee's body. Its contract is used instead only when the callee
   is `@trusted`, or when the contract is `proved` and the body alone was not enough. The verdict
@@ -96,15 +96,14 @@ are constants in one module. A change to them is a change to this table.
 
 - **SQ05-R13** The list is fixed, in this order:
   1. no induction;
-  2. the recursion of a function in the claim, when its arguments are distinct variables;
-  3. the same after replacing compound arguments with variables, with and without the original
-     conditions;
-  4. the shape of each list.
-- **SQ05-R14** A function offers its recursion only if it passed the termination gate. If it passed
-  only for some inputs, it offers it only for those (SQ06-R3).
-- **SQ05-R15** In each case, the smaller instances are assumed for all allowed values of the other
-  variables. A smaller instance says all of the claim: that the calls return, and that the result
-  is right.
+  2. the claim for the values with which the functions in it call themselves, where they stand for
+     variables of the claim;
+  3. the same, with the parts of those values looked at too.
+- **SQ05-R14** When two functions change different variables, the claim is also given with both changes
+  made. At most eight instances are given, all in one question. There is one question for each
+  measure of SQ06-R2.
+- **SQ05-R15** A smaller instance says all of the claim: that the calls return, and that the result is
+  right. It holds only under the conditions of SQ06-R3.
 
 ### Facts
 
@@ -122,6 +121,8 @@ are constants in one module. A change to them is a change to this table.
   answer is still `unknown`, with the remark "holds up to n elements".
 - **SQ05-R20** The same claim gives the same verdict and the same strategy when functions or arguments
   are renamed or reordered.
+- **SQ05-R21** A claim that ends in `==` is first tried with `===`. Identical values are equal, so this
+  proves more, and everything that is computed from identical values is identical too.
 
 ## Evidence
 
@@ -164,6 +165,7 @@ claim. How the whole set fares there is measured in M3.
 | SQ05-T11 | A false fact on the list is never used; two laws that name each other are refused | R16 R17 R18 |
 | SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved` | R19 |
 | SQ05-T13 | The renamed and reordered copy of the claim set gives the same verdicts | R20 |
+| SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | R21 |
 
 ## Sources
 

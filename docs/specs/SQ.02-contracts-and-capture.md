@@ -136,6 +136,12 @@ end
   `.sequent.assumptions`, one per line, sorted. The file is committed. CI fails when it is out of
   date.
 
+### Functions as arguments
+
+- **SQ02-R20** An argument of a law that is a function stands for every pure function that returns
+  for all arguments of its type. `f.(x) == f.(x)` is therefore true, although a function with
+  effects could break it.
+
 ## Evidence
 
 A module was compiled with and without contracts, laws and ghosts. The stripped BEAM file had
@@ -174,6 +180,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | SQ02-T12 | A contract that reads the clock is named as unsupported | R17 |
 | SQ02-T13 | A wrong model is refuted by the comparison; a right one gives `proved_if` | R18 |
 | SQ02-T14 | An assumption that is missing from the file fails the check | R19 |
+| SQ02-T15 | Laws about any function: the same twice, its declared result, an input that it does not take | R20 |
 
 ## Not planned
 

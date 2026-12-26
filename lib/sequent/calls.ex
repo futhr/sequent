@@ -35,6 +35,25 @@ defmodule Sequent.Calls do
     )
   end
 
+  @doc "Can this function reach itself, through calls that are known?"
+  @spec recursive?(Program.t(), Program.function_id()) :: boolean()
+  def recursive?(program, {side, module, name, arity}) do
+    function = {Program.side_of(program, side, module), module, name, arity}
+
+    Program.remember(program, {:recursive, function}, fn ->
+      program |> reach(callees(program, function), %{}) |> is_map_key(function)
+    end)
+  end
+
+  defp callees(program, {side, _, _, _} = function) do
+    for {module, name, arity} <- of(program, function) || [],
+        do: {Program.side_of(program, side, module), module, name, arity}
+  end
+
+  @doc "All functions that this one can reach through calls that are known, itself included."
+  @spec reachable(Program.t(), Program.function_id()) :: [Program.function_id()]
+  def reachable(program, function), do: program |> reach([function], %{}) |> Map.keys()
+
   @doc "The modules that some functions can reach through calls that are known, their own modules included."
   @spec modules(Program.t(), [Program.function_id()]) :: [module()]
   def modules(program, functions),
@@ -42,16 +61,10 @@ defmodule Sequent.Calls do
 
   defp reach(_, [], seen), do: seen
 
-  defp reach(program, [{side, _, _, _} = function | rest], seen) do
-    if is_map_key(seen, function) do
-      reach(program, rest, seen)
-    else
-      next =
-        for {module, name, arity} <- of(program, function) || [],
-            do: {Program.side_of(program, side, module), module, name, arity}
-
-      reach(program, next ++ rest, Map.put(seen, function, true))
-    end
+  defp reach(program, [function | rest], seen) do
+    if is_map_key(seen, function),
+      do: reach(program, rest, seen),
+      else: reach(program, callees(program, function) ++ rest, Map.put(seen, function, true))
   end
 
   @doc "The calls in a piece of code that stands in `module`."
@@ -61,6 +74,13 @@ defmodule Sequent.Calls do
     {_, calls} = Macro.prewalk(code, [], &visit(&1, &2, context))
     Enum.uniq(calls)
   end
+
+  @doc """
+  The calls that one node of the code makes, without those inside of it, and what is left to look at. `context` has the
+  `:program`, the `:side` and the `:module`.
+  """
+  @spec at(Macro.t(), map()) :: {Macro.t(), [t()]}
+  def at(node, context), do: visit(node, [], context)
 
   @doc """
   The positions at which a library function takes a function, according to its `@spec`.
@@ -80,13 +100,15 @@ defmodule Sequent.Calls do
     end
   end
 
-  defp mentions_function?({:type, _, :fun, _}), do: true
+  @doc "Is there a function in a type, or in one of several types? A type with a name is not looked up."
+  @spec mentions_function?(term()) :: boolean()
+  def mentions_function?({:type, _, name, _}) when name in [:fun, :function], do: true
 
-  defp mentions_function?(type) when is_tuple(type),
+  def mentions_function?(type) when is_tuple(type),
     do: type |> Tuple.to_list() |> mentions_function?()
 
-  defp mentions_function?(types) when is_list(types), do: Enum.any?(types, &mentions_function?/1)
-  defp mentions_function?(_), do: false
+  def mentions_function?(types) when is_list(types), do: Enum.any?(types, &mentions_function?/1)
+  def mentions_function?(_), do: false
 
   defp visit({:receive, _, [_ | _]} = node, calls, _), do: {node, [:receive | calls]}
 

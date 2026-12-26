@@ -56,7 +56,8 @@ defmodule Sequent.State do
     closures: %{},
     made: [],
     too_big: MapSet.new(),
-    types: %{unchecked: [], parts: 0, open: [], opened: MapSet.new(), members: %{}}
+    types: %{unchecked: [], parts: 0, open: [], opened: MapSet.new(), members: %{}},
+    equations: %{split: MapSet.new(), read: %{}, unfolded: []}
   ]
 
   @typedoc """
@@ -77,9 +78,10 @@ defmodule Sequent.State do
   """
   @type site :: %{when: Term.t(), reason: term(), at: position(), cause: Term.t()}
 
-  @typedoc "A function that is being read, how large its arguments were, and where it was called."
+  @typedoc "A function that is being read, its arguments and how large they were, and where it was called."
   @type frame :: %{
           function: Program.function_id(),
+          arguments: [Term.t()],
           sizes: [term()],
           side: Program.side(),
           module: module(),
@@ -108,7 +110,9 @@ defmodule Sequent.State do
     * `too_big` - functions that did not fit into `call_fuel`;
     * `ends`, `calls` - the functions that were taken to return, and the calls of project functions that were not followed;
     * `types` - what `Sequent.Types` notes: parts of a type that were not understood, how many may still be read, the types
-      that are being read, and the values of which a type is known.
+      that are being read, and the values of which a type is known;
+    * `equations` - the values that may be split into their shapes, the calls whose equation is there already, and for
+      each of them the calls that the function makes to itself.
   """
   @type t :: %__MODULE__{}
 
@@ -119,6 +123,9 @@ defmodule Sequent.State do
     assume: :nothing,
     trust_specs: false,
     trust_ends: false,
+    distrusted_specs: [],
+    distrusted_ends: [],
+    equations: false,
     read_packages: true
   }
   # A term with more nodes than this gets a name of its own, so that nothing is written out twice.
@@ -134,6 +141,8 @@ defmodule Sequent.State do
     * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
     * `:trust_specs` - is a `@spec` of the project believed?
     * `:trust_ends` - is a function of the project taken to return for all arguments that its `@spec` allows?
+    * `:distrusted_specs`, `:distrusted_ends` - functions for which the last two are not done;
+    * `:equations` - is a recursive function an unknown with equations, as a proof by induction needs it?
     * `:read_packages` - is the code of functions outside of the project read, when they have no model?
   """
   @spec new(Program.t(), keyword()) :: t()
@@ -743,6 +752,24 @@ defmodule Sequent.State do
     {raised, joined} = name(joined, Term.any([state.raised, raised]), :Bool)
     {history, joined} = name(joined, Term.if_then(condition, after1.history, after2.history), :V)
     {value, restore(%{joined | raised: raised, history: history}, state)}
+  end
+
+  @doc """
+  Reads something as if it stood alone, and as if the program did not do it.
+
+  Gives the value and the condition that it does not return. This is only right for something pure.
+  """
+  @spec apart(t(), (t() -> {Value.t(), t()})) :: {Value.t(), Term.t(), t()}
+  def apart(state, fun) do
+    {value, inner} = fun.(%{state | raised: false, before: false, path: []})
+
+    {value, inner.raised,
+     %{
+       restore(inner, state)
+       | raised: state.raised,
+         sites: state.sites,
+         history: state.history
+     }}
   end
 
   @doc "Reads something whose variables are gone afterwards."

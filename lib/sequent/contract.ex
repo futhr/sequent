@@ -7,6 +7,9 @@ defmodule Sequent.Contract do
 
   The name of that function says what it is: the kind, the function it belongs to, and a number when there are several of a
   kind. It never holds a line number, so moving a contract does not make it another one.
+
+  The types of a law's arguments are kept as a hidden type of the same name. A `@spec` would be the natural place, but the
+  compiler drops the `@spec` of a function that nothing calls.
   """
 
   # The names come from the code that is compiled or read, and become the names of functions in it.
@@ -224,7 +227,8 @@ defmodule Sequent.Contract do
     kept = kept_name(kind, law.name, law.arity, 0)
 
     quote line: line do
-      Kernel.@(spec(unquote(kept)(unquote_splicing(law.types)) :: boolean()))
+      Kernel.@(typedoc(false))
+      Kernel.@(type(unquote({kept, [], []}) :: (unquote_splicing(law.types) -> boolean())))
       unquote(keep(kept, law.variables, meaning(expression), line))
     end
   end

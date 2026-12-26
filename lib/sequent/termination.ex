@@ -17,6 +17,9 @@ defmodule Sequent.Termination do
       All calls are compared by one and the same measure. With one measure for each of two calls, a function could go
       down by the first and up again by the second.
 
+  A function that is given another one can return only if that one does. So for an argument that is a function, any pure
+  function is taken that returns for all arguments of its type. What is found holds for calls with such a function only.
+
   `@spec`s of results are believed too. They are settled by `Sequent.Specs`, which asks only what is true *when* a function
   returns. So nothing that is found here is needed there.
   """
@@ -106,7 +109,8 @@ defmodule Sequent.Termination do
 
     {arguments, state} =
       Enum.map_reduce(types, %{state | side: side, module: module}, fn type, state ->
-        Types.input(state, {type, scope})
+        {value, state} = Types.input(state, {type, scope})
+        {Types.given(value, {type, scope}), state}
       end)
 
     {_, state} = Call.read(state, function, arguments)

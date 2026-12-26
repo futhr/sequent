@@ -22,20 +22,23 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 
 ### Termination
 
-- **SQ06-R1** A recursive function gets an equation only after a measure was shown to decrease on
-  every recursive call and to stay at or above zero.
+- **SQ06-R1** "Does not return" is one of the things that a call can do. The equation of a function
+  says that too: it does not return when one step of its code does not. So an equation is true for
+  every function, also for one that runs forever, and then it says nothing about a value.
 - **SQ06-R2** Measures are tried from a fixed list: the size of a value, which counts the elements of
   lists, tuples and maps with all that is inside them; the length of a binary; an integer, or the
   same integer with its sign turned around; the distance between two integers; and the sum of all
   sizes. One measure is used for all calls of a function to itself. At most eight are tried.
-- **SQ06-R3** A measure may use `@requires` and the argument types. Then the equation, each smaller
-  instance in an induction, and every fact built on them hold only under the same conditions. The
-  induction gets one extra case, without a smaller instance, for all other inputs. A recursive
-  call whose arguments may raise does not count as smaller.
-- **SQ06-R4** A function without a measure has no equation, no induction and no facts. It is an unknown
-  part that may run forever. Every contract or law that can reach it is at best
-  `proved_if_returns`, even if the proof does not use it.
-- **SQ06-R5** Functions that call each other share one measure, or none of them gets an equation.
+- **SQ06-R3** A smaller instance of a claim is given only for values that have the declared types,
+  that pass `requires`, and whose measure is smaller than that of the variables and not below zero.
+  All instances in one question use the same measure. The engine has to show these conditions. They
+  are never taken from the way the code looks.
+- **SQ06-R4** A claim says that everything in it returns. A proof may lean on "this function returns
+  for all arguments that its `@spec` allows" only if that was settled by itself (SQ06-R18). If it was
+  not, another proof is looked for that does not need it. If there is none, the answer names the
+  function and is `proved_if`.
+- **SQ06-R5** Functions that call each other never support each other's ending. Each of them needs a
+  measure that also covers the way through the others.
 
 ### Not returning
 
@@ -110,8 +113,8 @@ the documentation says so.
 
 | Missing gate | What was wrongly "proved" |
 |--------------|---------------------------|
-| SQ06-R4, equation | A false law about a function that loops |
-| SQ06-R4, induction | The same law again, after the equation was refused |
+| SQ06-R1 | A false law about a function that loops, because its equation gave it a value |
+| SQ06-R3 | The same law again, by an induction whose instances were not smaller |
 | SQ06-R6 | `_ = div(1, a); true` for every `a` |
 | SQ06-R6 | `length([div(1, n)]) == 1` for every `n` |
 
@@ -119,6 +122,10 @@ These four came from our own traps. An attack by others then found 17 more cause
 ([R.07](../research/R.07-attack-on-the-prototype.md)), and each has a requirement here or in SQ.03
 and SQ.04. After the fixes the prototype still proved the same 24 laws, so strict gates are
 affordable.
+
+The prototype refused an equation to every function without a measure. That was safe, and it lost
+claims about the inputs for which such a function does end. Now "returns" is part of the equation
+itself, so the measure is needed in one place only: the smaller instance.
 
 ## Working rules
 
