@@ -4,6 +4,7 @@ defmodule Sequent.Project do
   """
 
   alias Sequent.Engine
+  alias Sequent.Engine.Pinned
   alias Sequent.Peer
 
   @typedoc """
@@ -27,14 +28,44 @@ defmodule Sequent.Project do
           compilers: [String.t()]
         }
 
-  @doc "Compiles the project if that is needed, and says what is there."
-  @spec current() :: {:ok, t()} | {:error, String.t()}
-  def current do
+  @typedoc "Why a check could not be done, see `t:Sequent.Answer.kind/0`, and what to tell about it."
+  @type stop :: {:setup | :compile | :deps_changed | :internal, iodata()}
+
+  @doc """
+  Compiles the project if that is needed, and says what is there. When `quiet?` is true, what Mix and the project say meanwhile goes to
+  standard error.
+  """
+  @spec current(boolean()) :: {:ok, t()} | {:error, stop() | String.t()}
+  def current(quiet? \\ false) do
     if Mix.Project.get() do
-      Mix.Task.run("compile")
-      {:ok, read()}
+      case if(quiet?, do: aside(&compile/0), else: compile()) do
+        :ok -> {:ok, read()}
+        {:error, message} -> {:error, {:compile, message}}
+      end
     else
       {:error, "There is no mix.exs in this folder."}
+    end
+  end
+
+  defp compile do
+    case Mix.Task.run("compile", ["--return-errors"]) do
+      {:error, _} -> {:error, "The project does not compile."}
+      _ -> :ok
+    end
+  rescue
+    # For example a package that was not fetched. Mix says what to do.
+    error in Mix.Error -> {:error, Exception.message(error)}
+  end
+
+  # Processes that are started meanwhile write to the same place.
+  defp aside(fun) do
+    leader = Process.group_leader()
+    Process.group_leader(self(), Process.whereis(:standard_error))
+
+    try do
+      fun.()
+    after
+      Process.group_leader(self(), leader)
     end
   end
 
@@ -117,40 +148,67 @@ defmodule Sequent.Project do
         do: path |> Path.join(folder) |> Path.expand() |> Path.relative_to_cwd()
   end
 
-  @doc "Are the solver and the checker there? If not, this says what to do."
-  @spec ready() :: :ok | {:error, String.t()}
+  @oldest {"1.18.0", 27}
+
+  @doc """
+  Can anything be checked here? Elixir and Erlang/OTP have to be new enough, and the solver and the checker have to be there. If not,
+  this says what to do.
+  """
+  @spec ready() :: :ok | {:error, stop()}
   def ready do
-    case Engine.ready() do
-      :ok ->
-        :ok
-
-      {:error, {:missing, program}} ->
-        {:error, "#{program} is not installed. Run `mix sequent.setup` once."}
-
-      {:error, {:wrong_digest, _, path}} ->
-        {:error, "#{path} is not the build that Sequent expects. Run `mix sequent.setup`."}
-
-      {:error, {:unsupported_system, system}} ->
-        {:error, "There is no build of the prover for #{system}."}
-    end
+    with :ok <- supported(System.version(), System.otp_release()),
+         {:error, problem} <- Engine.ready(),
+         do: {:error, stop(problem)}
   end
+
+  @doc """
+  Is this version of Elixir and of Erlang/OTP one of those that Sequent can read? What a compiled module looks like depends on both.
+
+      iex> Sequent.Project.supported("1.18.4", "27")
+      :ok
+      iex> {:error, {:setup, message}} = Sequent.Project.supported("1.17.3", "27")
+      iex> message
+      "This is Elixir 1.17.3 on Erlang/OTP 27. Sequent needs Elixir 1.18 and Erlang/OTP 27, or later."
+  """
+  @spec supported(String.t(), String.t()) :: :ok | {:error, stop()}
+  def supported(elixir, otp) do
+    {oldest_elixir, oldest_otp} = @oldest
+
+    if Version.compare(elixir, oldest_elixir) != :lt and String.to_integer(otp) >= oldest_otp,
+      do: :ok,
+      else:
+        {:error,
+         {:setup,
+          "This is Elixir #{elixir} on Erlang/OTP #{otp}. Sequent needs Elixir 1.18 and Erlang/OTP 27, or later."}}
+  end
+
+  @doc """
+  Why a check could not be done, for whatever stands behind an `:error`. A text alone is about the question: an option, a revision or
+  a name that does not exist, or a mistake in `.sequent.exs`.
+  """
+  @spec stop(term()) :: {:usage, iodata()} | stop()
+  def stop({kind, message}) when kind in [:setup, :compile, :deps_changed, :internal],
+    do: {kind, message}
+
+  def stop(message) when is_binary(message) or is_list(message), do: {:usage, message}
+  def stop(problem), do: {:setup, "#{Pinned.explain(problem)}."}
 
   @doc "Runs something with the second VM that `start` gives, and stops that VM afterwards."
   @spec with_peer((-> {:ok, Peer.t()} | {:error, term()}), (Peer.t() ->
                                                               {:error, term()} | result)) ::
-          {:error, String.t()} | result
+          {:error, stop()} | result
         when result: term()
   def with_peer(start, fun) do
     case start.() do
       {:ok, peer} ->
         try do
-          with {:error, problem} <- fun.(peer), do: {:error, inspect(problem)}
+          with {:error, problem} <- fun.(peer), do: {:error, stop(problem)}
         after
           Peer.stop(peer)
         end
 
       {:error, problem} ->
-        {:error, "The second VM did not start: #{inspect(problem)}"}
+        {:error, {:internal, "The second VM did not start: #{inspect(problem)}"}}
     end
   end
 end

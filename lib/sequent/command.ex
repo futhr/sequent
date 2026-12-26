@@ -20,6 +20,7 @@ defmodule Sequent.Command do
   alias Sequent.Settings
   alias Sequent.Spare
   alias Sequent.Store
+  alias Sequent.Trial
   alias Sequent.Watch
 
   @switches [
@@ -51,9 +52,51 @@ defmodule Sequent.Command do
   """
   @spec run([String.t()], output(), output()) :: code()
   def run(arguments, write, warn) do
+    case alone(fn -> run_here(arguments, write, warn) end) do
+      {:ok, code} ->
+        code
+
+      {:error, reason} ->
+        message = [
+          "Sequent itself failed. This says nothing about your code, and it is worth a report:\n",
+          reason
+        ]
+
+        stopped(arguments, write, warn, {:internal, message})
+    end
+  end
+
+  # In a process of its own, so that a mistake in Sequent ends there. A VM that ends with an error has exit code 1, and that would
+  # mean that something in the project is wrong.
+  defp alone(fun) do
+    {me, answer} = {self(), make_ref()}
+
+    {_, monitor} =
+      spawn_monitor(fn ->
+        result =
+          try do
+            {:ok, fun.()}
+          catch
+            kind, reason -> {:error, Exception.format(kind, reason, __STACKTRACE__)}
+          end
+
+        send(me, {answer, result})
+      end)
+
+    receive do
+      {^answer, result} ->
+        Process.demonitor(monitor, [:flush])
+        result
+
+      {:DOWN, ^monitor, :process, _, reason} ->
+        {:error, Exception.format_exit(reason)}
+    end
+  end
+
+  defp run_here(arguments, write, warn) do
     with {:ok, options, files} <- parse(arguments),
          :ok <- Project.ready(),
-         {:ok, project} <- Project.current(),
+         {:ok, project} <- Project.current(json?(options)),
          {:ok, settings} <- Settings.read(project.root) do
       options = Enum.map(settings.allow, &{:allow, &1}) ++ options
 
@@ -74,13 +117,20 @@ defmodule Sequent.Command do
       end
     end
     |> case do
-      {:error, message} ->
-        warn.(["aborted    ", message, "\n"])
-        3
-
-      code ->
-        code
+      {:error, problem} -> stopped(arguments, write, warn, problem)
+      code -> code
     end
+  end
+
+  defp stopped(arguments, write, warn, problem) do
+    {kind, message} = Project.stop(problem)
+    warn.(["aborted    ", message, "\n"])
+
+    # The arguments themselves can be what is wrong.
+    if "json" in arguments or "--format=json" in arguments,
+      do: write.(Report.json_stopped(kind, message))
+
+    3
   end
 
   # -- Arguments ---------------------------------------------------------------------------------
@@ -129,7 +179,7 @@ defmodule Sequent.Command do
 
   # -- Two versions ------------------------------------------------------------------------------
 
-  defp against(project, %{options: options, files: files, write: write}) do
+  defp against(project, %{options: options, files: files, write: write} = asked) do
     with {:ok, commit} <-
            explain(Revision.commit(project.root, options[:against], options[:exact] == true)),
          {:ok, old} <-
@@ -141,15 +191,18 @@ defmodule Sequent.Command do
       changes = program |> Changes.list() |> only(program, files)
 
       with {:ok, answers} <- compared(program, project, changes, new, old, options) do
-        if options[:format] == "json",
+        code = against_code(changes, answers, Keyword.get_values(options, :allow))
+
+        if json?(options),
           do:
             write.([
               Report.json_changes(program, changes),
-              Enum.map(answers, &Report.json(program, &1))
+              Enum.map(answers, &Report.json(program, &1)),
+              closing(project, asked, answers, %{question: :against, commit: commit}, code)
             ]),
-          else: write.(Report.against(program, changes, answers))
+          else: write.([Report.against(program, changes, answers), Report.engines(answers)])
 
-        against_code(changes, answers, Keyword.get_values(options, :allow))
+        code
       end
     end
   end
@@ -213,23 +266,24 @@ defmodule Sequent.Command do
   defp explain({:error, {:git, message}}), do: {:error, message <> "."}
 
   defp explain({:error, {:deps_changed, names}}) do
-    {:error,
-     """
-     mix.lock changed for #{Enum.join(names, ", ")}.
-       The earlier version would run with other packages than it was written for. Compare with a commit after that
-       change, or add --current-packages to compare both versions with the packages of today.
-     """
-     |> String.trim_trailing()}
+    message = """
+    mix.lock changed for #{Enum.join(names, ", ")}.
+      The earlier version would run with other packages than it was written for. Compare with a commit after that
+      change, or add --current-packages to compare both versions with the packages of today.
+    """
+
+    {:error, {:deps_changed, String.trim_trailing(message)}}
   end
 
   defp explain({:error, {:local_changed, names}}) do
     {:error,
-     "#{Enum.join(names, ", ")} changed too. It lies in the same repository, but belongs to another project.\n" <>
-       "  Compare it on its own, or run this in the umbrella project that contains both."}
+     {:deps_changed,
+      "#{Enum.join(names, ", ")} changed too. It lies in the same repository, but belongs to another project.\n" <>
+        "  Compare it on its own, or run this in the umbrella project that contains both."}}
   end
 
   defp explain({:error, {:compile, output}}) do
-    {:error, ["The earlier version does not compile.\n\n", first_error(output)]}
+    {:error, {:compile, ["The earlier version does not compile.\n\n", first_error(output)]}}
   end
 
   defp explain(result), do: result
@@ -265,40 +319,54 @@ defmodule Sequent.Command do
          {:ok, models} <- Current.models(current) do
       finish(options, answers, show)
       places = Enum.filter(unhandled, &(&1.kind != :lost or options[:lost_errors]))
-      news = places -- Map.get(before, :unhandled, [])
+      unread = Current.unread(current, asked.files)
+      code = if options[:strict], do: code(answers, models, unread, asked), else: 0
+      accepted = accepted_count(asked, answers)
 
       if json?(options),
         do:
           write.([
             Enum.map(places, &Report.json_unhandled/1),
-            Enum.map(models, &Report.json_model/1)
+            Enum.map(models, &Report.json_model/1),
+            Enum.map(unread, &Report.json_unread/1),
+            closing(
+              current.project,
+              asked,
+              answers,
+              %{question: :sweep, accepted: accepted},
+              code
+            )
           ]),
         else:
           write.([
             as_before(answers, asked, before),
-            Report.unhandled(news),
+            Report.unhandled(places -- Map.get(before, :unhandled, [])),
+            Report.unread(unread -- Map.get(before, :unread, [])),
             Report.summary(answers),
-            Report.models(models -- Map.get(before, :models, []))
+            Report.models(models -- Map.get(before, :models, [])),
+            Report.accepted(accepted),
+            Report.engines(answers)
           ])
 
-      code = if options[:strict], do: code(answers, models, asked), else: 0
-      {:ok, code, answers |> by_claim() |> Map.merge(%{unhandled: places, models: models})}
+      others = %{unhandled: places, models: models, unread: unread}
+      {:ok, code, answers |> by_claim() |> Map.merge(others)}
     end
   end
 
   defp check(current, asked, before) do
-    case Current.modules(current, asked.files, & &1.written) do
-      [] ->
-        asked.write.([
-          "Nothing is written yet: no module says `use Sequent`.\n",
-          "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
-        ])
+    modules = Current.modules(current, asked.files, & &1.written)
 
-        {:ok, 0, %{}}
+    if modules == [] do
+      # With `--format json`, standard output has nothing but objects.
+      say = if json?(asked.options), do: asked.warn, else: asked.write
 
-      modules ->
-        check_modules(current, modules, asked, before)
+      say.([
+        "Nothing is written yet: no module says `use Sequent`.\n",
+        "`mix sequent --sweep` shows what holds without that, and `mix sequent --against main` what an edit changed.\n"
+      ])
     end
+
+    check_modules(current, modules, asked, before)
   end
 
   defp check_modules(current, modules, %{options: options, write: write} = asked, before) do
@@ -310,25 +378,36 @@ defmodule Sequent.Command do
          {:ok, models} <- Current.models(current) do
       finish(options, answers, show)
       stale = Settings.stale(asked.settings, answers, modules, &exists?(current, &1))
-      accepted = Enum.count(answers, &(accepted(asked, &1) != nil))
+      unread = Current.unread(current, asked.files)
+      accepted = accepted_count(asked, answers)
+      code = with 0 <- code(answers, models, unread, asked), do: if(stale == [], do: 0, else: 2)
 
       if json?(options) do
-        # Standard output has nothing but answers.
-        write.(Enum.map(models, &Report.json_model/1))
-        asked.warn.(Report.stale(stale))
+        about = %{
+          question: :check,
+          accepted: accepted,
+          not_needed: Enum.map(stale, &Report.not_needed/1)
+        }
+
+        write.([
+          Enum.map(models, &Report.json_model/1),
+          Enum.map(unread, &Report.json_unread/1),
+          closing(current.project, asked, answers, about, code)
+        ])
       else
         write.([
           as_before(answers, asked, before),
-          Report.summary(answers),
+          Report.unread(unread -- Map.get(before, :unread, [])),
+          if(answers != [], do: Report.summary(answers), else: []),
           Report.models(models -- Map.get(before, :models, [])),
           Report.accepted(accepted),
           Report.unchecked(unchecked),
-          Report.stale(stale)
+          Report.stale(stale),
+          Report.engines(answers)
         ])
       end
 
-      code = with 0 <- code(answers, models, asked), do: if(stale == [], do: 0, else: 2)
-      {:ok, code, answers |> by_claim() |> Map.put(:models, models)}
+      {:ok, code, answers |> by_claim() |> Map.merge(%{models: models, unread: unread})}
     end
   end
 
@@ -376,7 +455,7 @@ defmodule Sequent.Command do
           before
 
         {:error, message} ->
-          asked.warn.(["aborted    ", message, "\n"])
+          asked.warn.(["aborted    ", message |> Project.stop() |> elem(1), "\n"])
           before
       end
 
@@ -401,8 +480,19 @@ defmodule Sequent.Command do
 
     open(project, asked, fn current ->
       with {:ok, module, about?} <- named(current, name),
+           nil <- Enum.find(Current.unread(current, []), &(elem(&1, 0) == module)),
            {:ok, answers} <- answers(current, module) do
         answers |> Enum.filter(&about?.(elem(&1.claim, 1))) |> explain_each(current, asked)
+      else
+        {module, _, _} = unread when is_atom(module) ->
+          if json?(options),
+            do: asked.write.(Report.json_unread(unread)),
+            else: asked.write.(Report.unread([unread]))
+
+          0
+
+        {:error, _} = error ->
+          error
       end
     end)
   end
@@ -417,6 +507,12 @@ defmodule Sequent.Command do
 
     for answer <- answers,
         do: asked.write.(write.(current.program, answer, accepted(asked, answer)))
+
+    asked.write.(
+      if json?(asked.options),
+        do: closing(current.project, asked, answers, %{question: :explain}, 0),
+        else: Report.engines(answers)
+    )
 
     0
   end
@@ -458,18 +554,46 @@ defmodule Sequent.Command do
   defp exists?(current, module), do: is_map_key(current.index.modules, module)
   defp accepted(asked, answer), do: Settings.reason(asked.settings, answer)
 
-  # The answers that are accepted do not count. A wrong model does, also when nothing leans on it.
-  defp code(answers, models, asked) do
-    if Enum.any?(models, &match?({_, {:differ, _}}, &1)) do
-      1
-    else
-      answers
-      |> Enum.filter(&(accepted(asked, &1) == nil))
-      |> strict_code(Keyword.get_values(asked.options, :allow))
+  defp accepted_count(asked, answers), do: Enum.count(answers, &(accepted(asked, &1) != nil))
+
+  # The answers that are accepted do not count. A wrong model does, also when nothing leans on it. A module that cannot be read is an
+  # `unknown` of its own.
+  defp code(answers, models, unread, asked) do
+    allowed = Keyword.get_values(asked.options, :allow)
+
+    cond do
+      Enum.any?(models, &match?({_, {:differ, _}}, &1)) ->
+        1
+
+      code = needed(answers, asked, allowed) ->
+        code
+
+      unread != [] and "unknown" not in allowed ->
+        2
+
+      true ->
+        0
     end
   end
 
+  defp needed(answers, asked, allowed) do
+    code = answers |> Enum.filter(&(accepted(asked, &1) == nil)) |> strict_code(allowed)
+    if code != 0, do: code
+  end
+
   defp json?(options), do: options[:format] == "json"
+
+  # The last object. It says with what the answers were found, so that somebody else can do the same.
+  defp closing(project, %{options: options}, answers, about, code) do
+    about
+    |> Map.merge(%{
+      exit_code: code,
+      environment: project.env,
+      runs: options[:runs] || Trial.default_runs(),
+      allowed: Keyword.get_values(options, :allow)
+    })
+    |> Report.json_run(answers)
+  end
 
   # Writes one answer, when it is one that is shown.
   defp shown(current, %{options: options, write: write} = asked, before, shown?) do

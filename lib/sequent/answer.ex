@@ -55,7 +55,6 @@ defmodule Sequent.Answer do
   @type kind ::
           :open
           | :budget
-          | :may_not_end
           | :never_returns
           | :callee_requires
           | :empty_requires
@@ -66,9 +65,9 @@ defmodule Sequent.Answer do
           | :setup
           | :guard
           | :engine
+          | :usage
           | :compile
           | :deps_changed
-          | :translation
           | :internal
 
   @typedoc "What was asked, and about which function."

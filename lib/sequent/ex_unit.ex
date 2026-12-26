@@ -192,7 +192,9 @@ defmodule Sequent.ExUnit do
            ) do
       outcomes
     else
-      {:error, message} -> raise "Sequent could not check anything. " <> message
+      {:error, problem} ->
+        {_, message} = Project.stop(problem)
+        raise "Sequent could not check anything. #{message}"
     end
   end
 

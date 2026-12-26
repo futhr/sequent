@@ -15,7 +15,8 @@ defmodule Mix.Tasks.Sequent do
     * `proved_if` - it holds if what is listed holds;
     * `proved_if_returns` - it holds whenever the call returns;
     * `refuted` - with a call for which it really failed;
-    * `unknown` - no answer, and what stood in the way.
+    * `unknown` - no answer, and what stood in the way. A module that was compiled without its code gets one too;
+    * `aborted` - the prover was stopped or failed. This says nothing about the code.
 
   Options:
 
@@ -84,7 +85,8 @@ defmodule Mix.Tasks.Sequent do
     * `--runs N` - how often each function is run with random arguments, 400 by default;
     * `--jobs N` - how many functions are checked at the same time. It never changes an answer;
     * `--fresh` - use nothing from earlier runs, and keep nothing;
-    * `--format json` - one JSON object per line.
+    * `--format json` - one JSON object per line. The last one has `"claim": "run"`, with the exit code, the counts and all versions.
+      What Mix and the compiler say goes to standard error.
 
   Functions are run in a second VM, and only if that can do no harm. One that writes a file, sends a message or calls code
   that may do so is read, but never run.
@@ -121,6 +123,8 @@ defmodule Mix.Tasks.Sequent do
   | 1 | something is `different` | something is `refuted`, or a model is wrong |
   | 2 | something is `open` or `same_if` | something is not proved, or an entry of `accept:` is not needed |
   | 3 | the check could not be done | the check could not be done |
+
+  A failure of Sequent itself has code 3 as well, and never 1.
 
   `--sweep` ends with 0 unless `--strict` is given.
 

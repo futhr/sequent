@@ -9,6 +9,8 @@ defmodule Sequent.Report do
   alias Sequent.Against.Callers
   alias Sequent.Against.Changes
   alias Sequent.Answer
+  alias Sequent.Current
+  alias Sequent.Engine.Pinned
   alias Sequent.Explanation
   alias Sequent.Message
   alias Sequent.Modelled
@@ -413,6 +415,50 @@ defmodule Sequent.Report do
   defp gives({:raised, :error, text}) when is_binary(text), do: "raises #{text}"
   defp gives(outcome), do: Message.outcome(outcome)
 
+  @doc """
+  With what the proofs were found, if there are any.
+
+      iex> proved = %Sequent.Answer{claim: {:law, {Shop, :adds_up, 2}}, verdict: :proved}
+      iex> {Sequent.Report.engines([proved]), Sequent.Report.engines([])}
+      {"\\nProofs by cvc5 1.5.0, each checked by Ethos 0.3.0\\n", ""}
+  """
+  @spec engines([Answer.t()]) :: String.t()
+  def engines(answers) do
+    if Enum.any?(answers, &(&1.verdict in [:proved, :proved_if, :proved_if_returns])),
+      do:
+        "\nProofs by cvc5 #{Pinned.version(:cvc5)}, each checked by Ethos #{Pinned.version(:ethos)}\n",
+      else: ""
+  end
+
+  @doc "Modules that were written in Elixir and cannot be read."
+  @spec unread([Current.unread()]) :: iodata()
+  def unread(modules) do
+    for {module, file, problem} <- modules do
+      {why, next} = why_unread(problem)
+
+      entry(:unknown, inspect(module), {file, nil}, [
+        why,
+        "Nothing can be said about it, and a contract or a law in it is not seen.",
+        "Next: " <> next
+      ])
+    end
+  end
+
+  defp why_unread(:no_debug_info),
+    do:
+      {"The compiled module does not hold its code.",
+       "compile it with `debug_info: true`. Look for `debug_info` in `elixirc_options` of mix.exs and in `@compile`."}
+
+  defp why_unread(:transformed),
+    do:
+      {"A parse transform changes the code after Elixir has read it.",
+       "keep what you want to check in a module without `:parse_transform`."}
+
+  defp why_unread(_),
+    do:
+      {"The compiled module holds its code in a form that this version of Sequent does not know.",
+       "look for a newer version of Sequent, or compile with an older one of Elixir."}
+
   @doc "How many answers are accepted without a proof."
   @spec accepted(non_neg_integer()) :: iodata()
   def accepted(0), do: []
@@ -493,6 +539,18 @@ defmodule Sequent.Report do
       end
 
     ["\nNot needed any more, so take it out:\n", lines]
+  end
+
+  @doc "The same for JSON: the claim, the line, and `proved` or `gone`."
+  @spec not_needed({Settings.entry(), :proved | :gone}) :: map()
+  def not_needed({%{claim: {kind, function}, line: line}, problem}) do
+    %{
+      claim: kind,
+      function: Message.function(function),
+      file: Settings.file_name(),
+      line: line,
+      because: problem
+    }
   end
 
   @doc "Callers of functions with `@requires` that nothing was asked about."
@@ -801,6 +859,55 @@ defmodule Sequent.Report do
         ),
       file: Settings.file_name(),
       line: line
+    }
+
+    [JSON.encode_to_iodata!(fields), "\n"]
+  end
+
+  @doc "A module that cannot be read as a JSON object, on a line of its own."
+  @spec json_unread(Current.unread()) :: iodata()
+  def json_unread({module, file, problem}) do
+    {why, _} = why_unread(problem)
+
+    fields = %{
+      claim: :readable,
+      module: inspect(module),
+      verdict: :unknown,
+      kind: :unsupported,
+      file: file,
+      message: why
+    }
+
+    [JSON.encode_to_iodata!(fields), "\n"]
+  end
+
+  @doc """
+  The last JSON object of a run. It counts the verdicts, and says with what they were found.
+  """
+  @spec json_run(map(), [Answer.t()]) :: iodata()
+  def json_run(about, answers) do
+    fields = %{
+      claim: :run,
+      verdicts: Enum.frequencies_by(answers, & &1.verdict),
+      sequent: :sequent |> Application.spec(:vsn) |> to_string(),
+      elixir: System.version(),
+      otp: System.otp_release(),
+      engine: "cvc5 #{Pinned.version(:cvc5)}",
+      checker: "ethos #{Pinned.version(:ethos)}"
+    }
+
+    [about |> Map.merge(fields) |> JSON.encode_to_iodata!(), "\n"]
+  end
+
+  @doc "The only JSON object of a run that could not be done."
+  @spec json_stopped(atom(), iodata()) :: iodata()
+  def json_stopped(kind, message) do
+    fields = %{
+      claim: :run,
+      verdict: :aborted,
+      kind: kind,
+      message: IO.iodata_to_binary(message),
+      exit_code: 3
     }
 
     [JSON.encode_to_iodata!(fields), "\n"]

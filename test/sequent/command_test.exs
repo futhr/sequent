@@ -7,6 +7,7 @@ defmodule Sequent.CommandTest do
   doctest Sequent.Explanation
   doctest Sequent.Report
   doctest Sequent.Message
+  doctest Sequent.Project
 
   @old """
   defmodule Shop do
@@ -147,6 +148,20 @@ defmodule Sequent.CommandTest do
   ]
   """
 
+  @blind """
+  defmodule Blind do
+    use Sequent
+    @compile {:debug_info, false}
+
+    @ensures result > x
+    @spec next(integer()) :: integer()
+    def next(x) do
+      unused = x
+      x - 1
+    end
+  end
+  """
+
   # One project for all tests. Each `mix sequent` runs as a user would run it, in a VM of its own.
   setup_all do
     folder = Path.join(System.tmp_dir!(), "sequent-command-#{System.unique_integer([:positive])}")
@@ -201,6 +216,7 @@ defmodule Sequent.CommandTest do
     accepting = with_settings(folder)
     unhandled = with_depot(folder)
     models = with_models(folder)
+    blind = with_blind(folder)
 
     both = fn -> for arguments <- [[], ["--against", "main"]], do: mix(folder, arguments) end
     both.()
@@ -215,7 +231,8 @@ defmodule Sequent.CommandTest do
        kept: kept,
        accepting: accepting,
        unhandled: unhandled,
-       models: models
+       models: models,
+       blind: blind
      })}
   end
 
@@ -272,19 +289,58 @@ defmodule Sequent.CommandTest do
     %{without: without, named: named, changed: changed, json: json, typo: typo}
   end
 
-  defp mix(folder, arguments) do
+  # The first run compiles the module, which makes Mix and the compiler talk.
+  defp with_blind(folder) do
+    module = Path.join(folder, "lib/blind.ex")
+    File.write!(module, @blind)
+    named = &["lib/blind.ex" | &1]
+    json = apart(folder, named.(["--format", "json"]))
+
+    [plain, allowed, sweep, explain] =
+      for arguments <- [
+            named.([]),
+            named.(["--allow", "unknown"]),
+            named.(["--sweep", "--strict"]),
+            ["--explain", "Blind.next"]
+          ],
+          do: mix(folder, arguments)
+
+    File.rm!(module)
+    wrong = apart(folder, ["--against", "nowhere", "--format", "json"])
+
+    %{
+      json: json,
+      plain: plain,
+      allowed: allowed,
+      sweep: sweep,
+      explain: explain,
+      wrong: wrong
+    }
+  end
+
+  defp mix(folder, arguments),
+    do: System.cmd("mix", ["sequent" | arguments], [stderr_to_stdout: true] ++ settings(folder))
+
+  # Standard output, standard error, and the exit code.
+  defp apart(folder, arguments) do
+    errors = Path.join(folder, "_build/errors")
+    script = ~s(exec mix sequent "$@" 2> "$0")
+    {output, code} = System.cmd("sh", ["-c", script, errors | arguments], settings(folder))
+    {output, File.read!(errors), code}
+  end
+
+  defp settings(folder) do
     libraries = :code.lib_dir(:sequent) |> to_string() |> Path.dirname()
 
-    System.cmd("mix", ["sequent" | arguments],
+    [
       cd: folder,
-      stderr_to_stdout: true,
       env: [
         {"ERL_LIBS", libraries},
         {"MIX_ENV", "dev"},
         {"MIX_BUILD_PATH", nil},
         {"MIX_DEPS_PATH", nil}
       ]
-    )
+    ]
   end
 
   # Without what Mix prints while it compiles.
@@ -322,12 +378,19 @@ defmodule Sequent.CommandTest do
              if Shop.sum/1 behaves as before
 
            Added: Card.pick/2, Card.share/2, Careless.half/1, Shop.fresh/1
+
+           Proofs by cvc5 1.5.0, each checked by Ethos 0.3.0
            """
   end
 
   test "writes one JSON object per line", %{json: json} do
     {output, 1} = json
     lines = for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)
+
+    assert {%{"claim" => "run", "question" => "against", "commit" => commit}, lines} =
+             List.pop_at(lines, -1)
+
+    assert commit =~ ~r/^[0-9a-f]{40}$/
     verdicts = Map.new(lines, &{&1["function"], &1["verdict"]})
 
     assert verdicts == %{
@@ -352,7 +415,7 @@ defmodule Sequent.CommandTest do
   end
 
   test "looks only at the files that are named", %{one_file: file} do
-    assert {"1 function edited: 1 same\n", 0} = report(file, "1 function edited")
+    assert {"1 function edited: 1 same\n" <> _, 0} = report(file, "1 function edited")
   end
 
   test "says why a comparison was not possible", %{nowhere: nowhere, broken: broken, typo: typo} do
@@ -401,8 +464,10 @@ defmodule Sequent.CommandTest do
     assert {output, 0} = found.json
     objects = for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)
 
-    assert [%{"kind" => "missing_answer", "line" => 7}, %{"kind" => "lost_error"} = lost] =
+    assert [%{"kind" => "missing_answer", "line" => 7}, %{"kind" => "lost_error"} = lost, run] =
              objects
+
+    assert %{"claim" => "run", "question" => "sweep", "verdicts" => %{}} = run
 
     assert lost["results"] == [
              %{
@@ -491,13 +556,18 @@ defmodule Sequent.CommandTest do
 
            Not checked: whether these calls keep a @requires.
              Card.share/2 from Careless.half/1
+
+           Proofs by cvc5 1.5.0, each checked by Ethos 0.3.0
            """
 
     assert {"Nothing is written yet" <> _, 0} = report(calm, "Nothing")
 
     {output, 1} = json
     lines = for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)
-    assert length(lines) == 9
+    assert length(lines) == 10
+
+    assert %{"claim" => "run", "exit_code" => 1, "verdicts" => verdicts} = List.last(lines)
+    assert verdicts == %{"proved" => 5, "refuted" => 3, "unknown" => 1}
 
     assert %{"verdict" => "proved", "text" => "Enum.sum(a ++ b) == Enum.sum(a) + Enum.sum(b)"} =
              Enum.find(lines, &(&1["function"] == "Card.joining_adds_up/2"))
@@ -520,6 +590,8 @@ defmodule Sequent.CommandTest do
 
            proved     Card.share/2 never raises                          lib/card.ex:14
              This is proved. It holds for every allowed input.
+
+           Proofs by cvc5 1.5.0, each checked by Ethos 0.3.0
            """
 
     assert {"unknown    law clock in Card" <> law, 0} = report(context.explain_law, "unknown")
@@ -531,13 +603,64 @@ defmodule Sequent.CommandTest do
     assert calm =~ "Calm.twice/1 never raises" and calm =~ "Calm.twice/1 keeps its @spec"
 
     {output, 0} = context.explain_json
-    assert length(for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)) == 9
+    assert length(for "{" <> _ = line <- String.split(output, "\n"), do: JSON.decode!(line)) == 10
 
     assert {"aborted    There is nothing to say about Card.nothing." <> _, 3} =
              report(context.explain_nothing, "aborted")
 
     assert {"aborted    There is no module for Cards.share." <> _, 3} =
              report(context.explain_nowhere, "aborted")
+  end
+
+  test "says so when a module does not hold its code", %{blind: blind} do
+    assert {report, 2} = report(blind.plain, "unknown")
+
+    assert report == """
+           unknown    Blind                                              lib/blind.ex
+             The compiled module does not hold its code.
+             Nothing can be said about it, and a contract or a law in it is not seen.
+             Next: compile it with `debug_info: true`. Look for `debug_info` in `elixirc_options` of mix.exs and in `@compile`.
+           """
+
+    assert {_, 0} = blind.allowed
+    assert {"unknown    Blind  " <> _, 2} = report(blind.sweep, "unknown")
+    assert {"unknown    Blind  " <> _, 0} = report(blind.explain, "unknown")
+  end
+
+  test "writes nothing but objects to standard output with JSON", %{blind: blind} do
+    {output, errors, code} = blind.json
+    assert [module, run] = output |> String.split("\n", trim: true) |> Enum.map(&JSON.decode!/1)
+
+    assert %{"claim" => "readable", "module" => "Blind", "verdict" => "unknown"} = module
+    assert %{"kind" => "unsupported", "file" => "lib/blind.ex"} = module
+    assert %{"claim" => "run", "question" => "check", "verdicts" => %{}} = run
+    assert %{"exit_code" => ^code, "runs" => 400, "environment" => "dev"} = run
+    assert %{"engine" => "cvc5 1.5.0", "checker" => "ethos 0.3.0"} = run
+    assert run["elixir"] == System.version() and run["otp"] == System.otp_release()
+    assert code == 2
+
+    assert errors =~ "Compiling" and errors =~ "variable \"unused\" is unused"
+
+    {output, errors, 3} = blind.wrong
+    assert [run] = output |> String.split("\n", trim: true) |> Enum.map(&JSON.decode!/1)
+    assert %{"claim" => "run", "verdict" => "aborted", "kind" => "usage", "exit_code" => 3} = run
+    assert run["message"] =~ "Git does not know"
+    assert errors =~ "aborted    Git does not know"
+  end
+
+  test "a mistake in Sequent is not taken for one in the project" do
+    test = self()
+
+    say = fn text ->
+      text = IO.iodata_to_binary(text)
+      send(test, {:said, text})
+      if text =~ "--agianst", do: raise("no room")
+    end
+
+    assert Sequent.Command.run(["--agianst", "main"], fn _ -> flunk("no output") end, say) == 3
+    assert_received {:said, "aborted    Unknown or incomplete option --agianst." <> _}
+    assert_received {:said, "aborted    Sequent itself failed. This says nothing about" <> why}
+    assert why =~ "(RuntimeError) no room" and why =~ "command_test.exs"
   end
 
   test "lives with what the project accepts, and says when that is not needed any more",
@@ -554,6 +677,8 @@ defmodule Sequent.CommandTest do
            keeps its @ensures  1 proved
 
            Accepted in .sequent.exs: 1
+
+           Proofs by cvc5 1.5.0, each checked by Ethos 0.3.0
            """
 
     assert {output, 0} = json
@@ -570,10 +695,16 @@ defmodule Sequent.CommandTest do
            Not needed any more, so take it out:
              .sequent.exs:4  Steady.same/1 keeps its @ensures: this is proved now
              .sequent.exs:5  law removed in Steady: this does not exist
+
+           Proofs by cvc5 1.5.0, each checked by Ethos 0.3.0
            """
 
     assert {output, 2} = json
-    assert output =~ "Not needed any more"
+    run = for("{" <> _ = line <- lines(output), do: JSON.decode!(line)) |> List.last()
+
+    assert %{"claim" => "run", "accepted" => 1, "not_needed" => [proved, gone]} = run
+    assert %{"claim" => "ensures", "because" => "proved", "line" => 4} = proved
+    assert %{"function" => "Steady.removed/2", "because" => "gone", "line" => 5} = gone
 
     assert {{output, 3}, {_, 3}} = wrong
     assert output =~ "aborted    .sequent.exs:1: this is code."
