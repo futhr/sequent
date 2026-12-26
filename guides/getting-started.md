@@ -127,6 +127,19 @@ To let single claims pass, [list them with a reason](when-it-says-unknown.md#lea
 Answers do not depend on how fast the machine is, or on how much else it is doing. What passes on your machine passes in CI, with
 the same versions of Elixir and Erlang/OTP.
 
+## Or run it with your tests
+
+If your project checks everything with `mix test`, make a test of each claim:
+
+```elixir
+defmodule DiscountTest do
+  use ExUnit.Case, async: true
+  use Sequent.ExUnit, for: Discount
+end
+```
+
+A failing test shows what `mix sequent` would show. `mix test --exclude sequent` leaves these tests out. See `Sequent.ExUnit` for more.
+
 ## What to use it for
 
 It pays off in a few modules: money, permissions, state machines, limits, parsers, merging and ordering. It does not help with

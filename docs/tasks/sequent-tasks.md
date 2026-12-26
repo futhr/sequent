@@ -122,7 +122,8 @@ nine tenths of what the typed prototype reached.
 > Specs: SQ.08, SQ.09.
 
 - [x] Answers of earlier runs, for modules and for single questions, and reading only the modules that changed.
-- [ ] `--watch`, `--explain`, `Sequent.ExUnit`.
+- [x] `Sequent.ExUnit`, and `.sequent.exs` for claims that are accepted without a proof.
+- [ ] `--watch`, `--explain`.
 - [ ] The caller handles every answer.
 - [x] `@raises` for functions that raise on purpose.
 - [ ] `@example` for rare inputs.

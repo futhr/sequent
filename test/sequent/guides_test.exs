@@ -45,7 +45,7 @@ defmodule Sequent.GuidesTest do
     assert length(count) >= 8
   end
 
-  defp example?(text), do: text =~ ~r/^defmodule .*^  use Sequent/ms
+  defp example?(text), do: text =~ ~r/^defmodule .*^  use Sequent$/ms
 
   defp block({note, "elixir", text}, last) do
     if example?(text) do

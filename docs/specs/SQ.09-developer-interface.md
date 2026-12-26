@@ -157,7 +157,9 @@ test of M4 passes.
 ## Tests
 
 - **SQ09-R22** `use Sequent.ExUnit, for: Knapsack` turns the claims of a module into ordinary tests, one
-  test for each, for projects that prefer `mix test`.
+  test for each, for projects that prefer `mix test`. Answers are shared with `mix sequent`, and what
+  `.sequent.exs` accepts passes. A failing test has the text that the command would print, and points
+  to the line of the claim.
 
 Checking contracts while tests run may come after 0.1, as a separate choice for the test
 environment.

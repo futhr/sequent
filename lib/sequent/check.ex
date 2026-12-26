@@ -31,6 +31,24 @@ defmodule Sequent.Check do
          do: {:ok, written.answers ++ automatic}
   end
 
+  @doc """
+  What there is to ask about some modules, without an answer. For modules that say `use Sequent` these are the claims that
+  `run/3` answers, in the same order. For others they are those of `Sequent.Sweep.run/3`.
+  """
+  @spec claims(Program.t(), [module()]) :: [Answer.claim()]
+  def claims(program, modules) do
+    written = for [%{claim: claim} | _] <- Laws.goals(program, modules), do: claim
+
+    automatic =
+      for module <- modules,
+          Contract.options(program, module)[:check] != :contracts,
+          function <- Sweep.functions(program, [module]),
+          claim <- Sweep.claims(program, function),
+          do: {claim, mfa(function)}
+
+    written ++ automatic
+  end
+
   # The functions that are asked about although nothing was written for them.
   defp automatic(program, modules) do
     asked =
