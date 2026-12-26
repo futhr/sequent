@@ -593,16 +593,17 @@ defmodule Sequent.Eval.Call do
     within = Enum.find(state.stack, &(&1.function == definition))
     terms = Enum.map(arguments, & &1.term)
 
+    shallow? = length(state.stack) <= @deepest_nesting
+
     cond do
-      length(state.stack) > @deepest_nesting ->
-        false
-
       within == nil ->
-        Enum.any?(decisive, &(&1.term in state.equations.split or Value.kind(&1) != nil))
+        shallow? and
+          Enum.any?(decisive, &(&1.term in state.equations.split or Value.kind(&1) != nil))
 
-      Enum.any?(terms -- within.arguments, &(&1 in state.equations.split)) ->
+      shallow? and Enum.any?(terms -- within.arguments, &(&1 in state.equations.split)) ->
         true
 
+      # A loop over known data ends by itself, so it may go deeper.
       true ->
         not deep?(state, definition, arguments)
     end

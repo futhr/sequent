@@ -55,8 +55,8 @@ safe, but left 81% of the pure functions unread
 - **SQ03-R11** Effects and failures are kept in one order. An effect depends on everything that was asked
   of the outside world before it. After a point that does not return, nothing later happens, so a
   message sent before a crash differs from one that would have been sent after it.
-- **SQ03-R12** Known values are computed. A loop over known data is followed to its end, and
-  recursion only while it uses up known data.
+- **SQ03-R12** Known values are computed. A loop over known data is followed to its end, unless that takes more steps than
+  SQ03-R13 allows. Recursion is followed only while it uses up known data.
 - **SQ03-R13** Reading a function has a counted budget. Over it, the function counts as unknown, and
   everything learned while reading it is dropped. If that happens to the function that the claim is
   about, the answer is `unknown`, kind `budget`.
@@ -227,7 +227,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T4 | The same effect twice, in another order, in one branch only, and before or after a line that can raise | R2 R3 R11 |
 | SQ03-T5 | `Enum.each/2` with a function that sends a message is not pure | R3 R20 |
 | SQ03-T6 | A project function with a false `@spec` never helps a proof | R5 R16 |
-| SQ03-T7 | A loop over 1,000 known elements ends; one over an open list is not followed | R12 |
+| SQ03-T7 | `parts_test.exs`: a loop of 100 steps over known data is proved, one of 1,000 is over the budget and says so. `laws.ex`: one over an open list is not followed | R12 |
 | SQ03-T8 | A function over the budget leaves no trace in the problem | R13 |
 | SQ03-T9 | Two variables, two closures, and an atom and a function with the same text | R14 R15 |
 | SQ03-T10 | Library functions give the answers of the installed version; one read from a BEAM file without debug information is unknown | R17 |
