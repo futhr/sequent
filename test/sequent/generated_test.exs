@@ -4,6 +4,7 @@ defmodule Sequent.GeneratedTest do
   alias Sequent.Test.Generated
   alias Sequent.Test.GeneratedContracts
   alias Sequent.Test.GeneratedLoops
+  alias Sequent.Test.GeneratedPipelines
 
   @moduletag :soundness
 
@@ -49,5 +50,16 @@ defmodule Sequent.GeneratedTest do
     assert length(results) >= 120
     assert Enum.count(results, &(&1.example != nil)) > length(results) / 4
     assert Enum.count(results, &(&1.verdict in [:proved, :proved_if])) > length(results) / 3
+  end
+
+  # The first three seeds are those with a false proof, before that was repaired.
+  test "nothing is said about random pipelines that a run breaks" do
+    results = GeneratedPipelines.run([131, 336, 407, 1], 30)
+    shown = &(inspect(&1, limit: 8) <> "\n" <> GeneratedPipelines.source(&1, 30))
+    assert for(%{wrong: true} = result <- results, do: shown.(result)) == []
+
+    assert length(results) == 240
+    assert Enum.count(results, &(&1.example != nil)) > length(results) / 10
+    assert Enum.count(results, &(&1.verdict == :proved)) > length(results) / 4
   end
 end

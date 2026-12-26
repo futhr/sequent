@@ -5,6 +5,7 @@
 #     MIX_ENV=test mix run bench/generated.exs --seeds 148-148 --show   with the code of all that stand out
 #     MIX_ENV=test mix run bench/generated.exs --loops --seeds 1-40     laws about functions that call themselves
 #     MIX_ENV=test mix run bench/generated.exs --contracts --seeds 1-40 functions with a condition, and those that call them
+#     MIX_ENV=test mix run bench/generated.exs --pipelines --seeds 1-40 lists that go through several functions of `Enum`
 #
 # Ends with an error if a claim was proved that the VM can break, or if the evaluator and the VM disagree. A claim that holds as
 # soon as the optimiser of the compiler is off is shown and counted, and is not an error. A seed always gives the same code, so what
@@ -14,6 +15,7 @@ defmodule Sequent.Bench.Generated do
   alias Sequent.Test.Generated
   alias Sequent.Test.GeneratedContracts
   alias Sequent.Test.GeneratedLoops
+  alias Sequent.Test.GeneratedPipelines
 
   @count 30
   @batch 100
@@ -32,7 +34,8 @@ defmodule Sequent.Bench.Generated do
           jobs: :integer,
           show: :boolean,
           loops: :boolean,
-          contracts: :boolean
+          contracts: :boolean,
+          pipelines: :boolean
         ]
       )
 
@@ -42,6 +45,7 @@ defmodule Sequent.Bench.Generated do
       cond do
         options[:loops] -> &loops/3
         options[:contracts] -> &contracts/3
+        options[:pipelines] -> &pipelines/3
         true -> &batch/3
       end
 
@@ -51,7 +55,8 @@ defmodule Sequent.Bench.Generated do
   end
 
   defp batches(options) do
-    size = if options[:loops] || options[:contracts], do: @loops_batch, else: @batch
+    slow? = options[:loops] || options[:contracts] || options[:pipelines]
+    size = if slow?, do: @loops_batch, else: @batch
 
     case options[:seeds] do
       nil ->
@@ -91,6 +96,27 @@ defmodule Sequent.Bench.Generated do
       proved: Enum.count(results, &(&1.verdict in [:proved, :proved_if])),
       wrong: Enum.count(results, &(&1.wrong and not &1.compiler)),
       compiler: Enum.count(results, & &1.compiler)
+    }
+
+    added(totals, counted, seeds)
+  end
+
+  defp pipelines(seeds, totals, options) do
+    results = GeneratedPipelines.run(seeds, @count, Keyword.take(options, [:jobs]))
+
+    for %{wrong: true} = result <- results do
+      IO.puts(
+        "\nWRONG " <>
+          inspect(result, limit: 20) <> "\n" <> GeneratedPipelines.source(result, @count)
+      )
+    end
+
+    counted = %{
+      seeds: Enum.count(seeds),
+      about_pipelines: length(results),
+      false: Enum.count(results, &(&1.example != nil)),
+      proved: Enum.count(results, &(&1.verdict == :proved)),
+      wrong: Enum.count(results, & &1.wrong)
     }
 
     added(totals, counted, seeds)
@@ -142,6 +168,11 @@ defmodule Sequent.Bench.Generated do
   defp summary(%{laws: laws} = totals) do
     "#{laws} laws about loops, #{totals.false} of them false. #{totals.proved} proved, #{totals.wrong} of them wrongly. " <>
       "#{totals.compiler} miscompiled."
+  end
+
+  defp summary(%{about_pipelines: claims} = totals) do
+    "#{claims} claims about pipelines, #{totals.false} of them false. #{totals.proved} proved, #{totals.wrong} claims are " <>
+      "said to hold and do not."
   end
 
   defp summary(%{about_conditions: claims} = totals) do

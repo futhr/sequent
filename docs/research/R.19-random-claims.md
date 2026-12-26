@@ -22,6 +22,10 @@ The second time was about conditions. When a function with a `@requires` was han
 for the elements. We had written this part of the generator because of another mistake with conditions, found by hand shortly before. The old
 code makes that one 17 times in 80 programs. Both are fixed.
 
+The third time was about lists. We had just taught Sequent what the functions of `Enum` do with a list, and it proved nearly every
+ordinary example. Then a generator wrote pipelines of such functions, and 3 of 14,400 claims were proved and false. Two were
+one mistake, and the third another. The examples that we had written ourselves had shown neither.
+
 Five more proofs did not agree with what the VM did. There the prover was right about the code as it is written, and the Erlang
 compiler had made something else of it. We also found code with which Sequent never finished, and code with which it took almost
 three minutes for one claim. New claims are tried every night.
@@ -47,12 +51,17 @@ first, and the claim is that they agree. These proofs need induction, and often 
 condition in some branches and forget it in others, or that pass the function on. The claims are that the caller never raises and keeps
 its `@spec`. For the run, each condition is checked by the code itself, so that a broken one is seen even where nothing raises.
 
+**Pipelines.** The fourth part writes what most Elixir code looks like: a list that goes through up to four functions of `Enum` and
+then becomes a number, a map or a pair of lists. The types in the `@spec` are close to the truth, such as `pos_integer()` where a zero is
+possible.
+
 Each claim is looked at in two ways:
 
 1. The evaluator reads it with twelve pairs of arguments, and the VM runs it with the same ones. Both have to say the same. In half of the
    runs one argument is hidden from the evaluator, because with known arguments it would only call the real library function, and
    our own model of that function would never be tried.
-2. The prover gets the claim without any runs. What it proves is then run with 2,304 pairs of arguments, or for a loop with 300. If one
+2. The prover gets the claim without any runs. What it proves is then run with 2,304 pairs of arguments, or for a loop with 300, or for a
+   pipeline with 400. If one
    of them breaks the claim, the prover was wrong.
 
 The second way matters most. In normal use the claim is run first, and most false ones are gone before the prover sees them. That is good
@@ -69,6 +78,9 @@ for users and bad for a test, because it would hide the very mistakes we are loo
 | Conditions, after the first one | 3,960 | 1,219 | | 6 |
 | Conditions, after both, the same claims again | 3,960 | 1,219 | | 0 |
 | Conditions, after both, new claims | 8,080 | 2,390 | 3,945 | 0 |
+| Pipelines, before the repair | 14,400 | 2,189 | 5,027 | 3 |
+| Pipelines, after it, the same claims again | 14,400 | 2,189 | 5,020 | 0 |
+| Pipelines, after it, new claims | 9,600 | 1,434 | 3,293 | 0 |
 
 Before the repair, loops had given the one false proof. In the expressions the evaluator and the VM were compared on 3,736,800 calls. For
 3,627,600 of them the evaluator knew the whole result, and it was the right one each time.
@@ -149,6 +161,28 @@ Now such a function is read once, for anything it can get at that place: here fo
 all the other ways in which a function can leave the code that is read, 18 of them: in a comprehension, in a `Task`, in a message, inside a tuple, as
 the result. Each was a hole, and each has a twin where the condition holds, so that the repair cannot simply refuse them all
 ([SQ06-R25](../specs/SQ.06-soundness-gates-and-trust.md)).
+
+### A sum that fails, and a list with nothing in it
+
+Two of the three false proofs about pipelines looked like this:
+
+```elixir
+def shares(list), do: Enum.sum_by(list, fn n -> div(12, n) end)
+```
+
+A sum is a reduction that adds. If each step is fine, the reduction is fine, and adding two integers always is. But the step
+of `Enum.sum_by/2` has two parts, and the first is the given function, which fails for `0`. We had said of the second part what is only true of
+both. Written alone, this function is refuted at once. It took a pipeline in front of it to hide the zero.
+
+The other one was this, with a list from which two filters had taken everything:
+
+```elixir
+list |> Enum.map_reduce(0, fn n -> {n, n} end)
+```
+
+The function takes one argument and should take two. With an element in the list the call fails, and that was known. Without one nothing is called, so
+nothing can fail. That sounds right and is wrong: `Enum.map_reduce/3` looks at the number of arguments first. Nearly all of these
+functions do ([SQ04-R25](../specs/SQ.04-values-types-and-problems.md)).
 
 ### The compiler leaves out a zero
 
@@ -237,5 +271,5 @@ and the same claim takes 8 seconds.
 
 ## Decision
 
-Adopted. Fixed seeds run with every change and take about fifteen seconds. New ones run each night, 45 minutes in all. A seed always gives the same
+Adopted. Fixed seeds run with every change and take about half a minute. New ones run each night, an hour in all. A seed always gives the same
 code, so whatever the night finds can be looked at again in the morning.

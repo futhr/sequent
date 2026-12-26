@@ -122,7 +122,7 @@ No proof covers these. If one of them is wrong, a `proved` can be wrong.
 | "Walking a value has no effects" | Not true for a stream over a file | Named in the answer |
 | `@spec`s of Elixir's and Erlang's libraries | Written by their authors | Runs of the real functions, with random and with odd arguments (SQ04-R21) |
 | "This library function returns", for about 150 of them | Written by us, after reading what each does | The same kind of runs (SQ04-R24) |
-| What a library function does with one element of a list | Written by us, after reading what each does | Runs of the real functions, false twins (SQ04-R25) |
+| What a library function does with one element of a list | Written by us, after reading what each does | Runs of the real functions, false twins, random pipelines (SQ04-R25) |
 | Implementations of `Enumerable`, `Collectable` and `String.Chars` in the project | They are taken to give what the protocol asks for | Nothing yet |
 | Scan of a proof's commands, SQ07-R19 | A few lines, written by us | Proofs with other commands |
 | Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |

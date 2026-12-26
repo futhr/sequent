@@ -158,6 +158,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T15 | From a project that uses the library: what is true about 18 results is proved, and what is not about 8 others never is | R21 R22 R23 |
 | SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | R24 |
 | SQ04-T17 | Ordinary functions on lists: what is true about 41 of them is proved, and nothing false about 38 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | R25 |
+| SQ04-T18 | Random pipelines of such functions, asked without any runs and then run: the same seeds on each change, new ones each night | R25 |
 
 ## Sources
 
