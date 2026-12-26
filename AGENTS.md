@@ -10,8 +10,9 @@ anything.
 - Never push branches, tags or other Git refs, and never change the visibility of the repository. The
   maintainer does both.
 - Preserve work that is not yours, and local client settings.
-- Use Conventional Commits. A commit message is one subject line, without a body or trailers. The reason for a
-  change belongs in the spec, the research note, the changelog or a comment, where people look for it.
+- Use Conventional Commits. A commit message is one subject line of at most 70 characters, including the
+  prefix, without a body or trailers. The reason for a change belongs in the spec, the research note, the
+  changelog or a comment, where people look for it.
 - Commit under the identity that is configured. Never add an agent, a tool or a bot as author or co-author, and
   add no "generated with" lines.
 - Never name, describe or quote another repository that uses or could use this library, and never copy
