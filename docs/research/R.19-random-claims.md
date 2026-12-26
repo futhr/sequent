@@ -106,8 +106,12 @@ sum. That is fine for every number but this one. It does the same with a divisio
 def whole(x) when is_number(x), do: div(x, 1)
 ```
 
-`whole(1.5)` should raise, and gives `1.5`. We saw both with OTP 27.3.4, 28.5, 29.0.4 and 29.1.2. With the optimiser
-switched off both give what the documentation says.
+`whole(1.5)` should raise, and gives `1.5`. With the optimiser switched off both give what the documentation says.
+
+| OTP | `0 + -0.0` | `div(1.5, 1)` | `([1.0] ++ x) === (y ++ x)`, see below |
+|-----|-----------|---------------|-----------------------------------------|
+| 27.3.4.18, 28.5.0.10, 29.0.4, 29.1.2 | `-0.0`, wrong | `1.5`, wrong | `false`, wrong |
+| 29.2.1 | `0.0` | `1.5`, wrong | `false`, wrong |
 
 A proof about the documentation is of no use to someone who runs the code. So at such a place both results are now possible for Sequent, unless
 it knows that the number is an integer ([SQ03-R36](../specs/SQ.03-program-meaning.md)). This costs no proof about integers.

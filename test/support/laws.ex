@@ -56,6 +56,9 @@ defmodule Sequent.Test.Laws do
 
   def sure_numbers_change_places(x, y), do: outcome(fn -> x + y end) === outcome(fn -> y + x end)
 
+  @doc "Does this compiler leave out a zero? It no longer does so in OTP 29.2.1. Then the traps about it hold."
+  def zeros_left_out?, do: 0 + -Function.identity(0.0) === -0.0
+
   def trap_zero_first(x, _), do: not is_number(x) or 0 + -x === add(0, -x)
   def trap_zero_last(x, _), do: not is_number(x) or -x + 0 === add(0, -x)
 

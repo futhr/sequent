@@ -159,8 +159,9 @@ Each of these was wrong in a prototype, or was tried on the VM because the docum
 - **SQ03-R36** The compiler of Erlang leaves out a `0 +` and a division by one when it sees the zero or the one, and knows
   no more of the other value than that it is a number. Then `0 + -0.0` stays `-0.0`, and `div(1.5, 1)` is `1.5` and does not
   raise. Sequent follows what runs, so both results are possible at each such place. For an integer nothing changes. Found by the
-  generator, with OTP 27, 28 and 29 ([R.19](../research/R.19-random-claims.md)). One case is left out: a claim about a private function that the
-  whole module only ever calls with that zero.
+  generator, with OTP 27, 28 and 29 ([R.19](../research/R.19-random-claims.md)). OTP 29.2.1 no longer leaves out the zero, but
+  still the division. Sequent does not ask for the version, because others may run the code with an older one. One case is
+  left out: a claim about a private function that the whole module only ever calls with that zero.
 
 Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
 of [SQ.06](SQ.06-soundness-gates-and-trust.md).

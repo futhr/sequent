@@ -80,7 +80,7 @@ defmodule Sequent.LawsTest do
       assert holds?(law, x, y), "#{law} is wrong for #{inspect(x)} and #{inspect(y)}"
     end
 
-    for law <- traps do
+    for law <- traps, Laws.zeros_left_out?() or not named?(law, "trap_zero_") do
       assert Enum.any?(for(x <- @values, y <- @values, do: {x, y}), fn {x, y} ->
                not holds?(law, x, y)
              end),

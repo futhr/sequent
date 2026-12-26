@@ -12,7 +12,8 @@ defmodule Sequent.Primitives.Neutral do
   read off a condition such as `when n === 0` as well. That gives two cases here. Where nothing is said about the number, equal
   operands have equal results in all places. Anywhere else each place has an answer of its own.
 
-  Seen with OTP 27, 28 and 29, in `eval_bif_1` of `beam_ssa_type`.
+  Seen with OTP 27, 28 and 29, in `eval_bif_1` of `beam_ssa_type`. OTP 29.2.1 no longer leaves out the zero. The version is not asked
+  for here: a proof should hold for whoever runs the code.
   """
 
   alias Sequent.State
