@@ -13,7 +13,7 @@ A box is ticked when the work is done and its tests pass, not before.
 | M0 | Foundation | A repository that checks itself | In progress |
 | M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | In progress |
 | M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
-| M3 | Contracts, laws and induction | Claims about money, permissions, state | Next, induction first |
+| M3 | Contracts, laws and induction | Claims about money, permissions, state | Under way: the exit test is passed |
 | M4 | Daily use | Fast, cached, clear messages | Planned |
 | M5 | Use on real projects, then 0.1 | The first release | Planned |
 | M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
@@ -99,13 +99,14 @@ comparison is presented only as a way to find differences.
 
 > Specs: SQ.02, SQ.05, SQ.06.
 
-- [ ] The public induction problems on open values. This comes first, because it decides how much
-      the search needs to be told.
+- [x] The public induction problems on open values: 76 of 86 and 62 of 74, where the typed prototype
+      had 62 and 31 ([R.15](../research/R.15-facts-found-by-running.md)).
+- [x] The claim set: 32 claims about ordinary code, each with a false twin ([R.16](../research/R.16-claims-about-ordinary-code.md)).
 - [ ] Contracts, laws and ghosts with equal bytecode on every supported version, also on private
       functions.
 - [ ] The twin module, and random runs with shrinking.
-- [ ] Gates for termination, for not returning and for emptiness, each with its traps written first.
-- [ ] The fixed list of inductions, common facts, library facts, laws that use other laws.
+- [x] Gates for termination, for not returning and for emptiness, each with its traps written first.
+- [x] The fixed list of inductions, facts that are found by running, laws that use other laws.
 - [ ] Models that a project adds, and the file of assumptions.
 
 **Exit test:** no false law is proved. At least 25 of the 30 true claims in the claim set are proved,
