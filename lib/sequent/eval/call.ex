@@ -29,6 +29,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Primitives.Neutral
   alias Sequent.Primitives.Walks
   alias Sequent.Program
+  alias Sequent.Protocols
   alias Sequent.Purity
   alias Sequent.Purity.Passed
   alias Sequent.Reads
@@ -158,6 +159,7 @@ defmodule Sequent.Eval.Call do
          :no <- assumed(state, function, arguments),
          :no <- computed(state, function, arguments),
          :no <- equation(state, function, arguments),
+         :no <- implemented(state, function, arguments),
          :no <- modelled(state, function, arguments),
          :no <- code(state, function, arguments) do
       unknown(state, function, arguments)
@@ -718,6 +720,16 @@ defmodule Sequent.Eval.Call do
   defp plain?(term) when is_tuple(term), do: term |> Tuple.to_list() |> plain?()
   defp plain?(term) when is_map(term), do: term |> Map.to_list() |> plain?()
   defp plain?(term), do: is_number(term) or is_atom(term) or is_binary(term) or term == []
+
+  # A function of a protocol, called for a struct. For protocols of the project, `Sequent.Protocols` says more.
+  defp implemented(state, function, [value | _] = arguments) do
+    with struct when struct != nil <- Types.struct_of(state.program, value),
+         found when found != nil <- Protocols.implementation(state.program, function, struct),
+         do: named(state, found, arguments),
+         else: (_ -> :no)
+  end
+
+  defp implemented(_, _, _), do: :no
 
   defp modelled(state, {_, module, name, arity}, arguments) do
     case Primitives.call(state, {module, name, arity}, arguments) do

@@ -41,7 +41,7 @@ defmodule Sequent.Index do
           digest: binary(),
           file: String.t() | nil,
           atoms: [atom()],
-          implements: {:for, module() | nil} | nil,
+          implements: {:for, module() | nil, protocol :: module() | nil} | nil,
           unnamed: [Reader.name()],
           written: boolean(),
           requires: boolean(),
@@ -50,7 +50,9 @@ defmodule Sequent.Index do
 
   @typedoc """
   The modules of the project, the contents of their `.beam` files, and a digest of all that does not belong to the project:
-  packages, languages, and Sequent. `implementations` has those for each struct of the project, and all others under `nil`.
+  packages, languages, and Sequent. `implementations` has the modules that implement a protocol. For a protocol of the project they are
+  listed under its name, because only code that names it can call them. Those of all other protocols are listed under the struct
+  that they are for, or under `nil` when that is not one of the project.
   `unnamed` has the functions that can run when a module is mentioned, and under `nil` those that can always run. `models` has
   the modules with functions that are read in place of others, see `Sequent.Modelled`. `project` is a digest of all modules.
   """
@@ -81,8 +83,8 @@ defmodule Sequent.Index do
     modules = Map.new(found, fn {module, about, _} -> {module, about} end)
 
     implementations =
-      for {module, %{implements: {:for, type}}} <- modules,
-          do: {if(is_map_key(modules, type), do: type), module}
+      for {module, %{implements: {:for, type, protocol}}} <- modules,
+          do: {Enum.find([protocol, type], &is_map_key(modules, &1)), module}
 
     %__MODULE__{
       modules: modules,
@@ -144,7 +146,7 @@ defmodule Sequent.Index do
   end
 
   defp implements(nil), do: nil
-  defp implements(clauses), do: {:for, said(clauses, :for)}
+  defp implements(clauses), do: {:for, said(clauses, :for), said(clauses, :protocol)}
 
   # `__impl__/1` says for which type a module implements which protocol.
   defp said(clauses, what) do

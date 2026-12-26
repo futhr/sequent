@@ -19,6 +19,7 @@ defmodule Sequent.Program do
   alias Sequent.Contract
   alias Sequent.Index
   alias Sequent.Library
+  alias Sequent.Protocols
   alias Sequent.Reader
   alias Sequent.Reads
 
@@ -121,7 +122,17 @@ defmodule Sequent.Program do
     note(program, :clauses, module, {name, arity})
     side = side_of(program, side, module)
     ensure_read(program, side, module)
-    lookup(program, {:clauses, side, module, {name, arity}})
+
+    case lookup(program, {:clauses, side, module, {name, arity}}) do
+      {:protocol, original} -> of_protocol(program, module, {name, arity}, original)
+      clauses -> clauses
+    end
+  end
+
+  defp of_protocol(program, module, {name, arity}, original) do
+    remember(program, {:of_protocol, module, name, arity}, fn ->
+      Protocols.clauses(program, module, name, original) || original
+    end)
   end
 
   @doc "Is there code for this function?"
@@ -148,7 +159,16 @@ defmodule Sequent.Program do
     note(program, :type, module, name)
     side = side_of(program, side, module)
     ensure_read(program, side, module)
-    lookup(program, {:type, side, module, name})
+
+    case lookup(program, {:type, side, module, name}) do
+      {:protocol, original} ->
+        remember(program, {:type_of_protocol, module}, fn ->
+          Protocols.type(program, module) || original
+        end)
+
+      type ->
+        type
+    end
   end
 
   @doc "The names of all functions in a module, private ones included. Contracts are not among them."
@@ -192,6 +212,12 @@ defmodule Sequent.Program do
 
   @doc "The modules of the project that have a public function of this name."
   @spec with_public(t(), Reader.name()) :: [module()]
+  def with_public(%{index: nil} = program, name) do
+    for module <- Enum.sort(program.own || modules(program, :new)),
+        name in exports(program, :new, module),
+        do: module
+  end
+
   def with_public(program, name) do
     note(program, :with_public, nil, name)
     Index.with_public(program.index, name)
@@ -349,13 +375,14 @@ defmodule Sequent.Program do
       read.clauses |> Map.keys() |> Enum.sort() |> Enum.split_with(&Contract.kept?(elem(&1, 0)))
 
     kept = for name <- written, do: {name, Contract.unpack(read.clauses[name])}
+    {clauses, types} = of_protocols(read)
 
     rows =
-      for(name <- functions, do: {{:clauses, side, module, name}, read.clauses[name]}) ++
+      for(name <- functions, do: {{:clauses, side, module, name}, clauses[name]}) ++
         for({name, {_, clauses}} <- kept, do: {{:clauses, side, module, name}, clauses}) ++
         for({name, {text, _}} <- kept, side == :new, do: {{:text, module, name}, text}) ++
         for({name, spec} <- read.specs, do: {{:spec, side, module, name}, spec}) ++
-        for {name, type} <- read.types, do: {{:type, side, module, name}, type}
+        for {name, type} <- types, do: {{:type, side, module, name}, type}
 
     info = %{
       functions: functions,
@@ -369,6 +396,29 @@ defmodule Sequent.Program do
     # The module row comes last: when it is there, the rest is too.
     :ets.insert(program.table, rows)
     :ets.insert(program.table, {{:module, side, module}, info})
+  end
+
+  # What `Sequent.Protocols` replaces when somebody asks for it. By then, all modules are known.
+  defp of_protocols(read) do
+    case Protocols.functions(read.clauses) do
+      [] ->
+        {read.clauses, read.types}
+
+      late ->
+        clauses =
+          Enum.reduce(late, read.clauses, &Map.update!(&2, &1, fn c -> {:protocol, c} end))
+
+        types =
+          case read.types do
+            %{{:t, 0} => {{:type, _, :term, []}, _, _} = whatever} = types ->
+              %{types | {:t, 0} => {:protocol, whatever}}
+
+            types ->
+              types
+          end
+
+        {clauses, types}
+    end
   end
 
   defp store_problem(program, side, module, problem) do

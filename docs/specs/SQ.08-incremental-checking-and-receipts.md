@@ -47,7 +47,7 @@ flowchart TD
 | Part | Reason |
 |------|--------|
 | The compiled module, and every module of the project that it can reach | The code, contracts, laws, `@spec`s, types and struct defaults |
-| Every implementation of a protocol, unless it is for a struct of the project that is not reached | Nobody names them |
+| Every implementation of a protocol, unless the protocol or the struct belongs to the project and is not reached | Nobody names them |
 | The packages of the project | Their code is read as well |
 | Elixir and OTP versions | The compiled form, and the library code |
 | Sequent's own compiled modules | The evaluator, the models and the lists, also while Sequent itself is being changed |

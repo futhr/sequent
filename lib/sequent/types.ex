@@ -193,6 +193,30 @@ defmodule Sequent.Types do
 
   def pair(_, _), do: nil
 
+  @doc "The module of a struct, if the value is known to be one, or if its type says so."
+  @spec struct_of(Program.t(), Value.t()) :: module() | nil
+  def struct_of(program, %Value{known: {:map_of, type}}) do
+    with {:map, named, _} <- Form.of(program, type),
+         {_, name, :required} <- List.keyfind(named, :__struct__, 0),
+         {:literal, module} when is_atom(module) <- Form.of(program, name),
+         do: module,
+         else: (_ -> nil)
+  end
+
+  def struct_of(program, %Value{known: {:changed, map, changed}}) do
+    case changed do
+      %{__struct__: %{known: {:literal, module}}} when is_atom(module) -> module
+      %{__struct__: _} -> nil
+      _ -> struct_of(program, map)
+    end
+  end
+
+  def struct_of(_, %Value{known: {:map, %{__struct__: %{known: {:literal, module}}}}})
+      when is_atom(module),
+      do: module
+
+  def struct_of(_, _), do: nil
+
   @doc "A condition that holds for every value of the type. It may hold for others too."
   @spec assume(State.t(), Form.typed(), Value.t()) :: {Term.t(), State.t()}
   def assume(state, type, value), do: read(with_parts(state), type, value, {:assume, 0})

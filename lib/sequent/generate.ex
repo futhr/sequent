@@ -378,7 +378,9 @@ defmodule Sequent.Generate do
 
   defp map(named, others, context, size) do
     fields =
-      for {key, type, need} <- named, need == :required or uniform(2) == 1, into: %{} do
+      for {key, type, need} <- named,
+          need == :required or (uniform(2) == 1 and Form.of(context.program, type) != :none),
+          into: %{} do
         {key, value(type, context, deeper(size))}
       end
 

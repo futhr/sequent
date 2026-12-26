@@ -173,6 +173,21 @@ Each of these was wrong in a prototype, or was tried on the VM because the docum
 Agreement is evidence about the evaluator, not a proof. The evaluator stays on the trusted list
 of [SQ.06](SQ.06-soundness-gates-and-trust.md).
 
+### Protocols
+
+The compiler turns a protocol into code that looks for a module while the program runs. Reading that code says nothing.
+
+- **SQ03-R38** When a protocol belongs to the project, so do all of its implementations, and its functions are read as if they had one
+  clause for each: first those for structs, then a clause for every other struct, then those for built-in types, in the order in which the VM
+  asks. What is left over fails with `Protocol.UndefinedError`, or goes to the implementation for `Any` when the protocol says
+  `@fallback_to_any true`.
+- **SQ03-R39** `t()` of such a protocol means every value that has an implementation. The compiler writes `term()` there. Its own type checker
+  reads it as we do.
+- **SQ03-R40** A protocol of a package or of Elixir can have implementations that nobody here knows. There, only a value that is known to be a
+  certain struct leads to a function. So `"#{price}"` is followed for a `price` with the type `Price.t()`.
+- **SQ03-R41** While two versions are compared, a call through a protocol is not followed. [SQ13-R26](SQ.13-same-behaviour.md) says what
+  happens then.
+
 ## Always unknown in 0.1
 
 Floats and `/`, processes, time, randomness, computed module or function names, protocols,
@@ -218,6 +233,7 @@ The first release aims at about 120.
 | SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
 | SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
 | SQ03-T22 | A private function called by its short name, by its full name, through `&` and through `apply`, compared with the VM. Two versions, of which the second makes a function private: every caller from outside is found | R37 |
+| SQ03-T23 | Two protocols of the project, with and without `Any`, called with 27 kinds of values: maps with an odd `__struct__`, structs without an implementation, derived ones. Fourteen laws about them, six of them false. The same protocol as part of a package, and in two versions | R38 R39 R40 R41 |
 
 ## Sources
 

@@ -153,6 +153,49 @@ defmodule Window do
 end
 ```
 
+### Laws for a protocol
+
+A protocol says which functions there are, and nothing about what they have to do. That is often written in its documentation: "the discount
+is never larger than the price". A law can say it, and then it is checked for each implementation in your project, also for those that
+somebody adds next year:
+
+```elixir
+defprotocol Offer do
+  @spec discount(t(), non_neg_integer()) :: non_neg_integer()
+  def discount(offer, price)
+end
+
+defmodule Coupon do
+  defstruct [:cents]
+  @type t :: %__MODULE__{cents: non_neg_integer()}
+
+  defimpl Offer do
+    def discount(coupon, price), do: min(coupon.cents, price)
+  end
+end
+
+defmodule Sale do
+  defstruct [:percent]
+  @type t :: %__MODULE__{percent: 0..100}
+
+  defimpl Offer do
+    def discount(sale, price), do: div(price * sale.percent, 100)
+  end
+end
+
+defmodule OfferLaws do
+  use Sequent
+
+  law never_more_than_the_price(offer :: Offer.t(), price :: non_neg_integer()) do
+    Offer.discount(offer, price) <= price
+  end
+end
+```
+
+`Offer.t()` stands for every value that has an implementation. Give each struct a `@type t`, because the law relies on it: with a `percent` of
+150 it would be wrong. This works for protocols of your own project. One that comes from a package can have implementations that nobody
+here knows.
+
 ## Helpers for contracts only: `defghost`
 
 A good contract often needs a word that the code itself has no use for, such as "sorted". Give it a name with `defghost`. It is written like

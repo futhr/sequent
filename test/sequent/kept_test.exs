@@ -54,6 +54,12 @@ defmodule Sequent.KeptTest do
       def digit(x), do: x
     end
     """,
+    shown: """
+    defmodule Stall.Shown do
+      use Sequent
+      law named(value :: Stall.Named.t()), do: is_binary(Stall.Named.name(value))
+    end
+    """,
     alone: """
     defmodule Stall.Alone do
       use Sequent
@@ -117,25 +123,26 @@ defmodule Sequent.KeptTest do
   @edits [
     {:nothing, nil, []},
     {"code that others call", {:price, "a.cents + b.cents}", "a.cents + b.cents + 1}"},
-     [Stall.Basket, Stall.Price]},
+     [Stall.Basket, Stall.Price, Stall.Shown]},
     {"what a function ensures", {:price, "result.cents == a", "result.cents >= a"},
-     [Stall.Basket, Stall.Price]},
+     [Stall.Basket, Stall.Price, Stall.Shown]},
     {"a default of a struct", {:price, "defstruct cents: 0", "defstruct cents: 1"},
-     [Stall.Basket, Stall.Price]},
+     [Stall.Basket, Stall.Price, Stall.Shown]},
     {"a law", {:alone, "2 * x", "3 * x"}, [Stall.Alone]},
     {"a type, and a module that only a constant names", {:limits, "0..9", "0..10"},
      [Stall.Handlers, Stall.Typed]},
-    {"what a struct does in a protocol", {:named, "\"price\"", "\"p\""},
-     [Stall.Basket, Stall.Price]},
-    {"what a number does in a protocol", {:numbers, "\"number\"", "\"n\""},
-     [Stall.Alone, Stall.Basket, Stall.Handlers, Stall.Price, Stall.Typed]}
+    # Nobody can call these without naming the protocol.
+    {"what a struct does in a protocol", {:named, "\"price\"", ":price"}, [Stall.Shown]},
+    {"what a number does in a protocol", {:numbers, "\"number\"", "\"n\""}, [Stall.Shown]},
+    {"for whom a protocol does something", {:numbers, "for: Integer", "for: Atom"}, [Stall.Shown]}
   ]
 
   test "after an edit, the answers are those of a fresh run", %{tmp_dir: folder} do
     store = Store.open(Path.join(folder, "answers"))
     before = build(@project)
     {first, asked} = check(before, store)
-    assert asked == [Stall.Alone, Stall.Basket, Stall.Handlers, Stall.Price, Stall.Typed]
+    all = [Stall.Alone, Stall.Basket, Stall.Handlers, Stall.Price, Stall.Shown, Stall.Typed]
+    assert asked == all
 
     assert for({_, answers} <- first, %{verdict: verdict} <- answers, uniq: true, do: verdict) ==
              [:proved]

@@ -198,7 +198,8 @@ flowchart LR
 | `Sequent.Program` | The code of one or two versions, shared by all workers | SQ.03, SQ.13 |
 | `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | From Elixir's compiled form to values, step by step | SQ.03 |
 | `Sequent.Eval.Handed` | Functions that are handed to code that is not read | SQ.06 |
-| `Sequent.Primitives`, `.Lists`, `.Maps` | Models of Erlang's built-in and library functions | SQ.03 |
+| `Sequent.Protocols` | A protocol of the project, read as a function with one clause for each implementation | SQ.03 |
+| `Sequent.Primitives`, `.Lists`, `.Maps`, `.Ranges`, `.Sets` | Models of Erlang's built-in and library functions | SQ.03 |
 | `Sequent.Primitives.Walks` | What a library function that goes through a collection does with one element | SQ.04 |
 | `Sequent.Primitives.Neutral` | Sums with a zero and divisions by one, which the compiler may leave out | SQ.03 |
 | `Sequent.Models` | One step of library functions that go through a list, for proofs by induction | SQ.05 |
