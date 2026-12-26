@@ -37,7 +37,8 @@ repeat them.
 | Generator | Random laws, new seeds each night | 0 false ones proved |
 | Reading | Every public function of `elixir`, `ex_unit`, `mix`, `decimal`, `jason` and `plug` | 99% read. No answer contradicted by a run |
 | History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 54 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
-| History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Not looked at until induction works. Then a third |
+| History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured once: 574 of 845, but 4 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
+| History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
 | New laws | At least 20 laws written by someone who did not write the prover | Reported from M7 |
 | TIP `isaplanner`, `prod` | Public induction problems, for tuning | Floors: 76 of 86 and 62 of 74 ([R.15](../research/R.15-facts-found-by-running.md)) |
@@ -71,6 +72,9 @@ tag:
 4. Of the rest, keep the newest 20.
 
 A commit is never removed because of its result.
+
+A result is given commit by commit: the share of `same` in commits with up to twelve edited functions, and in the median commit. The
+share of all functions together is given too, but nothing is decided by it. One large commit would count as much as sixty small ones.
 
 ## Requirements
 

@@ -11,8 +11,8 @@ and the kind of claim to check again.
 
 ### Added
 
-- `mix sequent --against REVISION` compares each edited function with an earlier version from Git, and answers
-  `same`, `same_if`, `different` or `open`. It has exit codes for CI, and `--format json`.
+- `mix sequent --against REVISION` finds edited functions that behave in another way than before. It compares each with an earlier
+  version from Git, and answers `same`, `same_if`, `different` or `open`. It has exit codes for CI, and `--format json`.
 - `mix sequent --sweep` asks of every public function with a `@spec` whether it can raise, and whether it
   returns what the `@spec` says.
 - A function that calls itself is proved to return when some measure of its arguments gets smaller: the

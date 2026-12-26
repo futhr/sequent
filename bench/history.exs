@@ -1,7 +1,8 @@
-# The history set: refactoring commits of five public libraries.
+# The history set: refactoring commits of five public libraries. The held-out set has five others.
 #
 #     mix run bench/history.exs fetch      clone the libraries and compile all versions (needs the network)
 #     mix run bench/history.exs            compare every edited function and print the numbers
+#     mix run bench/history.exs --held-out the same for the held-out set (`fetch --held-out` before)
 #     mix run bench/history.exs --only plug --limit 30 --json out.jsonl
 #
 # Everything is written below _build/bench. How commits are chosen is described in docs/specs/SQ.12.
@@ -22,6 +23,14 @@ defmodule Sequent.Bench.History do
     {"mint", "https://github.com/elixir-mint/mint.git", "v1.12.1"},
     {"nimble_options", "https://github.com/dashbitco/nimble_options.git", "v1.2.0"}
   ]
+  # Nobody looks at these commits or at single answers about them. Only the numbers count.
+  @held_out [
+    {"ecto", "https://github.com/elixir-ecto/ecto.git", "v3.15.0"},
+    {"gettext", "https://github.com/elixir-gettext/gettext.git", "v1.1.0"},
+    {"nimble_parsec", "https://github.com/dashbitco/nimble_parsec.git", "v1.4.2"},
+    {"makeup", "https://github.com/elixir-makeup/makeup.git", "v1.2.3"},
+    {"earmark_parser", "https://github.com/RobertDober/earmark_parser.git", "v1.4.49"}
+  ]
   @subject ~r/refactor|simplify|clean up|cleanup|perf|optimi|rewrite/i
   @commits 20
   @root "_build/bench"
@@ -39,6 +48,7 @@ defmodule Sequent.Bench.History do
       OptionParser.parse!(arguments,
         strict: [
           only: :string,
+          held_out: :boolean,
           limit: :integer,
           json: :string,
           runs: :integer,
@@ -50,7 +60,7 @@ defmodule Sequent.Bench.History do
     started = System.monotonic_time(:millisecond)
 
     answers =
-      for {name, _, _} = library <- libraries(List.wrap(options[:only])),
+      for {name, _, _} = library <- libraries(chosen(options)),
           pair <- pairs(name),
           answer <- compare(library, pair, options),
           do: answer
@@ -65,19 +75,28 @@ defmodule Sequent.Bench.History do
     print(answers, options, System.monotonic_time(:millisecond) - started)
   end
 
+  defp chosen(options),
+    do: if(options[:held_out], do: ["--held-out"], else: List.wrap(options[:only]))
+
   defp libraries([]), do: @libraries
-  defp libraries(names), do: Enum.filter(@libraries, &(elem(&1, 0) in names))
+  defp libraries(["--held-out"]), do: @held_out
+  defp libraries(names), do: Enum.filter(@libraries ++ @held_out, &(elem(&1, 0) in names))
 
   # -- Fetching ----------------------------------------------------------------------------------
 
   defp fetch({name, url, tag}) do
     folder = Path.join(@root, name)
 
+    # A clone that was stopped halfway must not be taken for a whole one, so it gets its name at the end.
     unless File.dir?(folder) do
-      run!("git", ["clone", "--quiet", "--branch", tag, url, folder], ".")
-      run!("mix", ["deps.get"], folder)
-      run!("mix", ["compile"], folder)
+      beside = folder <> ".part"
+      File.rm_rf!(beside)
+      run!("git", ["clone", "--quiet", "--branch", tag, url, beside], ".")
+      run!("mix", ["deps.get"], beside)
+      File.rename!(beside, folder)
     end
+
+    run!("mix", ["compile"], folder)
 
     {kept, dropped} = choose(name, candidates(folder), [], 0)
 

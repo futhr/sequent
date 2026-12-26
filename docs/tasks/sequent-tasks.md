@@ -92,8 +92,11 @@ and 20% on two others, so this is the main risk.
 **Result:** missed. No `same` was wrong and the median is under 200 ms, but only 54 of 247 are `same`: 22%,
 where a third was asked and a quarter was the limit. The review is
 [R.14](../research/R.14-comparing-versions-on-public-history.md). It keeps the comparison, moves induction to
-the front, and measures again on five libraries that nobody has looked at. Below a third there, the
-comparison is presented only as a way to find differences.
+the front, and measures again on five libraries that nobody has looked at.
+
+**Second result:** 574 of 845 there, but nearly all of them in nine large commits. In commits of ordinary size it is 4 of 115. So the
+comparison is presented only as a way to find differences. [R.17](../research/R.17-comparing-versions-held-out.md) says why the rule
+was wrong and what counts from now on.
 
 ## M3 - Contracts, laws and induction
 

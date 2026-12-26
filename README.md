@@ -4,8 +4,8 @@ Sequent proves things about Elixir functions, automatically. You ask whether an 
 behaviour, or you write a contract. The answer is **proved**, **refuted** with an input that fails, or
 **unknown** with the reason.
 
-> **Status: being built.** There is nothing to install yet. The examples below show what the first
-> release will do. The [task list](docs/tasks/sequent-tasks.md) says what works today.
+> **Status: before the first release.** Everything on this page works in this repository, but there is no package yet. The
+> [task list](docs/tasks/sequent-tasks.md) says what is still missing.
 
 ## Did my refactoring change anything?
 
@@ -23,11 +23,10 @@ You write nothing for this. The old version is the contract. `same` means proved
 same result, and the same calls to the outside world in the same order. `different` comes with a call that you
 can try. `open` means that the tool could not tell, so you know which functions to read.
 
-**How often does it know?** On the refactoring commits of five public libraries, 247 edited functions: 22% `same`,
-7% the same under a condition that it names, 19% `different`, 52% `open`. Ordinary clean-up does much
-better than that, and loops that were rewritten for speed do much worse. No `same` was contradicted when both
-versions ran. [The details](docs/research/R.14-comparing-versions-on-public-history.md) include why this missed
-our own target.
+**Use it to find differences, not to approve a change.** In refactoring commits of ordinary size it proves few functions
+`same`: 22 of 141 in the public libraries that we tuned it on, and 4 of 115 in five others. Most of the rest is `open`. Then it
+still runs both versions on the same inputs, and tells you how many agreed. No `same` was ever contradicted when both versions ran.
+[The details](docs/research/R.17-comparing-versions-held-out.md) include how our own measure misled us at first.
 
 ## Does this code keep its promise?
 

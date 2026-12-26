@@ -230,7 +230,7 @@ flowchart LR
 | Known false laws proved | 0, always |
 | Real changes called `same` | 0, always |
 | Functions the reader gives up on | under 1% of the reading set |
-| Edited functions in refactoring commits proved `same` | at least a third on public libraries that were not used for tuning |
+| Commits with up to 12 edited functions, on public libraries that were not used for tuning | in half of them, at least half of the functions are `same`. Today it is far from that ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | True claims in the claim set proved at 0.1 | at least 25 of 30 |
 | From saving an edit to final verdicts for every claim it affects, certificates included | median under 200 ms on the benchmark machine |
 

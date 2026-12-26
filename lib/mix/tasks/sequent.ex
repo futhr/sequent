@@ -26,7 +26,8 @@ defmodule Mix.Tasks.Sequent do
 
       $ mix sequent --against main
 
-  Compares each edited function with the last commit that your branch and `main` have in common. For each it says one of:
+  Compares each edited function with the last commit that your branch and `main` have in common. Use it to find edits that
+  changed something. It cannot approve a change: for many real edits the answer is `open`. For each function it says one of:
 
     * `same` - both versions return the same for every input, if both end. This is proved;
     * `same_if` - the same, if the functions that are listed behave as assumed;
