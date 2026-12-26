@@ -184,8 +184,7 @@ defmodule Sequent.Induction do
         {reading, state}
       else
         parts = for instance <- instances, at <- way, do: Enum.at(instance, at)
-        {variables, state} = start(program, goal, opts)
-        state |> split(apart ++ parts) |> Goal.question(goal, variables)
+        state |> again() |> split(apart ++ parts) |> Goal.question(goal, variables)
       end
 
     {smaller, state} =
@@ -231,6 +230,11 @@ defmodule Sequent.Induction do
       {_, session} -> {{:open, state}, session}
     end
   end
+
+  # The claim is read once more, from the same state. The smaller instances have names in their terms, and in a new state these names
+  # would stand for something else.
+  defp again(state),
+    do: %{state | fuel: @fuel, equations: %{state.equations | read: %{}, unfolded: []}}
 
   defp split(state, values) do
     split = MapSet.new(values, & &1.term)
