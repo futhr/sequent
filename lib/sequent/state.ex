@@ -50,6 +50,8 @@ defmodule Sequent.State do
     sites: [],
     assumed: MapSet.new(),
     trusted: MapSet.new(),
+    ends: MapSet.new(),
+    calls: [],
     walks: MapSet.new(),
     closures: %{},
     made: [],
@@ -113,6 +115,7 @@ defmodule Sequent.State do
     repeatable: false,
     assume: :nothing,
     trust_specs: false,
+    trust_ends: false,
     read_packages: true
   }
   # A term with more nodes than this gets a name of its own, so that nothing is written out twice.
@@ -127,6 +130,7 @@ defmodule Sequent.State do
     * `:repeatable` - is the outside world asked in the same way by two versions?
     * `:assume` - which edited functions are taken to behave the same, see `Sequent.Against`;
     * `:trust_specs` - is a `@spec` of the project believed?
+    * `:trust_ends` - is a function of the project taken to return for all arguments that its `@spec` allows?
     * `:read_packages` - is the code of functions outside of the project read, when they have no model?
   """
   @spec new(Program.t(), keyword()) :: t()
@@ -574,6 +578,13 @@ defmodule Sequent.State do
   @doc "A value that stands where nothing sensible can: the result of something that always raises."
   @spec nothing() :: Value.t()
   def nothing, do: Value.new(:N, {:literal, []})
+
+  @doc "Remembers a call of a pure function that was not followed: its arguments, and the condition that it does not return."
+  @spec note_call(t(), Program.function_id(), [Value.t()], Term.t()) :: t()
+  def note_call(state, function, arguments, raises) do
+    call = %{function: function, arguments: arguments, raises: raises}
+    if call in state.calls, do: state, else: %{state | calls: [call | state.calls]}
+  end
 
   @doc "A value that can be anything, and the reason why."
   @spec unknown(t(), term()) :: {Value.t(), t()}

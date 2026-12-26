@@ -40,13 +40,22 @@ defmodule Sequent.Test.Swept do
   def bad_half_rare(4711), do: raise("rare")
   def bad_half_rare(_), do: :ok
 
-  # This leans on the `@spec` of a private function, which holds. Whether that function ends is not known.
-  @spec if_if_twice(integer()) :: integer()
-  def if_if_twice(n), do: 2 * count(n, 0)
+  # This leans on the `@spec` of a private function, which holds, and on its end, which has a measure.
+  @spec sure_sure_twice(integer()) :: integer()
+  def sure_sure_twice(n), do: 2 * count(n, 0)
 
   @spec count(integer(), integer()) :: integer()
   defp count(n, sum) when n > 0, do: count(n - 1, sum + 1)
   defp count(_, sum), do: sum
+
+  # Nobody knows whether this one ends for every number.
+  @spec if_if_steps(pos_integer()) :: non_neg_integer()
+  def if_if_steps(n), do: steps(n, 0)
+
+  @spec steps(pos_integer(), non_neg_integer()) :: non_neg_integer()
+  defp steps(1, count), do: count
+  defp steps(n, count) when rem(n, 2) == 0, do: steps(div(n, 2), count + 1)
+  defp steps(n, count), do: steps(3 * n + 1, count + 1)
 
   # This one leans on a `@spec` that is wrong.
   @spec bad_half_wrong(integer()) :: integer()

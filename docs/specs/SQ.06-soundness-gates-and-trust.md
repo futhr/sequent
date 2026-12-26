@@ -24,8 +24,10 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 
 - **SQ06-R1** A recursive function gets an equation only after a measure was shown to decrease on
   every recursive call and to stay at or above zero.
-- **SQ06-R2** Measures are tried from a fixed list: the length of a list, the size of a binary, the value
-  of an integer, the distance between two integers, and sums of these.
+- **SQ06-R2** Measures are tried from a fixed list: the size of a value, which counts the elements of
+  lists, tuples and maps with all that is inside them; the length of a binary; an integer, or the
+  same integer with its sign turned around; the distance between two integers; and the sum of all
+  sizes. One measure is used for all calls of a function to itself. At most eight are tried.
 - **SQ06-R3** A measure may use `@requires` and the argument types. Then the equation, each smaller
   instance in an induction, and every fact built on them hold only under the same conditions. The
   induction gets one extra case, without a smaller instance, for all other inputs. A recursive
@@ -74,6 +76,13 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
 - **SQ06-R17** `mix sequent --mutate` changes the code in small ways and checks again. A change that
   alters results while every claim still holds is reported as "not covered by any claim". It
   does not change a verdict. It comes with M7.
+
+### What supports what
+
+- **SQ06-R18** Whether a function returns is settled from the bottom up. It counts as returning only
+  when every function that it calls counts already. `@spec`s are settled the other way, by the
+  largest set that supports itself. That is allowed because a `@spec` says only what is true when a
+  function returns. For the same reason, no `@spec` may be settled with the help of an ending.
 
 ## Trusted parts
 
@@ -124,7 +133,7 @@ to break it, and what they find joins the set.
 
 | Test | Verifies | Covers |
 |------|----------|--------|
-| SQ06-T1 | Traps with loops: no measure, a wrong measure, a measure that holds for some inputs, two functions that call each other | R1 R2 R3 R4 R5 |
+| SQ06-T1 | Traps with loops: no measure, a wrong measure, a measure that holds for some inputs, two functions that call each other, a loop whose result is not used or is rescued | R1 R2 R3 R4 R5 R18 |
 | SQ06-T2 | Traps with hidden raises: unused values, arguments, inside a list, in a callee | R6 R7 |
 | SQ06-T3 | The true twin of every trap is still proved | R1 R3 R6 R7 |
 | SQ06-T4 | A caller without claims that breaks a `@requires` appears in the summary | R8 |

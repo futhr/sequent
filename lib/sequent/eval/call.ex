@@ -244,6 +244,12 @@ defmodule Sequent.Eval.Call do
     if pure?(state, function, arguments) do
       {value, raises, state} = State.answer(state, key, arguments)
       state = Lists.failure_facts(state, {module, name, arity}, arguments, raises)
+
+      state =
+        if Program.own?(state.program, module),
+          do: State.note_call(state, function, arguments, raises),
+          else: state
+
       {value, state} = result_facts(state, function, arguments, value, raises)
       value = known_elements(value, state.program, {module, name}, arguments)
       {value, State.raise_if(state, raises, {:unknown_call, {module, name, arity}})}
@@ -475,13 +481,26 @@ defmodule Sequent.Eval.Call do
         {value, state}
 
       true ->
-        spec_facts(
-          %{state | trusted: MapSet.put(state.trusted, function)},
-          function,
-          arguments,
-          value,
-          raises
-        )
+        %{state | trusted: MapSet.put(state.trusted, function)}
+        |> spec_facts(function, arguments, value, raises)
+        |> then(fn {value, state} -> {value, returning(state, function, arguments, raises)} end)
+    end
+  end
+
+  # The function that is being asked about is never taken to return: that would be going round in a circle.
+  defp returning(state, function, arguments, raises) do
+    if state.settings.trust_ends and function != List.last(state.stack)[:function] do
+      state = %{state | ends: MapSet.put(state.ends, function)}
+      {side, module, _, _} = function
+
+      state.program
+      |> Program.signatures(function)
+      |> Enum.reduce(state, fn {types, _, bounds}, state ->
+        {fits, state} = arguments_fit(state, types, arguments, Form.scope(side, module, bounds))
+        State.fact(state, Term.any([Term.negate(fits), Term.negate(raises)]))
+      end)
+    else
+      state
     end
   end
 
@@ -506,7 +525,10 @@ defmodule Sequent.Eval.Call do
     end
   end
 
-  defp arguments_fit(state, types, arguments, scope) do
+  @doc "The condition that arguments fit their declared types. It can be false for some that do."
+  @spec arguments_fit(State.t(), [Form.type()], [Value.t()], Form.scope()) ::
+          {Term.t(), State.t()}
+  def arguments_fit(state, types, arguments, scope) do
     {conditions, state} =
       types
       |> Enum.zip(arguments)

@@ -201,7 +201,7 @@ flowchart LR
 | `Sequent.Generate`, `Sequent.Shapes` | Random inputs from a `@spec` or from what the code expects, and shrinking | SQ.05 |
 | `Sequent.Runner` | Runs pure code within limits | SQ.05 |
 | `Sequent.Induction` | The fixed list of inductions | SQ.05 |
-| `Sequent.Termination` | Measures | SQ.06 |
+| `Sequent.Termination`, `.Measure` | Which functions return, and the numbers that show it | SQ.06 |
 | `Sequent.Engine`, `.Session`, `.Command`, `.Pinned`, `.Setup` | cvc5 and Ethos: sessions, versions, installation | SQ.07 |
 | `Sequent.Engine.Certificate` | Has a proof written, scanned and checked | SQ.07 |
 | `Sequent.Store` | Keys, cached answers, receipts | SQ.08 |

@@ -19,6 +19,7 @@ defmodule Sequent.Sweep do
   alias Sequent.Program
   alias Sequent.Specs
   alias Sequent.State
+  alias Sequent.Termination
   alias Sequent.Trial
   alias Sequent.Types
   alias Sequent.Types.Form
@@ -59,19 +60,44 @@ defmodule Sequent.Sweep do
   def run(program, functions, opts \\ []) do
     report = Keyword.get(opts, :on_answer, fn _ -> :ok end)
 
-    # An answer that leans on no `@spec` is final at once. The others wait until those are settled.
-    early = fn answers -> answers |> Enum.reject(&leans?/1) |> Enum.each(report) end
+    # An answer that cannot get better is final at once. The others wait until all that they lean on is settled.
+    early = fn answers -> answers |> Enum.filter(&final?/1) |> Enum.each(report) end
 
     with {:ok, answers} <- checked(program, functions, early, opts),
-         {:ok, kept} <- settle_specs(program, answers, opts) do
+         {:ok, needs} <- Termination.collect(program, waiting(answers), opts),
+         {:ok, kept} <- settle_specs(program, answers, needs, opts) do
+      ending = needs |> Termination.settle(kept) |> named()
+      kept = named(kept)
       settled? = &match?({:spec, function} when is_map_key(kept, function), &1)
-      final = Enum.map(answers, &{leans?(&1), Specs.drop(&1, settled?)})
-      for {true, answer} <- final, do: report.(answer)
+
+      final =
+        for answer <- answers do
+          returns? = is_map_key(ending, elem(answer.claim, 1))
+          better = if returns?, do: Termination.settled(answer), else: answer
+          {final?(answer), Specs.drop(better, settled?)}
+        end
+
+      for {false, answer} <- final, do: report.(answer)
       {:ok, Enum.map(final, &elem(&1, 1))}
     end
   end
 
-  defp leans?(answer), do: Specs.needed([answer]) != []
+  defp final?(%{verdict: :refuted}), do: true
+  defp final?(%{verdict: :proved}), do: true
+  defp final?(_), do: false
+
+  # Functions of which it is not known yet that they return. One that was seen to raise is not asked about.
+  defp waiting(answers) do
+    by_function = Enum.group_by(answers, &elem(&1.claim, 1))
+
+    for {{module, name, arity}, answers} <- by_function,
+        not Enum.all?(answers, &final?/1),
+        not Enum.any?(answers, &match?(%{claim: {:never_raises, _}, verdict: :refuted}, &1)),
+        do: {:new, module, name, arity}
+  end
+
+  defp named(functions),
+    do: Map.new(functions, fn {_, module, name, arity} -> {{module, name, arity}, true} end)
 
   defp checked(program, functions, report, opts) do
     with {:ok, answers} <-
@@ -84,17 +110,17 @@ defmodule Sequent.Sweep do
     end
   end
 
-  defp settle_specs(program, answers, opts) do
-    needed = answers |> Specs.needed() |> Enum.map(&Specs.on_side(program, :new, &1))
+  defp settle_specs(program, answers, needs, opts) do
+    needed =
+      Enum.map(Specs.needed(answers), &Specs.on_side(program, :new, &1)) ++
+        Enum.flat_map(needs, fn {_, %{specs: specs}} -> specs end)
 
     known =
       for %{claim: {:keeps_spec, {m, f, a}}} = answer <- answers,
           into: %{},
           do: {{:new, m, f, a}, answer}
 
-    with {:ok, kept} <- Specs.settle(program, needed, known, &keep_specs(program, &1, opts)),
-         do:
-           {:ok, Map.new(kept, fn {_, module, name, arity} -> {{module, name, arity}, true} end)}
+    Specs.settle(program, needed, known, &keep_specs(program, &1, opts))
   end
 
   @doc "Answers only the claim that these functions keep their `@spec`s, by function. A function can be of either side."

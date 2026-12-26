@@ -37,7 +37,7 @@ defmodule Sequent.Specs do
         for {{side, _, _, _} = function, answer} <- answers,
             answer.verdict in [:proved, :proved_if, :proved_if_returns],
             into: %{},
-            do: {function, Enum.map(answer.assumptions, &dependency(program, side, &1))}
+            do: {function, dependencies(program, side, answer.assumptions)}
 
       {:ok, candidates |> closed() |> Map.keys() |> MapSet.new()}
     end
@@ -71,8 +71,15 @@ defmodule Sequent.Specs do
   def on_side(program, side, {module, name, arity}),
     do: {Program.side_of(program, side, module), module, name, arity}
 
-  defp dependency(program, side, {:spec, function}), do: on_side(program, side, function)
-  defp dependency(_, _, _), do: :other
+  # Whether a call returns does not matter here: the `@spec` says what is true when it does.
+  defp dependencies(program, side, assumptions) do
+    for assumption <- assumptions, not match?({:returns, _, _}, assumption) do
+      case assumption do
+        {:spec, function} -> on_side(program, side, function)
+        _ -> :other
+      end
+    end
+  end
 
   defp closed(candidates) do
     supported =

@@ -1,0 +1,187 @@
+defmodule Sequent.Termination do
+  @moduledoc """
+  Finds out which functions return for all arguments that their `@spec` allows.
+
+  A call that is not followed may run forever. An answer that rests on such a call says so. Here that is settled where it
+  can be: a function returns if every call that it makes returns, and if the calls that it makes to itself get smaller by
+  one of the measures in `Sequent.Termination.Measure`.
+
+  ## Why this is not circular
+
+  Two things are taken for granted while a function is looked at, and each is settled afterwards.
+
+    * **Other functions of the project return.** At the end, a function counts only if all functions that it leans on
+      count already. Two functions that lean on each other never do.
+    * **A smaller call of the function itself returns.** This is said only for arguments that fit the `@spec` and whose
+      measure is smaller, but not below zero. There is no endless way down from any number, so each call comes to an end.
+      All calls are compared by one and the same measure. With one measure for each of two calls, a function could go
+      down by the first and up again by the second.
+
+  `@spec`s of results are believed too. They are settled by `Sequent.Specs`, which asks only what is true *when* a function
+  returns. So nothing that is found here is needed there.
+  """
+
+  alias Sequent.Answer
+  alias Sequent.Claim
+  alias Sequent.Engine
+  alias Sequent.Engine.Session
+  alias Sequent.Eval.Call
+  alias Sequent.Program
+  alias Sequent.Specs
+  alias Sequent.State
+  alias Sequent.Term
+  alias Sequent.Termination.Measure
+  alias Sequent.Types
+  alias Sequent.Types.Form
+
+  @typedoc "What a function needs in order to return: other functions that do, and `@spec`s that hold."
+  @type needs :: %{ends: [Program.function_id()], specs: [Program.function_id()]}
+
+  @doc """
+  Checks functions, then the functions they lean on, and so on.
+
+  Gives what each function needs. Functions for which nothing was found are left out.
+  """
+  @spec collect(Program.t(), [Program.function_id()], keyword()) ::
+          {:ok, %{Program.function_id() => needs()}} | {:error, term()}
+  def collect(program, functions, opts), do: collect(program, functions, %{}, opts)
+
+  defp collect(program, functions, known, opts) do
+    missing =
+      for function <- Enum.uniq(functions),
+          not is_map_key(known, function),
+          Program.defined?(program, function),
+          do: function
+
+    if missing == [] do
+      {:ok, for({function, %{} = needs} <- known, into: %{}, do: {function, needs})}
+    else
+      ask = fn function, session -> check(program, function, Session.forgive(session)) end
+
+      with {:ok, results} <- Engine.map(missing, opts, ask) do
+        next = for %{ends: ends} <- results, function <- ends, do: function
+        known = missing |> Enum.zip(results) |> Map.new() |> Map.merge(known)
+        collect(program, next, known, opts)
+      end
+    end
+  end
+
+  @doc """
+  The functions that return, given what each needs and which `@spec`s hold.
+
+  This starts with functions that need nothing and goes up from there.
+
+      iex> needs = %{a: %{ends: [:b], specs: []}, b: %{ends: [], specs: []}, c: %{ends: [:d], specs: []}, d: %{ends: [:c], specs: []}}
+      iex> needs |> Sequent.Termination.settle(MapSet.new()) |> Enum.sort()
+      [:a, :b]
+  """
+  @spec settle(%{function => needs()}, MapSet.t(function)) :: [function] when function: term()
+  def settle(needs, kept), do: settle(needs, kept, [])
+
+  defp settle(needs, kept, ending) do
+    next =
+      for {function, %{ends: ends, specs: specs}} <- needs,
+          Enum.all?(ends, &(&1 in ending)) and Enum.all?(specs, &(&1 in kept)),
+          do: function
+
+    if length(next) == length(ending), do: next, else: settle(needs, kept, next)
+  end
+
+  @doc "What one function needs in order to return, or `nil` if that was not found."
+  @spec check(Program.t(), Program.function_id(), Claim.session()) ::
+          {needs() | nil, Claim.session()}
+  def check(program, function, session) do
+    # With several clauses in a `@spec`, a smaller call could be one of another clause.
+    case Program.signatures(program, function) do
+      [signature] -> check(program, function, signature, session)
+      _ -> {nil, session}
+    end
+  catch
+    {:sequent, :out_of_fuel} -> {nil, session}
+  end
+
+  defp check(program, {side, module, _, _} = function, {types, _, bounds}, session) do
+    scope = Form.scope(side, module, bounds)
+    state = State.new(program, trust_specs: true, trust_ends: true)
+
+    {arguments, state} =
+      Enum.map_reduce(types, %{state | side: side, module: module}, fn type, state ->
+        Types.input(state, {type, scope})
+      end)
+
+    {_, state} = Call.read(state, function, arguments)
+
+    case for %{function: ^function} = call <- state.calls, do: call do
+      [] ->
+        returns(session, state)
+
+      own ->
+        program
+        |> Measure.candidates(Enum.map(types, &{&1, scope}), changing(arguments, own))
+        |> first(session, &returns(&2, smaller(state, {types, scope}, arguments, own, &1)))
+    end
+  end
+
+  # A question that runs out of steps is rarely the right measure, so there is no second attempt with more of them. After
+  # some of those the code is too large for this.
+  @most_exhausted 2
+
+  defp first([], session, _), do: {nil, session}
+
+  defp first([measure | rest], session, ask) do
+    case ask.(measure, session) do
+      {nil, session} when session.exhausted < @most_exhausted -> first(rest, session, ask)
+      other -> other
+    end
+  end
+
+  # The positions at which some call to itself has another argument.
+  defp changing(arguments, calls) do
+    for {argument, at} <- Enum.with_index(arguments),
+        Enum.any?(calls, &(Enum.at(&1.arguments, at).term != argument.term)),
+        do: at
+  end
+
+  # What is known about the calls of a function to itself, if this measure is the right one.
+  defp smaller(state, {types, scope}, arguments, calls, measure) do
+    {whole, state} = Measure.of(state, measure, arguments)
+
+    Enum.reduce(calls, state, fn call, state ->
+      {part, state} = Measure.of(state, measure, call.arguments)
+      {fits, state} = Call.arguments_fit(state, types, call.arguments, scope)
+      smaller = Term.all([fits, {:>=, [part, 0]}, {:<, [part, whole]}])
+      State.fact(state, Term.any([Term.negate(smaller), Term.negate(call.raises)]))
+    end)
+  end
+
+  defp returns(session, state) do
+    case Claim.holds(session, state, Term.negate(state.raised), retry: false) do
+      {:proved, session} -> {needs(state), session}
+      {_, session} -> {nil, session}
+    end
+  end
+
+  # A walk over something that is not known to be a list may run code of the project.
+  defp needs(state) do
+    if MapSet.size(state.walks) == 0,
+      do: %{ends: Enum.sort(state.ends), specs: Enum.sort(state.trusted)}
+  end
+
+  @doc "The answer about a function that was found to return."
+  @spec settled(Answer.t()) :: Answer.t()
+  def settled(%Answer{verdict: verdict} = answer) when verdict in [:refuted, :proved], do: answer
+
+  def settled(%Answer{claim: {:never_raises, _}} = answer),
+    do: %{answer | verdict: :proved, kind: nil, detail: nil, sites: [], assumptions: []}
+
+  def settled(%Answer{claim: {:keeps_spec, _}, verdict: verdict} = answer)
+      when verdict in [:proved_if, :proved_if_returns] do
+    assumptions = Enum.reject(answer.assumptions, &match?({:returns, _, _}, &1))
+
+    Specs.drop(%{answer | verdict: :proved_if, sites: [], assumptions: assumptions}, fn _ ->
+      false
+    end)
+  end
+
+  def settled(answer), do: answer
+end
