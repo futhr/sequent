@@ -1,0 +1,99 @@
+# Sequent
+
+Sequent proves things about Elixir functions, automatically. You ask whether an edit changed
+behaviour, or you write a contract. The answer is **proved**, **refuted** with an input that fails, or
+**unknown** with the reason.
+
+> **Status: being built.** There is nothing to install yet. The examples below show what the first
+> release will do. The [task list](docs/tasks/sequent-tasks.md) says what works today.
+
+## Did my refactoring change anything?
+
+```text
+$ mix sequent --against main
+14 functions edited: 10 same, 1 same_if, 1 different, 2 open
+
+different  Price.label/1                                      lib/price.ex:48
+  Price.label(%{amount: 5, currency: nil}) returned "5 EUR" before, and "5 " now
+```
+
+You write nothing for this. The old version is the contract. `same` means proved for every input: the
+same result, and the same calls to the outside world in the same order. `open` means that the tool
+could not tell, so you know which two functions to read.
+
+A prototype was tried on 52 refactoring commits with 433 edited functions. It proved 147 of them
+unchanged. Both versions of the pure ones then ran on 32,100 random inputs and never differed.
+
+## Does this code keep its promise?
+
+```elixir
+defmodule Knapsack do
+  use Sequent
+
+  @requires limit >= 0
+  @ensures Enum.sum(result) <= limit
+  @spec pick([pos_integer()], integer()) :: [pos_integer()]
+  def pick(sizes, limit)
+  def pick([], _), do: []
+  def pick([size | rest], limit) when size <= limit, do: [size | pick(rest, limit - size)]
+  def pick([_ | rest], limit), do: pick(rest, limit)
+end
+```
+
+A property test would try some lists. Sequent proves it for all of them. If the code forgets to lower
+the limit, it answers `pick([4, 2], 4)`. Contracts are left out of the compiled module, so they cost
+nothing in production.
+
+## What to expect
+
+**It is for a few modules, not for all of them.** Money, permissions, sign-off, parsers, rule engines.
+In a survey of 192 real bug fixes, a contract could have caught about 7 in 100. Most of the others were
+in databases, processes and user interfaces, which Sequent does not cover.
+
+**It says when it does not know.** It reads any module. A part that it does not understand, such as a
+regular expression or a call to a database, is treated as "may return anything, or raise", and the
+answer names it. Expect many `unknown` and `open` answers.
+
+**It does not ask you to trust the solver.** Each answer from the solver comes with a proof, and a second
+program checks it. What remains to be trusted is
+[written down](docs/specs/SQ.06-soundness-gates-and-trust.md#trusted-parts).
+
+**It gives the same answer every time.** Limits count steps, not seconds.
+
+## Install
+
+Planned for 0.1: Elixir 1.18 or later on OTP 27 or later, on macOS or Linux.
+
+```elixir
+{:sequent, "~> 0.1", only: [:dev, :test], runtime: false}
+```
+
+`mix sequent.setup` will then fetch two programs with fixed versions and digests: the solver
+[cvc5](https://github.com/cvc5/cvc5) and the proof checker [Ethos](https://github.com/cvc5/ethos),
+about 25 MB together. The package is plain Elixir. Nothing has to be compiled for your system.
+
+## Other tools
+
+For processes and GenServers, use [Lynx](https://github.com/josevalim/lynx), where you write the proof
+in Lean. To explore a design before there is code, use [Maude](https://maude.cs.illinois.edu). To check
+contracts while the program runs, use [Bond](https://hex.pm/packages/bond).
+
+## Where to read more
+
+| Question | Document |
+|----------|----------|
+| What does `proved` mean exactly? | [SQ.01](docs/specs/SQ.01-scope-and-verdicts.md) |
+| How does comparing two versions work? | [SQ.13](docs/specs/SQ.13-same-behaviour.md) |
+| Where does it help, and where not? | [R.08](docs/research/R.08-where-it-helps.md) |
+| How was it made to fail, and what did that change? | [R.07](docs/research/R.07-attack-on-the-prototype.md) |
+| What will be built, and when does it stop? | [Tasks](docs/tasks/sequent-tasks.md) |
+| How can I help? | [Contributing](CONTRIBUTING.md) |
+
+## The name
+
+In logic, a *sequent* says: from these assumptions, this follows. That is what every answer here says,
+assumptions included.
+
+## Licence
+
+[Apache-2.0](LICENSE).
