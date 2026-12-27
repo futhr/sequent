@@ -1,11 +1,10 @@
 # Sequent
 
-[![Hex.pm](https://img.shields.io/hexpm/v/sequent.svg)](https://hex.pm/packages/sequent)
-[![Docs](https://img.shields.io/badge/HexDocs-Sequent-68487f.svg)](https://hexdocs.pm/sequent)
+[![Pre-release](https://img.shields.io/badge/pre--release-536479.svg)](#install-from-source)
+[![Docs](https://img.shields.io/badge/docs-68487f.svg)](guides/getting-started.md)
 [![CI](https://github.com/futhr/sequent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/futhr/sequent/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/futhr/sequent/branch/main/graph/badge.svg)](https://codecov.io/gh/futhr/sequent)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-
 [![cvc5 1.5.0](https://img.shields.io/badge/cvc5-1.5.0-315a93.svg)](https://github.com/cvc5/cvc5/releases/tag/cvc5-1.5.0)
 [![Ethos 0.3.0](https://img.shields.io/badge/Ethos-0.3.0-276758.svg)](https://github.com/cvc5/ethos/releases/tag/ethos-0.3.0)
 

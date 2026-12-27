@@ -142,6 +142,9 @@ together. The API key is available only in the final step.
 After publication, check the [Hex package](https://hex.pm/packages/sequent),
 the [rendered guides](https://hexdocs.pm/sequent) and a notebook opened outside
 the checkout. Its setup cell installs the version that shipped with the notebook.
+Once the first release is live, replace the README's pre-release badge with
+the [Hex version badge](https://img.shields.io/hexpm/v/sequent.svg) linked to
+the package and point the docs badge at HexDocs.
 
 ## How the work is organised
 
