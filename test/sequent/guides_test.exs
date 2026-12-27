@@ -15,7 +15,6 @@ defmodule Sequent.GuidesTest do
   alias Sequent.Report
 
   @moduletag :engine
-  @moduletag timeout: 120_000
 
   @files ["README.md" | Path.wildcard("guides/*.md")]
   @block ~r/(?:^<!-- ([^\n]*) -->\n)?^```(elixir|text)\n(.*?)^```/ms

@@ -18,8 +18,6 @@ defmodule Sequent.ClaimsTest do
 
   for module <- [Claims.Money, Claims.Access, Claims.Data] do
     describe inspect(module) do
-      @describetag timeout: 120_000
-
       test "true claims are proved, false ones are refuted" do
         for {name, answer} <- answers(unquote(module), []) do
           expected =

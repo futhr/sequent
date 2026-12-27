@@ -105,7 +105,8 @@ defmodule Sequent.TroubleTest do
 
   for {name, kind, words} <- [
         {"never answers", :guard, "did not answer in time"},
-        {"ends at once", :engine, "ended in the middle of a question, with exit status 3"},
+        # Its exit status is known only if the question was written before the end of it.
+        {"ends at once", :engine, "ended in the middle of a question"},
         {"talks nonsense", :engine, "an answer that Sequent does not understand. It said: moo"}
       ] do
     test "an engine that #{name} aborts every kind of claim" do

@@ -263,7 +263,8 @@ defmodule Sequent.Primitives.WalksTest do
         # Each step gets what the one before has returned.
         last =
           Enum.reduce(calls, first, fn [element, before], expected ->
-            assert(before == expected) && {before, element}
+            assert before == expected
+            {before, element}
           end)
 
         assert {function, list, last} == {function, list, result}

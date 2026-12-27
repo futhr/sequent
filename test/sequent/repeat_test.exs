@@ -10,7 +10,6 @@ defmodule Sequent.RepeatTest do
 
   @moduletag :engine
   @moduletag :tmp_dir
-  @moduletag timeout: 120_000
 
   # This has to be a file of its own. A script is compiled as a whole, which loads the modules that it names, and then all
   # of their atoms are there before its first line runs.

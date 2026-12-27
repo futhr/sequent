@@ -34,8 +34,14 @@ defmodule Sequent.Engine.SetupTest do
   end
 
   test "an archive or program with another digest is not installed", %{folder: folder} do
+    before = System.get_env("SEQUENT_CACHE")
     System.put_env("SEQUENT_CACHE", folder)
-    on_exit(fn -> System.delete_env("SEQUENT_CACHE") end)
+
+    on_exit(fn ->
+      if before,
+        do: System.put_env("SEQUENT_CACHE", before),
+        else: System.delete_env("SEQUENT_CACHE")
+    end)
 
     assert {:error, message} = Setup.run(fetch: fn _ -> {:ok, "not the archive"} end)
     assert message =~ "Nothing was installed"

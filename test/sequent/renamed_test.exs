@@ -104,7 +104,6 @@ defmodule Sequent.RenamedTest do
     for {_, binary} <- modules, do: binary
   end
 
-  @tag timeout: 240_000
   test "edits have the same answers with other names" do
     edits =
       for {list, edits} <- [
