@@ -673,8 +673,11 @@ defmodule Sequent.Eval.Call do
     key = {function, Enum.map(arguments, & &1.term)}
     {value, put_equation(state, key, %{entry | value: value})}
   catch
-    {:sequent, :out_of_fuel} when state.fuel > 1 ->
-      {entry.value, %{state | fuel: max(state.fuel - @equation_fuel, 0)}}
+    # Only the frame that reserved the allowance can recover. Catching
+    # inside the loop would send a partial expansion to the solver.
+    {:sequent, :out_of_fuel} when state.fuel > @equation_fuel ->
+      remaining = %{state | fuel: state.fuel - @equation_fuel}
+      {entry.value, put_in(remaining.equations.limited, true)}
   end
 
   @doc """

@@ -61,6 +61,7 @@ defmodule Sequent.State do
       split: MapSet.new(),
       read: %{},
       unfolded: [],
+      limited: false,
       conditions: %{},
       ensured: [],
       same: %{},

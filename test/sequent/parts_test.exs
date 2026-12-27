@@ -136,6 +136,11 @@ defmodule Sequent.PartsTest do
     end
     """
 
+    state = State.new(Versions.single(source), equations: true)
+    {n, state} = State.literal(state, 1_000)
+    {_, state} = Call.named(state, {:new, Parts.Loops, :down, 1}, [n])
+    assert state.equations.unfolded == []
+
     answers = laws(source, runs: 0, jobs: 2)
     assert %{verdict: :proved} = answers.short
     assert %{verdict: :proved} = answers.short_list

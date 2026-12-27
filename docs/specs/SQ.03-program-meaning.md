@@ -59,7 +59,9 @@ safe, but left 81% of the pure functions unread
   SQ03-R13 allows. Recursion is followed only while it uses up known data.
 - **SQ03-R13** Reading a function has a counted budget. Over it, the function counts as unknown, and
   everything learned while reading it is dropped. If that happens to the function that the claim is
-  about, the answer is `unknown`, kind `budget`.
+  about, the answer is `unknown`, kind `budget`. Nested calls share the allowance of the
+  enclosing equation. If they exhaust it, discard the whole expansion. An independent proof
+  can still settle the claim. An unresolved claim reports the exhausted budget.
 
 ### Names
 

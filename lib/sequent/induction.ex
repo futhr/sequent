@@ -231,9 +231,14 @@ defmodule Sequent.Induction do
       Term.any([Term.negate(reading.given), Term.all([reading.returns, reading.holds])])
 
     case Claim.holds(session, state, claim, Keyword.take(opts, [:steps, :certificate])) do
-      {:proved, session} -> {{:proved, way, put_in(state.equations.asked, claim)}, session}
-      {:budget, session} -> {{:open, state}, short(session, opts)}
-      {_, session} -> {{:open, state}, session}
+      {:proved, session} ->
+        {{:proved, way, put_in(state.equations.asked, claim)}, session}
+
+      {outcome, session} when outcome == :budget or state.equations.limited ->
+        {{:open, state}, short(session, opts)}
+
+      {_, session} ->
+        {{:open, state}, session}
     end
   end
 
