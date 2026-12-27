@@ -32,29 +32,83 @@ defmodule Sequent.Project do
   @type stop :: {:setup | :compile | :deps_changed | :internal, iodata()}
 
   @doc """
-  Compiles the project if that is needed, and says what is there. When `quiet?` is true, what Mix and the project say meanwhile goes to
-  standard error.
+  Compiles the project and locates its modules. With `quiet?`, build output
+  goes to standard error so that standard output can carry JSON.
+
+  ExUnit uses the build that Mix has loaded. Standalone commands use
+  `:checked` to detect source edits Mix can miss, or `:force` to rebuild
+  the project even when the previous build matches.
   """
-  @spec current(boolean()) :: {:ok, t()} | {:error, stop() | String.t()}
-  def current(quiet? \\ false) do
-    if Mix.Project.get() do
-      case if(quiet?, do: aside(&compile/0), else: compile()) do
-        :ok -> {:ok, read()}
-        {:error, message} -> {:error, {:compile, message}}
-      end
-    else
-      {:error, "There is no mix.exs in this folder."}
+  @spec current(boolean(), :loaded | :checked | :force) ::
+          {:ok, t()} | {:error, stop() | String.t()}
+  def current(quiet? \\ false, mode \\ :loaded) do
+    cond do
+      is_nil(Mix.Project.get()) -> {:error, "There is no mix.exs in this folder."}
+      quiet? -> aside(fn -> build(mode) end)
+      true -> build(mode)
     end
   end
 
-  defp compile do
-    case Mix.Task.run("compile", ["--return-errors"]) do
-      {:error, _} -> {:error, "The project does not compile."}
+  defp build(:loaded) do
+    with :ok <- compile(false), do: {:ok, read()}
+  end
+
+  defp build(mode) do
+    config = Mix.Project.config()
+    apps = Mix.Project.apps_paths()
+    configs = configs(apps, config)
+    own = if apps, do: Map.keys(apps), else: [config[:app]]
+    build = Mix.Project.build_path()
+    stamp = Path.join(build, ".sequent-build")
+
+    inputs =
+      if mode == :checked,
+        do: configs |> sources() |> Mix.Utils.extract_files([:ex, :erl, :hrl]) |> fingerprint()
+
+    force? = mode == :force or not matches?(stamp, inputs, build, own)
+
+    if force?, do: reenable(compilers(configs))
+
+    with :ok <- compile(force?) do
+      project = read()
+      if force? and mode == :checked, do: File.write!(stamp, inputs <> fingerprint(project.beams))
+      {:ok, project}
+    end
+  end
+
+  # Another Mix command can replace the BEAMs between checks. Only reuse
+  # a build when both sides still match the last successful compilation.
+  defp matches?(stamp, inputs, build, own) do
+    case File.read(stamp) do
+      {:ok, <<^inputs::binary-size(32), outputs::binary-size(32)>>} ->
+        outputs == fingerprint(beams(build, own))
+
+      _ ->
+        false
+    end
+  end
+
+  defp fingerprint(files) do
+    entries = for file <- Enum.sort(files), do: {file, :crypto.hash(:sha256, File.read!(file))}
+    :crypto.hash(:sha256, :erlang.term_to_binary(entries))
+  end
+
+  defp beams(build, apps) do
+    Enum.flat_map(apps, fn app ->
+      Path.wildcard(Path.join([build, "lib", Atom.to_string(app), "ebin", "*.beam"]))
+    end)
+  end
+
+  defp compile(force?) do
+    options = if force?, do: ["--force", "--return-errors"], else: ["--return-errors"]
+
+    case Mix.Task.run("compile", options) do
+      {:error, _} -> {:error, {:compile, "The project does not compile."}}
       _ -> :ok
     end
   rescue
     # For example a package that was not fetched. Mix says what to do.
-    error in Mix.Error -> {:error, Exception.message(error)}
+    error in Mix.Error -> {:error, {:compile, Exception.message(error)}}
   end
 
   # Processes that are started meanwhile write to the same place.
@@ -72,11 +126,7 @@ defmodule Sequent.Project do
   @doc "Compiles the project once more, after something changed. What is wrong with the code goes to standard error."
   @spec again(t()) :: {:ok, t()} | :error
   def again(project) do
-    # A task runs once in a VM. Forgetting all of them works too, but then Mix looks at each package again.
-    Enum.each(
-      ["compile", "compile.all", "compile.protocols" | project.compilers],
-      &Mix.Task.reenable/1
-    )
+    reenable(project.compilers)
 
     # Without the first option an implementation of a protocol is compiled against the protocols that this VM has put
     # together already, and there is a warning about it. The last one leaves out old warnings about other files.
@@ -119,18 +169,24 @@ defmodule Sequent.Project do
       # This only runs inside Mix.
       # credo:disable-for-next-line Credo.Check.Warning.MixEnv
       env: Mix.env(),
-      beams: Enum.flat_map(own, &(&1 |> folder.() |> Path.join("*.beam") |> Path.wildcard())),
+      beams: beams(build, own),
       libraries: packages |> Enum.map(folder) |> Enum.filter(&File.dir?/1),
       sources: sources(configs),
-      compilers:
-        for(
-          {_, config} <- configs,
-          name <- config[:compilers] || Mix.compilers(),
-          uniq: true,
-          do: "compile.#{name}"
-        ),
+      compilers: compilers(configs),
       settings: ["mix.exs", "mix.lock" | Path.wildcard("config/**/*.exs")]
     }
+  end
+
+  defp compilers(configs) do
+    for {_, config} <- configs,
+        name <- config[:compilers] || Mix.compilers(),
+        uniq: true,
+        do: "compile.#{name}"
+  end
+
+  # In `mix do compile + sequent`, the task has already run in this VM.
+  defp reenable(compilers) do
+    Enum.each(["compile", "compile.all", "compile.protocols" | compilers], &Mix.Task.reenable/1)
   end
 
   # The folder of each application, and what its mix.exs says.

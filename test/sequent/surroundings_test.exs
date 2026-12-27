@@ -60,6 +60,53 @@ defmodule Sequent.SurroundingsTest do
   end
   """
 
+  @tag :soundness
+  test "SQ08-R8 a same-size edit with an unchanged timestamp must reach the prover", %{
+    tmp_dir: folder
+  } do
+    files = %{"lib/tax.ex" => @tax, "lib/till.ex" => @till}
+    Repository.create(folder, [{"main", nil, files}])
+    path = Path.join(folder, "lib/tax.ex")
+    stamp = System.os_time(:second) - 60
+
+    write = fn divisor ->
+      File.write!(path, String.replace(@tax, "div(amount, 5)", "div(amount, #{divisor})"))
+      File.touch!(path, stamp)
+    end
+
+    # Till.total(5) must return 6. With a divisor of 6 it returns 5.
+    write.(5)
+    assert {_, 0} = mix(folder, [])
+    assert {output, 0} = mix(folder, [])
+    refute output =~ "Compiling"
+
+    for command <- [~w(do compile + sequent --fresh), ~w(sequent --fresh), ~w(sequent)] do
+      check = fn ->
+        System.cmd("mix", command ++ ~w(--format json),
+          cd: folder,
+          stderr_to_stdout: true,
+          env: environment([])
+        )
+      end
+
+      write.(6)
+      assert {output, 1} = check.()
+      assert [%{"verdict" => "refuted"}, %{"exit_code" => 1}] = objects(output)
+      write.(5)
+      assert {output, 0} = check.()
+      assert [%{"verdict" => "proved"}, %{"exit_code" => 0}] = objects(output)
+    end
+
+    write.(6)
+    before = Repository.git(folder, ~w(status --porcelain))
+    assert {output, 1} = mix(folder, ~w(--against HEAD --format json))
+
+    assert %{"function" => "Tax.of/1", "claim" => "same", "verdict" => "refuted"} =
+             hd(objects(output))
+
+    assert Repository.git(folder, ~w(status --porcelain)) == before
+  end
+
   test "an umbrella is checked once, for all of its applications together", %{tmp_dir: folder} do
     apps =
       ", build_path: \"../../_build\", deps_path: \"../../deps\", lockfile: \"../../mix.lock\""

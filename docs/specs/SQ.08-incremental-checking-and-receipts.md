@@ -76,6 +76,11 @@ key of a question.
   counts as none. Two runs at the same time lose nothing: each adds what the other one wrote. What no run
   needed fifty times in a row is dropped.
 - **SQ08-R8** `mix sequent --fresh` uses no kept answer and keeps none. Release checks use it.
+  Force a project compile for a fresh run or a reviewed check. A standalone command must
+  notice a changed Elixir source even when the file size and modification time stay the
+  same, including after another task ran `mix compile` in the same VM. An unchanged
+  build can still use incremental compilation. Watch mode handles
+  edits during a session as specified in [SQ.09](SQ.09-developer-interface.md#watching).
 - **SQ08-R9** Only modules whose compiled code changed are read again. What was found out by reading them is thrown away
   when Sequent itself changes.
 
@@ -172,7 +177,7 @@ on each other, and the notes do not cover that yet.
 | SQ08-T3 | Moved lines, a comment and a renamed variable ask nothing new | `store_test.exs` | R4 |
 | SQ08-T4 | An `aborted` claim is tried again | `cache_test.exs` | R5 |
 | SQ08-T5 | A deleted, a cut and a foreign file; two runs at the same time; answers that nobody needs | `store_test.exs` | R7 |
-| SQ08-T6 | `--fresh` gives the same report | `command_test.exs` | R8 |
+| SQ08-T6 | Reuse an unchanged build and check a same-size edit with a preserved timestamp, with and without `--fresh` | `command_test.exs` `surroundings_test.exs` | R8 |
 | SQ08-T7 | A limit that was reached counts in the second run as it did in the first | `store_test.exs` | R13 |
 | SQ08-T8 | A failing input from the last run is the first one that is tried | `cache/counterexamples_test.exs` | R14 |
 | SQ08-T9 | Two receipts, from two folders and two systems, are equal byte for byte | not built, M7 | R10 R12 |

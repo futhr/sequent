@@ -11,6 +11,13 @@ and the kind of claim to check again.
 
 ## Unreleased
 
+### Soundness
+
+- In `0.1.0-dev`, Mix could reuse old bytecode after a same-size edit with
+  the same timestamp. A check could then report `proved` or `same` for the
+  previous code. Rerun affected checks with `--fresh`. It now recompiles
+  the project, even after another Mix task compiled it in the same VM.
+
 ### Fixed
 
 - A production build from the Hex archive no longer fails while looking for documentation

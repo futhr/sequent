@@ -96,7 +96,8 @@ defmodule Sequent.Command do
   defp run_here(arguments, write, warn) do
     with {:ok, options, files} <- parse(arguments),
          :ok <- Project.ready(),
-         {:ok, project} <- Project.current(json?(options)),
+         mode = if(options[:fresh], do: :force, else: :checked),
+         {:ok, project} <- Project.current(json?(options), mode),
          {:ok, settings} <- Settings.read(project.root) do
       options = Enum.map(settings.allow, &{:allow, &1}) ++ options
 

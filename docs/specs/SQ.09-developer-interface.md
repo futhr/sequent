@@ -29,7 +29,7 @@ mix sequent                    check contracts and laws
 mix sequent lib/knapsack.ex    only what this file defines
 mix sequent --watch            check again after each compile
 mix sequent --explain NAME     show everything about one function, law or module
-mix sequent --fresh            ignore the cache
+mix sequent --fresh            rebuild the project and skip the answer cache
 mix sequent --format json      one JSON object per line
 ```
 

@@ -67,7 +67,8 @@ defmodule Mix.Tasks.Sequent do
     * Pass file paths to restrict the check to modules defined in those files.
     * `--runs N` sets the number of random trials per function. The default is 400.
     * `--jobs N` limits the number of concurrent workers.
-    * `--fresh` ignores the cache in `_build/sequent/answers` and saves no answers.
+    * `--fresh` recompiles the current project, ignores the cache in
+      `_build/sequent/answers` and saves no answers.
     * `--format json` writes one JSON object per line. The last has `"claim": "run"`,
       counts, versions and an exit code. Mix and compiler messages go to standard error.
       This option is unavailable in watch mode.
