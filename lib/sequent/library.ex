@@ -98,6 +98,62 @@ defmodule Sequent.Library do
     {Kernel, :inspect, 2}
   ]
 
+  # These touch nothing either, but what they return is new each time. Since Erlang/OTP 28 an expression is compiled to a reference, so
+  # `Regex.compile("a") == Regex.compile("a")` is false. An older version may run the code as well, and there it is true.
+  @new_each_time [
+    {Regex, :compile, 1},
+    {Regex, :compile, 2},
+    {Regex, :compile!, 1},
+    {Regex, :compile!, 2},
+    {Regex, :recompile, 1},
+    {Regex, :recompile!, 1},
+    {String, :splitter, 2},
+    {String, :splitter, 3},
+    {:binary, :compile_pattern, 1},
+    {:re, :compile, 1},
+    {:re, :compile, 2},
+    {:re, :import, 1}
+  ]
+
+  # What these return depends on what an expression or a compiled pattern matches, and not on which one it is.
+  @only_match [
+    {Kernel, :=~, 2},
+    {Regex, :match?, 2},
+    {Regex, :named_captures, 2},
+    {Regex, :named_captures, 3},
+    {Regex, :names, 1},
+    {Regex, :opts, 1},
+    {Regex, :replace, 3},
+    {Regex, :replace, 4},
+    {Regex, :run, 2},
+    {Regex, :run, 3},
+    {Regex, :scan, 2},
+    {Regex, :scan, 3},
+    {Regex, :source, 1},
+    {Regex, :split, 2},
+    {Regex, :split, 3},
+    {String, :contains?, 2},
+    {String, :match?, 2},
+    {String, :replace, 3},
+    {String, :replace, 4},
+    {String, :split, 2},
+    {String, :split, 3},
+    {:binary, :match, 2},
+    {:binary, :match, 3},
+    {:binary, :matches, 2},
+    {:binary, :matches, 3},
+    {:binary, :replace, 3},
+    {:binary, :replace, 4},
+    {:binary, :split, 2},
+    {:binary, :split, 3},
+    {:re, :replace, 3},
+    {:re, :replace, 4},
+    {:re, :run, 2},
+    {:re, :run, 3},
+    {:re, :split, 2},
+    {:re, :split, 3}
+  ]
+
   # Modules of Elixir's standard library in which every function is pure, except for those named. An exception
   # reads the clock, a random source, the configuration, the file system or the table of atoms.
   @elixir_modules %{
@@ -224,17 +280,22 @@ defmodule Sequent.Library do
   How a function counts when its code is not looked at.
 
     * `:pure` - on one of the lists;
+    * `:new` - it touches nothing, but two calls with the same arguments can return different things;
     * `:effect` - known to be an exception on them;
     * `:unlisted` - on no list, so its code has to be read to find out.
 
       iex> Sequent.Library.purity({Enum, :map, 2})
       :pure
+      iex> Sequent.Library.purity({Regex, :compile, 1})
+      :new
       iex> Sequent.Library.purity({Enum, :random, 1})
       :effect
       iex> Sequent.Library.purity({:erlang, :self, 0})
       :unlisted
   """
-  @spec purity(mfa()) :: :pure | :effect | :unlisted
+  @spec purity(mfa()) :: :pure | :new | :effect | :unlisted
+  def purity(function) when function in @new_each_time, do: :new
+
   def purity({:erlang, name, arity} = function) do
     if function in @single or name in @erlang or {name, arity} in @raising,
       do: :pure,
@@ -261,6 +322,25 @@ defmodule Sequent.Library do
   """
   @spec own_process?(mfa()) :: boolean()
   def own_process?(function), do: function in @own_process
+
+  @doc "The functions of the library that return something new each time."
+  @spec new_each_time() :: [mfa()]
+  def new_each_time, do: @new_each_time
+
+  @doc """
+  Does this function look only at what an expression matches, and not at which one it is?
+
+      iex> Sequent.Library.only_matches?({Regex, :run, 2})
+      true
+      iex> Sequent.Library.only_matches?({Map, :put, 3})
+      false
+  """
+  @spec only_matches?(mfa()) :: boolean()
+  def only_matches?(function), do: function in @only_match
+
+  @doc "The functions for which `only_matches?/1` is true."
+  @spec only_match() :: [mfa()]
+  def only_match, do: @only_match
 
   @doc "Does this function make a function value out of names? Calling that can do anything."
   @spec makes_function?(mfa()) :: boolean()

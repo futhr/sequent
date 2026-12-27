@@ -278,6 +278,7 @@ defmodule Sequent.Laws do
   defp effect(program, goal) do
     Enum.find_value([goal.body | goal.requires], fn function ->
       if not Purity.taken_as_pure?(program, function) and
+           not Purity.touches_nothing?(program, function) and
            Passed.positions(program, function) == nil,
          do: Purity.blame(program, function)
     end)

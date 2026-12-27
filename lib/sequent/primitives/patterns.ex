@@ -56,7 +56,8 @@ defmodule Sequent.Primitives.Patterns do
   def functions, do: Map.keys(@functions)
 
   @doc """
-  Reads `:re.import/1`. Since Erlang/OTP 28 the compiler puts it around each expression in the code.
+  Reads `:re.import/1`. Since Erlang/OTP 28 the compiler puts it around each expression in the code. So what is written once is a new
+  expression each time that it is used, and `~r/a/ == ~r/a/` is false.
 
   `nil` when the argument is not what `:re.compile/2` makes out of an expression.
   """
@@ -64,7 +65,7 @@ defmodule Sequent.Primitives.Patterns do
   def import(state, exported) do
     with {:ok, {:re_exported_pattern, _, source, options, _} = found} <- Value.literal(exported),
          %{} = pattern <- compiled(source, options, found) do
-      {term, state} = State.apply_unknown(state, :imported_pattern, :V, [exported.term])
+      {term, state} = State.new_literal(state, found, exported.term)
       {Value.new(term), put_in(state.equations.patterns[term], pattern)}
     else
       _ -> nil
@@ -105,7 +106,8 @@ defmodule Sequent.Primitives.Patterns do
     regex = Enum.at(arguments, at)
 
     if signature(state, function, arguments) do
-      found = [regex.term, Enum.at(arguments, text).term]
+      {alike, state} = State.alike(state, regex)
+      found = [alike.term, Enum.at(arguments, text).term]
       {matches, state} = State.apply_unknown(state, :pattern_matches, :Bool, found)
       given(state, name, {pattern(state, regex), found, matches}, value, fails)
     else

@@ -157,7 +157,8 @@ defmodule Sequent.Calls do
   defp visit({{:., _, [module, name]}, _, arguments} = node, calls, context)
        when is_atom(module) and is_atom(name) and is_list(arguments) do
     function = {module, name, length(arguments)}
-    {node, [function | passed_functions(context, function, arguments)] ++ calls}
+    calls = [function | passed_functions(context, function, arguments)] ++ calls
+    {if(Library.only_matches?(function), do: without_expressions(node), else: node), calls}
   end
 
   # `value.name` without parentheses reads a field. With a module in `value` it is a call.
@@ -202,6 +203,17 @@ defmodule Sequent.Calls do
   end
 
   defp visit(node, calls, _), do: {node, calls}
+
+  # An expression in the code is made anew each time, by `:re.import/1`. Where only what it matches counts, nobody can tell.
+  defp without_expressions({call, meta, arguments}) do
+    arguments =
+      Enum.map(arguments, fn
+        {:%{}, _, [_ | _] = fields} = map -> if {:__struct__, Regex} in fields, do: nil, else: map
+        other -> other
+      end)
+
+    {call, meta, arguments}
+  end
 
   defp passed_functions(context, function, arguments) do
     context.program

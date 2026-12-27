@@ -6,8 +6,12 @@ defmodule Sequent.Test.Concrete do
   `Sequent.Test.World`. Anything that rests on an unknown function is `:open`.
   """
 
+  alias Sequent.Library
+  alias Sequent.Runner
   alias Sequent.State
   alias Sequent.Test.World
+  alias Sequent.Types.Form
+  alias Sequent.Types.Member
   alias Sequent.Value
 
   @doc """
@@ -26,26 +30,7 @@ defmodule Sequent.Test.Concrete do
   @doc "What the function gives and what it asked the world, or `:open` if something is not known."
   @spec run(State.t(), Value.t()) :: {:known, {:ok, term()} | :raise, [term()]} | {:open, term()}
   def run(state, result) do
-    context = %{
-      values: %{},
-      world: world_symbols(state),
-      literals:
-        Map.new(state.literals, fn {{kind, bytes}, number} ->
-          {number, {kind, :erlang.binary_to_term(bytes)}}
-        end),
-      atoms: Map.new(state.atoms, fn {atom, number} -> {number, atom} end)
-    }
-
-    context =
-      state.items
-      |> Enum.reverse()
-      |> Enum.reduce(context, fn
-        {:define, symbol, _, term}, context ->
-          put_in(context.values[symbol], compute(term, context))
-
-        _, context ->
-          context
-      end)
+    context = context(state, %{}, %{})
 
     case {compute(state.raised, context), compute(state.history, context)} do
       {:open, _} ->
@@ -66,6 +51,104 @@ defmodule Sequent.Test.Concrete do
             if open?(value), do: {:open, :value}, else: {:known, {:ok, value}, questions(history)}
         end
     end
+  end
+
+  @doc """
+  What the state says that is not so, when the function has in fact done `real`. An empty list means that the two agree.
+
+  This also looks at what is only known about a result: with the real one in its place, no fact may be false. Where a problem says
+  "some function" or "has this type", the real function is run, and the real value is looked at. What is still unknown then says
+  nothing.
+  """
+  @spec wrong(State.t(), Value.t(), {:ok, term()} | :raise) :: [term()]
+  def wrong(state, result, real) do
+    context = context(state, %{})
+
+    context =
+      with {:ok, value} <- real,
+           given when given != %{} <- open_parts(result.term, value, context),
+           do: context(state, given),
+           else: (_ -> context)
+
+    raised = compute(state.raised, context)
+
+    facts =
+      for {:fact, _, term} <- state.items, compute(term, context) == false, do: {:fact, term}
+
+    case real do
+      :raise ->
+        if(raised == false, do: [:returns], else: []) ++ facts
+
+      {:ok, value} ->
+        found = compute(result.term, context)
+        other? = found != :open and not open?(found) and found !== value
+
+        if(raised == true, do: [:raises], else: []) ++
+          if(other?, do: [{:value, found}], else: []) ++ facts
+    end
+  end
+
+  # Which unknown parts of a term stand for which parts of the real value.
+  defp open_parts({:x, _} = symbol, value, context),
+    do: if(open?(compute(symbol, context)), do: %{symbol => value}, else: %{})
+
+  defp open_parts({:ite, [condition, yes, no]}, value, context) do
+    case compute(condition, context) do
+      true -> open_parts(yes, value, context)
+      false -> open_parts(no, value, context)
+      :open -> %{}
+    end
+  end
+
+  defp open_parts({:I, [term]}, value, context) when is_integer(value),
+    do: open_parts(term, value, context)
+
+  defp open_parts({:M, [term]}, value, context) when is_map(value),
+    do: open_parts(term, value, context)
+
+  defp open_parts({:mk, [term]}, value, context) when is_map(value),
+    do: open_parts(term, value, context)
+
+  defp open_parts({:T, [term]}, value, context) when is_tuple(value),
+    do: open_parts(term, Tuple.to_list(value), context)
+
+  defp open_parts({kind, [head, tail]}, [first | rest], context) when kind in [:C, :TC],
+    do: Map.merge(open_parts(head, first, context), open_parts(tail, rest, context))
+
+  defp open_parts(_, _, _), do: %{}
+
+  # `given` has values for what the state leaves open. What it says itself comes first.
+  defp context(state, given) do
+    unknown = Map.new(state.functions, fn {{key, _, _}, symbol} -> {symbol, key} end)
+    context(state, given, unknown)
+  end
+
+  defp context(state, given, unknown) do
+    context = %{
+      program: state.program,
+      unknown: unknown,
+      values: given,
+      world: world_symbols(state),
+      literals:
+        Map.new(state.literals, fn {{kind, bytes}, number} ->
+          {number, {kind, :erlang.binary_to_term(bytes)}}
+        end),
+      atoms: Map.new(state.atoms, fn {atom, number} -> {number, atom} end)
+    }
+
+    state.items
+    |> Enum.reverse()
+    |> Enum.reduce(context, fn
+      {:define, symbol, _, term}, context ->
+        value = compute(term, context)
+
+        if open?(value) and is_map_key(given, symbol),
+          do: context,
+          else: put_in(context.values[symbol], value)
+
+      _, context ->
+        context
+    end)
   end
 
   defp world_symbols(state) do
@@ -130,6 +213,7 @@ defmodule Sequent.Test.Concrete do
       is_map_key(context.world, operator) -> world(context.world[operator], hd(values), context)
       operator == :store -> store(values)
       Enum.any?(values, &open?/1) -> :open
+      is_map_key(context.unknown, operator) -> real(context.unknown[operator], values, context)
       true -> known(operator, values, term, context)
     end
   end
@@ -175,6 +259,82 @@ defmodule Sequent.Test.Concrete do
   end
 
   defp world(_, _, _), do: :open
+
+  # What an unknown function of a problem stands for.
+  defp real({kind, {:function, module, name, _}}, values, _) when kind in [:value, :raises],
+    do: call(kind, module, name, values)
+
+  # Two integers are added elsewhere, and then this is not used.
+  defp real({kind, {:float, operator}}, values, _) when kind in [:value, :raises],
+    do: if(Enum.any?(values, &is_float/1), do: call(kind, :erlang, operator, values), else: :open)
+
+  defp real({kind, {module, name}}, values, _) when kind in [:value, :raises],
+    do: call(kind, module, name, values)
+
+  defp real({:float, :abs}, [value], _) when is_float(value), do: abs(value)
+
+  defp real(:has_arity, [function, arity], _) when is_integer(arity),
+    do: is_function(function, arity)
+
+  defp real(:improper, [value], _), do: not proper?(value)
+
+  defp real({:type, key}, [value], context) do
+    case Member.of?(context.program, value, typed(key)) do
+      :unknown -> :open
+      answer -> answer
+    end
+  end
+
+  defp real(_, _, _), do: :open
+
+  defp proper?([_ | rest]), do: proper?(rest)
+  defp proper?(value), do: value == []
+
+  # A private function of the library cannot be called from here.
+  defp call(kind, module, name, values) do
+    function = {module, name, length(values)}
+
+    if Library.purity(function) == :pure and function_exported?(module, name, length(values)) do
+      case {kind, Runner.run(fn -> quietly(module, name, values) end, reductions: 200_000)} do
+        {_, :limit} -> :open
+        {:raises, outcome} -> elem(outcome, 0) == :raised
+        {:value, {:returned, value}} -> value
+        {:value, _} -> :open
+      end
+    else
+      :open
+    end
+  end
+
+  defp quietly(module, name, values) do
+    {result, _} = Code.with_diagnostics(fn -> apply(module, name, values) end)
+    result
+  end
+
+  # The type that a key was made from, see `Sequent.Types.Form.key/2`.
+  defp typed({:form, _} = form), do: form
+  defp typed({:list, element, nonempty?}), do: {:form, {:list, typed(element), nonempty?}}
+  defp typed({:cell, head, tail}), do: {:form, {:cell, typed(head), typed(tail)}}
+
+  defp typed({kind, types}) when kind in [:tuple, :union],
+    do: {:form, {kind, Enum.map(types, &typed/1)}}
+
+  defp typed({:function, types, result}),
+    do: {:form, {:function, Enum.map(types, &typed/1), result && typed(result)}}
+
+  defp typed(name) when name in [:iolist, :iodata],
+    do: {{:type, 0, name, []}, Form.scope(:new, nil)}
+
+  defp typed({type, {side, module, bound}}),
+    do:
+      {type,
+       Form.scope(
+         side,
+         module,
+         Map.new(bound, fn {name, typed} -> {name, {:instance, typed(typed)}} end)
+       )}
+
+  defp typed(type), do: {type, Form.scope(:new, nil)}
 
   defp known(:=, [a, b], _, _), do: a === b
   defp known(:loose, [a, b], _, _), do: a == b

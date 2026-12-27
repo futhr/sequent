@@ -447,7 +447,7 @@ defmodule Sequent.Eval.Call do
   Leaves a call unread: any value, or no return.
   """
   @spec unknown(State.t(), Program.function_id(), [Value.t()]) :: Eval.result()
-  def unknown(state, function, arguments) do
+  def unknown(state, {_, module, name, arity} = function, arguments) do
     if pure?(state, function, arguments) do
       {value, raises, state} = pure_unknown(state, function, arguments)
       {value, State.raise_if(state, raises, {:unknown_call, as_written(state, function)})}
@@ -458,7 +458,11 @@ defmodule Sequent.Eval.Call do
         |> note_unread(function, arguments)
         |> key(function)
 
-      {value, raises, state} = State.effect(state, {:call, key}, arguments)
+      {value, raises, state} =
+        if Library.purity({module, name, arity}) == :new,
+          do: State.new_thing(state, key, arguments),
+          else: State.effect(state, {:call, key}, arguments)
+
       {value, state} = State.name_value(state, value)
       {value, state} = result_facts(state, function, arguments, value, raises)
       {value, State.raise_if(state, raises, {:unknown_call, as_written(state, function)})}
@@ -485,7 +489,12 @@ defmodule Sequent.Eval.Call do
       |> note_unread(function, arguments)
       |> key(function)
 
-    {value, raises, state} = State.answer(state, key, arguments)
+    {looked_at, state} =
+      if Library.only_matches?({module, name, arity}),
+        do: Enum.map_reduce(arguments, state, &State.alike(&2, &1)),
+        else: {arguments, state}
+
+    {value, raises, state} = State.answer(state, key, looked_at)
     state = Walks.failure(state, {module, name, arity}, arguments, raises)
 
     state =

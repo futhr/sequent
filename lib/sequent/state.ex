@@ -69,6 +69,7 @@ defmodule Sequent.State do
       asked: nil,
       products: %{seen: [], by: []},
       patterns: %{},
+      alike: %{},
       looks: []
     }
   ]
@@ -718,6 +719,74 @@ defmodule Sequent.State do
     {value, state} = name(state, value, :V)
     {raises, state} = name(state, raises, :Bool)
     {Value.new(value), raises, state}
+  end
+
+  @doc """
+  What a function gives that returns something new each time, such as a compiled expression.
+
+  Whether it returns depends on the arguments alone. The value also depends on how many of its kind were made before in this version.
+  So two of them are never known to be equal in one version. The first one of the old version and the first one of the new version
+  are, because nobody could tell if they had been swapped.
+
+  The last argument stands for what the value does. It is what `alike/2` gives, and equal arguments make it equal.
+  """
+  @spec new_thing(t(), term(), [Value.t()]) :: {Value.t(), Term.t(), t()}
+  def new_thing(state, key, values) do
+    terms = Enum.map(values, & &1.term)
+
+    # Two terms can be equal although they are written in different ways. So the arguments must not take part in the count.
+    {number, state} = next_number(state, {:new, key})
+    {value, state} = apply_unknown(state, {:new, key, number}, :V, terms)
+    {raises, state} = apply_unknown(state, {:raises, key}, :Bool, terms)
+    {value, state} = name(state, value, :V)
+    {raises, state} = name(state, raises, :Bool)
+    {alike, state} = apply_unknown(state, {:value, key}, :V, terms)
+    {Value.new(value), raises, put_in(state.equations.alike[value], alike)}
+  end
+
+  @doc """
+  Something new that is made from a value which stands in the code. `written` is that value, and `term` the same for the engine.
+
+  Two of these can only be equal if the same value was written. So here each value is counted on its own, and an edit of one
+  expression leaves the others as they were.
+  """
+  @spec new_literal(t(), term(), Term.t()) :: {Term.t(), t()}
+  def new_literal(state, written, term) do
+    {number, state} = next_number(state, {:new, :literal, written})
+    {alike, state} = apply_unknown(state, {:value, :literal}, :V, [term])
+    {term, state} = apply_unknown(state, {:new, :literal, number}, :V, [term])
+    {term, put_in(state.equations.alike[term], alike)}
+  end
+
+  defp next_number(state, key) do
+    count = map_size(Map.get(state.closures, {state.side, key}, %{}))
+    place_number(state, key, count)
+  end
+
+  @doc """
+  The same value, or one that does the same and is equal wherever two of them do the same. Only for a function that cannot tell the
+  difference.
+  """
+  @spec alike(t(), Value.t()) :: {Value.t(), t()}
+  def alike(%{equations: %{alike: alike}} = state, value) do
+    case value do
+      %Value{term: term} when is_map_key(alike, term) ->
+        {%{value | term: alike[term]}, state}
+
+      %Value{known: {:map, %{re_pattern: %Value{term: term}} = fields}}
+      when is_map_key(alike, term) ->
+        {pairs, state} =
+          Enum.map_reduce(fields, state, fn {name, field}, state ->
+            {key, state} = literal(state, name)
+            {field, state} = alike(state, field)
+            {{key, field}, state}
+          end)
+
+        map(state, pairs)
+
+      _ ->
+        {value, state}
+    end
   end
 
   @doc """

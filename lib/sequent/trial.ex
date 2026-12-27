@@ -78,8 +78,9 @@ defmodule Sequent.Trial do
     twin = if side == :new and in_twin?(program, function, requires), do: Twin.of(program, module)
 
     call =
-      if Purity.pure?(program, function) and there?(program, [function | requires], peer),
-        do: call(program, function, {twin, requires}, peer)
+      if Purity.touches_nothing?(program, function) and
+           there?(program, [function | requires], peer),
+         do: call(program, function, {twin, requires}, peer)
 
     if call do
       types = Enum.map(types, &{&1, scope})
@@ -155,7 +156,7 @@ defmodule Sequent.Trial do
       end)
     end
 
-    with true <- Purity.pure?(program, contract.function),
+    with true <- Purity.touches_nothing?(program, contract.function),
          [{:returned, input}] <- calls({twin, kept, 0}, peer).([[]]),
          true <- fits?.(input),
          [_] <- passing.([input]) do
@@ -241,7 +242,7 @@ defmodule Sequent.Trial do
 
   # The functions that are passed in are made by `Sequent.Generate`, and are pure.
   defp runnable?(program, function),
-    do: Purity.pure?(program, function) or Passed.positions(program, function) != nil
+    do: Purity.touches_nothing?(program, function) or Passed.positions(program, function) != nil
 
   defp conditions(program, function),
     do: for(contract <- Contract.of(program, function, :requires), do: contract.function)
@@ -346,7 +347,7 @@ defmodule Sequent.Trial do
   """
   @spec beside(Program.t(), t(), Program.function_id(), Peer.t() | nil) :: t() | nil
   def beside(program, trial, {_, module, name, arity} = function, peer) do
-    if Purity.pure?(program, function) and there?(program, [function], peer) do
+    if Purity.touches_nothing?(program, function) and there?(program, [function], peer) do
       other = calls({module, name, arity}, peer)
       call = fn inputs -> Enum.zip(trial.call.(inputs), other.(inputs)) end
       {inputs, outcomes} = Enum.unzip(trial.outcomes)

@@ -5,6 +5,9 @@ defmodule Sequent.Purity do
   A function is pure when everything that it can reach is on the lists of `Sequent.Library`. A call that is only
   known when the program runs, a `receive`, or a function without readable code makes it impure.
 
+  A function that makes a new thing each time, such as `Regex.compile/1`, is not pure. It can be run all the same, see
+  `touches_nothing?/2`.
+
   One assumption is built in: walking a value, turning it into text, or comparing it has no effects of its own.
   A stream over a file breaks that assumption.
   """
@@ -38,6 +41,20 @@ defmodule Sequent.Purity do
 
     Program.remember(program, {:taken_as_pure, function}, fn ->
       search(program, [function], %{modelled: true})
+    end)
+  end
+
+  @doc """
+  Is this function pure, except that a part of its result may be new each time?
+
+  Then it can be run. Two calls with the same arguments may still differ, so no proof takes them for equal.
+  """
+  @spec touches_nothing?(Program.t(), Program.function_id()) :: boolean()
+  def touches_nothing?(program, {side, module, name, arity}) do
+    function = {Program.side_of(program, side, module), module, name, arity}
+
+    Program.remember(program, {:touches_nothing, function}, fn ->
+      search(program, [function], %{new: true})
     end)
   end
 
@@ -102,7 +119,7 @@ defmodule Sequent.Purity do
   defp contained(program, [{side, module, name, arity} = function | rest], seen) do
     known? =
       is_map_key(seen, function) or Library.own_process?({module, name, arity}) or
-        (Library.purity({module, name, arity}) == :pure and
+        (Library.purity({module, name, arity}) in [:pure, :new] and
            not Library.makes_function?({module, name, arity}))
 
     cond do
@@ -184,7 +201,7 @@ defmodule Sequent.Purity do
   # another function could come too early.
   defp search(_, [], _), do: true
 
-  defp search(program, [{side, module, name, arity} = function | rest], seen) do
+  defp search(program, [{_, module, name, arity} = function | rest], seen) do
     model = if is_map_key(seen, :modelled), do: Program.model(program, {module, name, arity})
 
     cond do
@@ -196,11 +213,16 @@ defmodule Sequent.Purity do
         pure?(program, model) and search(program, rest, seen)
 
       true ->
-        case Library.purity({module, name, arity}) do
-          :pure -> search(program, rest, seen)
-          :effect -> false
-          :unlisted -> search_code(program, side, function, rest, Map.put(seen, function, true))
-        end
+        search_lists(program, function, rest, seen)
+    end
+  end
+
+  defp search_lists(program, {side, module, name, arity} = function, rest, seen) do
+    case Library.purity({module, name, arity}) do
+      :pure -> search(program, rest, seen)
+      :new -> is_map_key(seen, :new) and search(program, rest, seen)
+      :effect -> false
+      :unlisted -> search_code(program, side, function, rest, Map.put(seen, function, true))
     end
   end
 
