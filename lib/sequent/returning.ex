@@ -13,7 +13,7 @@ defmodule Sequent.Returning do
     * no value of its types is an exception. Texts may be broken, numbers may be large, and lists may be empty;
     * the tests agree. They call each function with random and with odd arguments, on every version of Elixir that is supported.
 
-  A function that is missing costs a condition in an answer, "if `String.foo/1` returns". It cannot make a false one.
+  A function that is missing costs a condition in an answer, such as "if `String.bag_distance/2` returns". It cannot make a false one.
   """
 
   # The `@spec` of the library is enough.

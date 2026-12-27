@@ -1,6 +1,7 @@
 %Doctor.Config{
-  # Each function there has the `@spec` of the library function that it stands for.
-  ignore_modules: [Sequent.Models],
+  # In the first two, each function has the `@spec` of the library function that it stands for. The last one writes functions into the
+  # modules of others, and Doctor takes them for its own.
+  ignore_modules: [Sequent.Longhand, Sequent.Models, Sequent.ExUnit],
   ignore_paths: [~r(^test/)],
   exception_moduledoc_required: true,
   failed: false,
