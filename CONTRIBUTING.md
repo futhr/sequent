@@ -66,6 +66,42 @@ preview the table in HexDocs. Building the docs on its own keeps the recorded me
 Compare revisions on the same machine and alternate runs. Check that the solver saw
 the same questions and returned the same verdicts before interpreting a timing change.
 
+## Compare the release candidate
+
+The [pilot comparison](docs/research/R.22-verification-for-elixir-agents.md)
+shows how to run the same policy in Sequent and Lynx. The release decision
+needs a separate study. Have an independent reviewer select at least 20
+true properties and their false twins. Freeze the cases and budgets before
+running either tool. Follow the [comparison criteria](docs/specs/SQ.12-benchmarks-and-conformance.md#release-comparison).
+
+Run `mix release.review` on the committed candidate. If the review is
+missing or stale, the command prints a source digest for `lib`, `priv/cpc`,
+`mix.lock`, `config` and `mix.exs`. The digest ignores the version value
+that release preparation changes. Record the methods, complete results and reviewer's assessment
+in a research note. Include unmatched capabilities, assumptions, time and
+memory. A reviewer must judge the evidence, including any manual proofs.
+
+Commit the note and `bench/release-review.json` with these fields.
+
+| Field | Value |
+|---|---|
+| `source` | Digest of the candidate that actually ran |
+| `reviewer`, `report` | Reviewer's name and the note's filename in `docs/research` |
+| `versions` | Object mapping `sequent`, `lynx` and every other matched tool to the version tested |
+| `repeatable`, `incorrect` | Whether two runs agreed and the number of incorrect Sequent answers |
+| `cases` | Array of pairs. Each object has a unique `id` and one two-element array per tool in `versions`. Include no other fields. |
+
+For the true case, record `proved` for an automatic proof, `manual` for a
+checked proof with a handwritten argument, or `open`. For the false twin,
+record `refuted` for a failure replayed on the VM or `open` otherwise.
+A failed proof tactic alone counts as `open`. Report any wrong answer even
+if another run corrected it.
+
+The command compares recorded outcomes. It cannot verify the reviewer's
+independence or the truth of a submission. Both local release preparation
+and publication tag verification run this check. A dry run only previews
+the release.
+
 ## Prepare a release
 
 The maintainer decides when the [release criteria](docs/tasks/sequent-tasks.md#release-criteria)
@@ -75,6 +111,7 @@ Run `mix setup` once, then check the candidate.
 ```console
 $ mix release.check
 $ mix release --dry-run
+$ mix release.review
 ```
 
 `mix release.check` runs CI and the slow tests. Inspect the archive with

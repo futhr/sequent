@@ -15,7 +15,7 @@ A box is ticked when the work is done and its tests pass, not before.
 | M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
 | M3 | Contracts, laws and induction | Claims about money, permissions, state | Done |
 | M4 | Daily use | Fast, cached, clear messages | Works. Too slow for its exit test, and people have not tried it |
-| M5 | Use on real projects, then 0.1 | The first release | Planned |
+| M5 | Use on real projects, then 0.1 | The first release | Blocked pending comparative and field evidence |
 | M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
 | M7 | Coverage, Lean and receipts | Harder claims, results that others can check | After 0.1 |
 | M8 | Hints from a language model | Fewer unknowns | After 0.1 |
@@ -156,6 +156,8 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 
 ## M5 - Use on real projects, then 0.1
 
+- [ ] Run the [release comparison](../specs/SQ.12-benchmarks-and-conformance.md#release-comparison)
+      against Lynx on independently selected claims and their false twins.
 - [x] [A worked policy change](../../guides/reviewing-agent-changes.md) checks a
       permitted extension and catches changes to the pinned reference in CI.
 - [ ] Evaluate intentional policy changes against a protected reference. Measure both newly
@@ -171,8 +173,10 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 
 ### Release criteria
 
-**Exit test:** the tool found at least one real defect or unintended change that tests had missed, and
-no soundness issue is open.
+Release requires a demonstrated advantage on matched tasks, at least one
+real defect or unintended change that tests missed, and no open soundness
+issue. [R.22](../research/R.22-verification-for-elixir-agents.md) is a pilot.
+It supplies no independent release evidence.
 
 **Stop if** after ten modules and one month it has found none. Then the result is published as research
 instead.
@@ -201,7 +205,7 @@ confirmed by a run, and a full search agrees on small sets.
 - [ ] `--confirm lean`, receipts, and `--check`.
 - [ ] `@covers`, which names the requirement that a claim comes from, and `failed?(call)` in `@ensures`.
 
-**Exit test:** at least half of 20 new laws written by someone else are proved. Lean rejects no proof of
+**Exit test:** at least half of 20 new laws written by someone else are proved. Use a fresh set after M5. Lean rejects no proof of
 the claim set. A second person checks a receipt on another machine and gets the same bytes.
 
 ## M8 - Hints from a language model

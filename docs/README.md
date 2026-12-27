@@ -425,9 +425,13 @@ separate Elixir processes, including the exercise that calls `Sequent.Engine.pro
 flowchart TD
     A["Run mix release.check"] --> B["Inspect the archive and HexDocs"]
     B --> C["Preview with mix release --dry-run"]
-    C --> D["Maintainer confirms a local release"]
-    D --> E["Review the version commit and tag"]
+    C --> D["Check independent results with mix release.review"]
+    D --> E["Maintainer confirms a local release"]
+    E --> F["Review the version commit and tag"]
 ```
+
+`Sequent.ReleaseReview` checks the [comparative evidence](specs/SQ.12-benchmarks-and-conformance.md#release-comparison)
+before release preparation or publication. The pilot alone cannot qualify a release.
 
 The Hex package includes the guides, this index, the Livebooks and
 `usage-rules.md`. A checkout also supplies the specs and research notes for

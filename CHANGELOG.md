@@ -44,6 +44,8 @@ and the kind of claim to check again.
 
 - A [comparison with Lynx and Cedar](docs/research/R.22-verification-for-elixir-agents.md)
   works through the same policy edits in all three tools.
+- `mix release.review` checks the recorded comparison before local tagging
+  and publication. A preview still works before the review is available.
 - The [architecture index](docs/README.md) traces each check through the code.
   The Hex package includes the index and [usage rules](usage-rules.md).
 - `mix release --dry-run` previews a local version commit and tag. Released

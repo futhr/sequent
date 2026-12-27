@@ -149,6 +149,10 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   verifies and link to those releases.
 - **SQ01-R17** The Hex archive must include `usage-rules.md` at its root. HexDocs must
   publish the same file. The examples must run with the pinned tools.
+- **SQ01-R18** Local release creation and the publication tag check both require
+  the comparative review in [SQ.12](SQ.12-benchmarks-and-conformance.md#release-comparison).
+  A missing, stale or unsuccessful review stops the release before a write.
+  A dry run still previews the version without granting approval.
 
 ## Scope
 
@@ -330,6 +334,7 @@ The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.
 | SQ01-T14 | Reject development versions and mismatched tags before the publication step | `release_test.exs` `publish.yml` | R15 |
 | SQ01-T15 | Compare the badges and release links with the pinned tool versions | `package_test.exs` | R16 |
 | SQ01-T16 | Check the packaged usage rules and run their examples | `package_test.exs` `guides_test.exs` | R17 |
+| SQ01-T17 | Refuse a missing or outdated comparison before tagging, including with automatic confirmation. Check it again before publication | `release_test.exs` | R18 |
 
 ## Sources
 

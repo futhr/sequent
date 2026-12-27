@@ -8,7 +8,7 @@ sequent:
   created: "2026-12-25"
   updated: "2026-12-27"
   tags: ["benchmark", "conformance", "regression"]
-  depends_on: ["SQ.05", "SQ.06", "R.01"]
+  depends_on: ["SQ.05", "SQ.06", "R.01", "R.22"]
 ---
 
 # SQ.12 - Benchmarks and conformance
@@ -41,7 +41,7 @@ repeat them.
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured twice, and nothing was changed because of it: 367 of 845 are `same` and 259 more under a condition, but only 2 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
-| New laws | At least 20 laws written by someone who did not write the prover | Reported from M7 |
+| New laws | At least 20 laws written by someone who did not write the prover, each with a false twin | Compare before release in M5. Use fresh cases for M7. |
 | TIP `isaplanner`, `prod` | Public induction problems, for tuning | Floors: 76 of 86 and 62 of 74 ([R.15](../research/R.15-facts-found-by-running.md)) |
 | TIP `tip2015` | The same, held out | Reported with each release |
 | TIP `false` | False problems, also without random runs | 0 proved, apart from the true one below |
@@ -110,6 +110,32 @@ share of all functions together is given too, but nothing is decided by it. One 
   both problem sizes. Only report memory for work done in the measured process. Keep the memory
   and timing samples separate.
 
+### Release comparison
+
+The [initial comparison](../research/R.22-verification-for-elixir-agents.md)
+used examples chosen by the author. It cannot settle the release decision.
+Use the independent laws from the new laws set before the first release.
+Pair each with a faulty implementation or false claim. Freeze the expected
+answers and budgets before running either tool. Do not tune on this set.
+
+- **SQ12-R14** Compare the same Elixir tasks with Lynx and any competing tool
+  that accepts the same inputs. Report policy engines separately when a
+  translation is needed. Measure checked proofs and VM-replayed failures per
+  case. Record every unsupported, aborted or unproved case as unanswered.
+  Require at least 20 independent pairs, two repeatable runs, no incorrect
+  answers from Sequent and no lost answers against any comparator. For each
+  comparator require a strict advantage in answered cases or fewer cases
+  needing handwritten proofs at equal coverage. A tie is insufficient.
+- **SQ12-R15** `mix release.review` checks the recorded results against these
+  criteria and the committed candidate. Include `lib`, `priv/cpc`, `mix.lock`,
+  `config` and `mix.exs` in the source digest. Ignore only the version value
+  that release preparation changes in `mix.exs`. Require a named independent
+  reviewer and a nonempty research note. Each case must report exactly the
+  tools in `versions`. Identifiers must be distinct after trimming spaces.
+  Reviewers check the inputs, trust boundaries, false positives, effort,
+  stability and costs in that note. A command can check
+  the recorded comparison. It cannot establish that the comparison was fair.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -124,10 +150,12 @@ share of all functions together is given too, but nothing is decided by it. One 
 | SQ12-T8 | Check the measured answers and the published table, including the limits and the ExDoc entry | `test/bench/performance_test.exs` | R12 |
 | SQ12-T9 | The claim set has at least 32 true laws and as many false twins. Removing any expected answer fails the test | `claims_test.exs` | R3 R10 |
 | SQ12-T10 | The report includes allocations for the four local stages and excludes work in solver, checker and sweep processes | `test/bench/performance_test.exs` | R13 |
+| SQ12-T11 | Reject a tie, a lost answer, incorrect or unstable results, duplicate cases, unlisted tools, a small study and stale source or build settings | `release_test.exs` | R14 R15 |
 
 ## Sources
 
 - [TIP benchmarks](https://github.com/tip-org/benchmarks), BSD-3-Clause
+- [R.22](../research/R.22-verification-for-elixir-agents.md#decision-and-release-status)
 - [R.01](../research/R.01-feasibility-on-real-code.md),
   [R.02](../research/R.02-prior-art-in-automatic-induction.md),
   [R.16](../research/R.16-claims-about-ordinary-code.md)

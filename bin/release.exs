@@ -24,6 +24,12 @@ defmodule Sequent.Release do
       Mix.raise("Start a release from a clean checkout. Review git status first.")
     end
 
+    if opts[:dry_run] do
+      Mix.shell().info("Preview only. Run mix release.review to check the comparative evidence.")
+    else
+      Mix.Task.run("release.review")
+    end
+
     version = Mix.Project.config()[:version]
     tags = git(~w(tag --merged HEAD --list v[0-9]*)) |> String.split()
 
