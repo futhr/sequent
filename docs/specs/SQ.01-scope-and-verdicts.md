@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["scope", "verdicts", "claims"]
   depends_on: ["R.01", "R.06", "R.08", "R.09"]
 ---
@@ -124,6 +124,9 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   configuration. No process starts unless a check is running.
 - **SQ01-R10** Elixir 1.18 and OTP 27 are the oldest supported versions, on macOS and Linux. On
   anything else the tool stops with `aborted`, kind `setup`, and says what is supported.
+
+- **SQ01-R11** The files in the Hex package must compile in production without a checkout of this repository,
+  its development dependencies or its documentation sources.
 
 ## Scope
 
@@ -276,6 +279,7 @@ flowchart LR
 | SQ01-T7 | A function that calls one that loops is never `proved` | `loops_test.exs` | R8 |
 | SQ01-T8 | The built package lists no runtime dependency and no application module | `package_test.exs` | R9 |
 | SQ01-T9 | The version check refuses an old Elixir, an old OTP and an unknown system | `command_test.exs` `engine/setup_test.exs` | R10 |
+| SQ01-T10 | Compile the package file list in an empty directory with `MIX_ENV=prod` | `package_test.exs` | R11 |
 
 ## Sources
 

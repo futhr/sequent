@@ -17,6 +17,25 @@ defmodule Sequent.PackageTest do
     assert Application.spec(:sequent, :applications) -- own == []
   end
 
+  @tag :tmp_dir
+  test "SQ01-R11 compiles in production with only the packaged files", %{tmp_dir: folder} do
+    for pattern <- Mix.Project.config()[:package][:files],
+        file <- Path.wildcard(pattern, match_dot: true) do
+      File.mkdir_p!(Path.join(folder, Path.dirname(file)))
+      File.cp_r!(file, Path.join(folder, file))
+    end
+
+    {output, status} =
+      System.cmd("mix", ["compile", "--warnings-as-errors"],
+        cd: folder,
+        env: [{"MIX_ENV", "prod"}, {"MIX_BUILD_PATH", nil}, {"MIX_DEPS_PATH", nil}],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+    assert File.regular?(Path.join(folder, "_build/prod/lib/sequent/ebin/sequent.app"))
+  end
+
   test "it has the code, the rules of the checker and the guides, and nothing private" do
     patterns = Mix.Project.config()[:package][:files]
     files = for pattern <- patterns, file <- Path.wildcard(pattern, match_dot: true), do: file

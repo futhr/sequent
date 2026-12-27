@@ -16,7 +16,8 @@ defmodule Sequent.MixProject do
       name: "Sequent",
       description: description(),
       package: package(),
-      docs: docs(),
+      # Only a checkout includes the specs and research notes.
+      docs: &docs/0,
       dialyzer: dialyzer(),
       # Code that a test compiles by itself.
       test_ignore_filters: [~r{^test/fixtures/}],
