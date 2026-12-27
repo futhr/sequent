@@ -75,9 +75,10 @@ name and a position. Linux and macOS agree.
 one question has, and get `unknown` with that reason. So this number is just missed. The sweep of `elixir` proves 653 claims without a
 condition. Each was run again with 1,000 other inputs, and none was contradicted. The rest of the test is passed, on macOS and on Linux.
 
-**About the stop rule:** the last new kind of false proof was found late, by the comparison of the whole library with the real
-functions ([SQ03-R44](../specs/SQ.03-program-meaning.md)). That comparison now runs with every change, and with other inputs each night. An attack
-by somebody else is part of M5, and 0.1 does not come before it.
+**About the stop rule:** the last new kinds of false proof were found late, and all of them have to do with regular expressions
+([R.21](../research/R.21-regular-expressions.md)). One came up when the whole library was compared with the real functions, the other
+one when the tests ran with Elixir 1.20.5. Both comparisons now run each night, with other inputs and with the newest versions. An attack by somebody else is
+part of M5, and 0.1 does not come before it.
 
 ## M2 - Same behaviour as before
 
