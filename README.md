@@ -108,6 +108,8 @@ checkout before starting Livebook, or set `root` in the setup cell.
 
 ## Where to read more
 
+- [Benchmarks](guides/benchmarks.md) show timings for each stage, including proof generation and checking. Run `mix bench` in this checkout to regenerate the page.
+
 | Question | Document |
 |----------|----------|
 | What does `proved` mean exactly? | [SQ.01](docs/specs/SQ.01-scope-and-verdicts.md) |

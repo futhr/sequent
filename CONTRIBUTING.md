@@ -1,8 +1,7 @@
 # Contributing
 
-Thank you for looking at this. The most useful thing that you can send is a false law that Sequent
-calls `proved`, or an edit that it wrongly calls `same`. The second most useful is a function that it
-should understand and does not.
+A false law reported as `proved` or a behaviour change reported as `same` takes
+priority over every other issue. Include the smallest example you can reproduce.
 
 ## Setup
 
@@ -13,8 +12,7 @@ mix setup    # dependencies, then the solver and the proof checker
 mix test
 ```
 
-The last step is `mix sequent.setup`. It downloads two programs and compares their digests with the
-ones in the source. If you already have the same files, point `SEQUENT_CVC5` and `SEQUENT_ETHOS` to
+`mix setup` ends by running `mix sequent.setup`. It downloads cvc5 and Ethos and checks their digests. If you already have the same files, point `SEQUENT_CVC5` and `SEQUENT_ETHOS` to
 them.
 
 ## Before you open a pull request
@@ -34,8 +32,8 @@ sets on their own:
 mix test --only soundness
 ```
 
-They run without random inputs, on purpose. Random inputs would find a wrong claim before the prover
-is asked, and so hide a mistake in the prover.
+The proof tests disable random trials so a quick refutation cannot hide an error in the prover.
+Run `mix test --only slow` for the additional false laws with renamed functions.
 
 ## Test the Livebooks
 
@@ -46,6 +44,15 @@ that the pinned programs are available. Run `mix setup` once before the tests.
 Keep the first code cell immediately below the title. Use ordinary Elixir cells
 so the tests can evaluate them in order. When adding a lesson, link it from the
 README, put it in reading order in `mix.exs` and add its expected result to the test.
+
+## Update the benchmark report
+
+On an idle machine, run `mix bench` from the repository root. The command checks the
+expected answers and writes [the results](guides/benchmarks.md). Run `mix docs` to
+preview the table in HexDocs. Building the docs on its own keeps the recorded measurements.
+
+Compare revisions on the same machine and alternate runs. Check that the solver saw
+the same questions and returned the same verdicts before interpreting a timing change.
 
 ## How the work is organised
 

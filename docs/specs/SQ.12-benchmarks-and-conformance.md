@@ -99,6 +99,17 @@ share of all functions together is given too, but nothing is decided by it. One 
 - **SQ12-R11** The history set follows the rule above. The commits that it chose are kept as a digest. When it is
   fetched again and the rule chooses other ones, the job ends with an error.
 
+### Local timings
+
+- **SQ12-R12** `mix bench` must run Benchee on fixed local inputs with one worker and a warm-up. Measure reading,
+  evaluation, problem construction, solving, proof generation and checking separately. Run the same sweep with and
+  without cached solver responses and require identical verdicts. Record the input, versions, machine, budgets,
+  sample counts, median, 90th percentile and maximum in a Markdown page for HexDocs. An unexpected
+  result or missing engine must stop the run before it replaces the page. Building the docs must never run the benchmarks.
+- **SQ12-R13** Record median bytes allocated per operation for reading, symbolic evaluation and
+  both problem sizes. Only report memory for work done in the measured process. Keep the memory
+  and timing samples separate.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -110,6 +121,9 @@ share of all functions together is given too, but nothing is decided by it. One 
 | SQ12-T5 | The nightly job compares two runs of TIP. A copy of the claims has other names. The edits run without random inputs, both before and after renaming. Neither run may prove a harmful edit unchanged | `renamed_test.exs` `nightly.yml` | R5 R6 |
 | SQ12-T6 | The nightly job for TIP, on both systems | `nightly.yml` | R8 |
 | SQ12-T7 | The digest of what was selected is compared. No test can show that nobody looked at a held-out problem, so this stays a rule for people | `bench/history.exs` | R1 R11 |
+| SQ12-T8 | Check the measured answers and the published table, including the limits and the ExDoc entry | `test/bench/performance_test.exs` | R12 |
+| SQ12-T9 | The claim set has at least 32 true laws and as many false twins. Removing any expected answer fails the test | `claims_test.exs` | R3 R10 |
+| SQ12-T10 | The report includes allocations for the four local stages and excludes work in solver, checker and sweep processes | `test/bench/performance_test.exs` | R13 |
 
 ## Sources
 

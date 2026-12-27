@@ -3,7 +3,7 @@ defmodule Sequent.MixProject do
 
   @version "0.1.0-dev"
   # In the order in which they are read.
-  @guides ~w(getting-started writing-contracts when-it-says-unknown comparing-versions)
+  @guides ~w(getting-started writing-contracts when-it-says-unknown comparing-versions benchmarks)
   @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof)
 
   @spec project() :: keyword()
@@ -44,6 +44,8 @@ defmodule Sequent.MixProject do
 
   defp deps do
     [
+      # Measures proof stages and generates the benchmark page for HexDocs.
+      {:benchee, "~> 1.5", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
@@ -128,6 +130,7 @@ defmodule Sequent.MixProject do
 
   defp aliases do
     [
+      bench: ["run -r bench/performance.exs -e Sequent.Bench.Performance.run()"],
       setup: ["deps.get", "compile", "sequent.setup"],
       lint: ["format --check-formatted", "credo --strict", "dialyzer"]
     ]
