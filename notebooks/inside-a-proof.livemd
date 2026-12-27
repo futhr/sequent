@@ -1,14 +1,22 @@
 # Follow a proof from Elixir to Ethos
 
 ```elixir
-# Run mix setup in the Sequent checkout before evaluating this notebook.
-root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+# In a checkout, run mix setup first. A published copy installs the tools below.
+version = "0.1.0-dev"
+checkout = System.get_env("SEQUENT_PATH")
+root = checkout || Path.expand("..", __DIR__)
 
-unless File.regular?(Path.join(root, "lib/sequent.ex")) do
-  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+cond do
+  File.regular?(Path.join(root, "lib/sequent.ex")) ->
+    Mix.install([{:sequent, path: root}])
+
+  checkout != nil or String.ends_with?(version, "-dev") ->
+    raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+
+  true ->
+    Mix.install([{:sequent, version}])
+    Mix.Tasks.Sequent.Setup.run([])
 end
-
-Mix.install([{:sequent, path: root}])
 
 case Sequent.Engine.ready() do
   :ok -> :ok
@@ -18,7 +26,7 @@ end
 
 ## Is a balance ever negative?
 
-Run `mix setup` in the checkout first. This lesson runs a small function,
+This lesson runs a small function,
 then sends two questions about it to cvc5. It uses Sequent's internal API
 so you can see the same stages as the benchmark.
 

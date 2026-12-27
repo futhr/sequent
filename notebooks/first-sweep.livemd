@@ -1,14 +1,22 @@
 # Catch an overdraft with a typespec
 
 ```elixir
-# Run mix setup in the Sequent checkout before evaluating this notebook.
-root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+# In a checkout, run mix setup first. A published copy installs the tools below.
+version = "0.1.0-dev"
+checkout = System.get_env("SEQUENT_PATH")
+root = checkout || Path.expand("..", __DIR__)
 
-unless File.regular?(Path.join(root, "lib/sequent.ex")) do
-  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+cond do
+  File.regular?(Path.join(root, "lib/sequent.ex")) ->
+    Mix.install([{:sequent, path: root}])
+
+  checkout != nil or String.ends_with?(version, "-dev") ->
+    raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+
+  true ->
+    Mix.install([{:sequent, version}])
+    Mix.Tasks.Sequent.Setup.run([])
 end
-
-Mix.install([{:sequent, path: root}])
 
 case Sequent.Engine.ready() do
   :ok -> :ok
@@ -21,8 +29,7 @@ end
 A gift card holds 500 cents. A customer spends 625. What should the register
 print on the receipt?
 
-Run `mix setup` in the checkout before starting. The cells below compile and
-run the example on your machine. Only run code you trust.
+The cells below compile and run the example on your machine. Only run code you trust.
 
 ```elixir
 card =

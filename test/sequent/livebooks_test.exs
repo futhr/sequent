@@ -20,7 +20,11 @@ defmodule Sequent.LivebooksTest do
     assert Enum.all?(paths, &Regex.match?(docs[:groups_for_extras][:Livebooks], &1))
 
     readme = File.read!("README.md")
-    for path <- paths, do: assert(readme =~ "(#{path})")
+
+    for path <- paths do
+      assert readme =~ "(#{path})"
+      assert File.read!(path) =~ ~s(version = "#{config[:version]}")
+    end
   end
 
   @tag :tmp_dir

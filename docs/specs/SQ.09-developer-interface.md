@@ -210,9 +210,10 @@ environment.
 ## Livebooks
 
 - **SQ09-R29** Each notebook must run from a fresh Elixir process using the local project.
-  A reader can also point a copy at a checkout with `SEQUENT_PATH`. If the project is missing,
-  setup must explain how to find it. Checks use the pinned solver and checker. A missing engine
-  must stop the exercise before any verdict is shown.
+  A reader can point a copy at a checkout with `SEQUENT_PATH`. An invalid path or a development
+  notebook without a checkout must explain how to find the project. A released notebook outside
+  a checkout installs its own version from Hex and runs setup. If setup or the pinned engine
+  check fails, the exercise must stop before any verdict is shown.
 - **SQ09-R30** The README links to each notebook. HexDocs groups the lessons in reading order
   and includes the original Live Markdown. The Hex archive includes the same notebooks.
   Tests must run the cells in order and check the verdicts, including a real counterexample,
