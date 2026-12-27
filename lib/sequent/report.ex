@@ -1,9 +1,9 @@
 defmodule Sequent.Report do
   @moduledoc """
-  Writes answers for people, or as one JSON object per line for programs.
+  Formats text reports and delegates machine-readable output to `Sequent.Report.JSON`.
 
-  The first word of an entry says what it is. After it come the function and its place in the source, and below that
-  what a reader needs: the call that shows a failure, what an answer leans on, or what was not understood.
+  Each entry starts with the verdict, function and source location. The lines below
+  show the failing call, the assumptions or what prevented a proof.
   """
 
   alias Sequent.Against.Callers
@@ -122,7 +122,7 @@ defmodule Sequent.Report do
   end
 
   defp against_lines(_, :same_if, answer), do: conditions(answer)
-  defp against_lines(_, :aborted, answer), do: [aborted(answer)]
+  defp against_lines(_, :aborted, answer), do: [Message.aborted(answer)]
 
   defp against_lines(program, :open, answer) do
     runs =
@@ -207,7 +207,7 @@ defmodule Sequent.Report do
   @all 1_000
 
   defp details(_, %{verdict: :proved} = answer) do
-    case leans_on(answer) do
+    case Message.leans_on(answer) do
       [] -> []
       others -> ["The proof uses this, which is proved too:" | Enum.map(others, &("  " <> &1))]
     end
@@ -330,7 +330,7 @@ defmodule Sequent.Report do
 
   defp claim_lines(_, :proved, _), do: []
   defp claim_lines(_, :proved_if, answer), do: conditions(answer)
-  defp claim_lines(_, :aborted, answer), do: [aborted(answer)]
+  defp claim_lines(_, :aborted, answer), do: [Message.aborted(answer)]
 
   defp claim_lines(program, :proved_if_returns, answer),
     do: ["It holds whenever the call returns" <> if_what(answer, @most) | sites(program, answer)]
@@ -448,7 +448,7 @@ defmodule Sequent.Report do
   @spec unread([Current.unread()]) :: iodata()
   def unread(modules) do
     for {module, file, problem} <- modules do
-      {why, next} = why_unread(problem)
+      {why, next} = Message.why_unread(problem)
 
       entry(:unknown, inspect(module), {file, nil}, [
         why,
@@ -457,21 +457,6 @@ defmodule Sequent.Report do
       ])
     end
   end
-
-  defp why_unread(:no_debug_info),
-    do:
-      {"The compiled module does not hold its code.",
-       "compile it with `debug_info: true`. Look for `debug_info` in `elixirc_options` of mix.exs and in `@compile`."}
-
-  defp why_unread(:transformed),
-    do:
-      {"A parse transform changes the code after Elixir has read it.",
-       "keep what you want to check in a module without `:parse_transform`."}
-
-  defp why_unread(_),
-    do:
-      {"The compiled module holds its code in a form that this version of Sequent does not know.",
-       "look for a newer version of Sequent, or compile with an older one of Elixir."}
 
   @doc "How many answers are accepted without a proof."
   @spec accepted(non_neg_integer()) :: iodata()
@@ -711,21 +696,10 @@ defmodule Sequent.Report do
     ["if " <> first | Enum.map(cut(rest, most), &("and " <> &1))]
   end
 
-  # What else has a proof, without which this one would not be there. That a function leans on smaller calls of itself is how a proof
-  # by induction works, and no news.
-  defp leans_on(%{claim: {_, own}} = answer) do
-    for lean <- answer.leans_on, elem(lean, 1) != own, uniq: true, do: Message.assumption(lean)
-  end
-
   defp if_what(%{assumptions: []}, _), do: "."
 
   defp if_what(answer, most),
     do: ", " <> (answer |> conditions(most) |> Enum.map_join(" ", &String.trim/1)) <> "."
-
-  defp aborted(%{kind: :guard}),
-    do: "The prover did not answer in time. This can happen on a busy machine."
-
-  defp aborted(%{detail: detail}), do: Message.failure(detail)
 
   defp missing(program, answer, most \\ @most) do
     parts =
@@ -779,184 +753,31 @@ defmodule Sequent.Report do
   defp count(1, word), do: "1 #{word}"
   defp count(number, word), do: "#{number} #{word}s"
 
-  # -- JSON --------------------------------------------------------------------------------------
-
-  @doc "One answer as a JSON object, on a line of its own. `accepted` is the reason for which the project lives with it."
+  @doc "Formats a claim as one line of JSON."
   @spec json(Program.t(), Answer.t(), String.t() | nil) :: iodata()
-  def json(program, answer, accepted \\ nil) do
-    {claim, function} = answer.claim
+  defdelegate json(program, answer, accepted \\ nil), to: Sequent.Report.JSON, as: :claim
 
-    fields = %{
-      claim: claim,
-      function: Message.function(function),
-      text: if(answer.about, do: answer.about.text),
-      verdict: answer.verdict,
-      kind: answer.kind,
-      except: Enum.map(answer.except, &inspect/1),
-      accepted: accepted,
-      file: answer.file,
-      line: answer.line,
-      inputs: if(match?(%{inputs: _}, answer.detail), do: answer.detail.inputs),
-      example: example(function, answer.example),
-      stuck_at: if(answer.stuck_at, do: Message.call(function, answer.stuck_at)),
-      runs: answer.runs,
-      up_to: answer.up_to,
-      not_checked:
-        if(answer.kind == :not_checkable,
-          do: Enum.map(answer.detail, &Generic.type_text({&1, nil}))
-        ),
-      message: if(answer.verdict == :aborted, do: aborted(answer)),
-      assumptions: answer.assumptions |> Enum.map(&Message.assumption/1) |> Enum.uniq(),
-      leans_on: leans_on(answer),
-      sites:
-        for(site <- answer.sites, do: located_part(program, Message.site(site.reason), site.at)),
-      unknowns:
-        for(part <- answer.unknowns, do: located_part(program, Message.part(part.what), part.at))
-    }
-
-    [JSON.encode_to_iodata!(fields), "\n"]
-  end
-
-  @doc "A place with a missing clause or a lost error as a JSON object, on a line of its own."
+  @doc "Reports a missing clause or a discarded error."
   @spec json_unhandled(Unhandled.t()) :: iodata()
-  def json_unhandled(place) do
-    names = %{missing: :missing_answer, promised: :promised_answer, lost: :lost_error}
+  defdelegate json_unhandled(place), to: Sequent.Report.JSON, as: :unhandled
 
-    results =
-      for result <- place.results do
-        %{
-          result: result.text,
-          from: Message.function(result.from),
-          says: if(result.by == :code, do: :code, else: :spec),
-          file: result.file,
-          line: if(result.by == :code and result.file, do: result.line)
-        }
-      end
-
-    fields = %{
-      claim: :handles_every_answer,
-      kind: Map.fetch!(names, place.kind),
-      experimental: true,
-      function: Message.function(place.function),
-      form: place.form,
-      file: place.file,
-      line: place.line,
-      results: results
-    }
-
-    [JSON.encode_to_iodata!(fields), "\n"]
-  end
-
-  @doc "A function with a model as a JSON object, on a line of its own."
+  @doc "Reports whether a model agreed with the original function."
   @spec json_model({Modelled.entry(), Modelled.found()}) :: iodata()
-  def json_model({%{function: function, model: model, line: line}, found}) do
-    {result, runs, example} =
-      case found do
-        {:agree, runs} -> {:agree, runs, nil}
-        {:differ, example} -> {:differ, nil, example}
-        {:not_run, _} -> {:not_run, nil, nil}
-      end
+  defdelegate json_model(model), to: Sequent.Report.JSON, as: :model
 
-    fields = %{
-      claim: :model,
-      function: Message.function(function),
-      model: Message.function(model),
-      result: result,
-      runs: runs,
-      example:
-        if(example,
-          do: %{
-            call: Message.call(function, example.arguments),
-            outcome: Message.outcome(example.outcome),
-            model: Message.outcome(example.before)
-          }
-        ),
-      file: Settings.file_name(),
-      line: line
-    }
-
-    [JSON.encode_to_iodata!(fields), "\n"]
-  end
-
-  @doc "A module that cannot be read as a JSON object, on a line of its own."
+  @doc "Reports a module the reader could not load."
   @spec json_unread(Current.unread()) :: iodata()
-  def json_unread({module, file, problem}) do
-    {why, _} = why_unread(problem)
+  defdelegate json_unread(unread), to: Sequent.Report.JSON, as: :unread
 
-    fields = %{
-      claim: :readable,
-      module: inspect(module),
-      verdict: :unknown,
-      kind: :unsupported,
-      file: file,
-      message: why
-    }
-
-    [JSON.encode_to_iodata!(fields), "\n"]
-  end
-
-  @doc """
-  The last JSON object of a run. It counts the verdicts, and says with what they were found.
-  """
+  @doc "Counts verdicts and records the versions used for the run."
   @spec json_run(map(), [Answer.t()]) :: iodata()
-  def json_run(about, answers) do
-    fields = %{
-      claim: :run,
-      verdicts: Enum.frequencies_by(answers, & &1.verdict),
-      sequent: :sequent |> Application.spec(:vsn) |> to_string(),
-      elixir: System.version(),
-      otp: System.otp_release(),
-      engine: "cvc5 #{Pinned.version(:cvc5)}",
-      checker: "ethos #{Pinned.version(:ethos)}"
-    }
+  defdelegate json_run(about, answers), to: Sequent.Report.JSON, as: :summary
 
-    [about |> Map.merge(fields) |> JSON.encode_to_iodata!(), "\n"]
-  end
-
-  @doc "The only JSON object of a run that could not be done."
+  @doc "Reports a run that stopped before producing answers."
   @spec json_stopped(atom(), iodata()) :: iodata()
-  def json_stopped(kind, message) do
-    fields = %{
-      claim: :run,
-      verdict: :aborted,
-      kind: kind,
-      message: IO.iodata_to_binary(message),
-      exit_code: 3
-    }
+  defdelegate json_stopped(kind, message), to: Sequent.Report.JSON, as: :stopped
 
-    [JSON.encode_to_iodata!(fields), "\n"]
-  end
-
-  @doc "What changed besides edited functions, as JSON objects in the form of answers."
+  @doc "Lists removed functions and unreadable modules in a comparison."
   @spec json_changes(Program.t(), Changes.t()) :: iodata()
-  def json_changes(program, changes) do
-    removed =
-      for {module, _, _} = function <- changes.removed,
-          do: %{
-            claim: :same,
-            function: Message.function(function),
-            verdict: :refuted,
-            kind: :removed,
-            file: Program.file(program, :old, module)
-          }
-
-    unreadable =
-      for module <- changes.unreadable,
-          do: %{claim: :same, module: inspect(module), verdict: :unknown, kind: :unreadable}
-
-    for fields <- removed ++ unreadable, do: [JSON.encode_to_iodata!(fields), "\n"]
-  end
-
-  defp example(_, nil), do: nil
-
-  defp example(function, example) do
-    example
-    |> Map.take([:before, :outcome])
-    |> Map.new(fn {key, outcome} -> {key, Message.outcome(outcome)} end)
-    |> Map.put(:call, Message.call(function, example.arguments))
-  end
-
-  defp located_part(program, text, at) do
-    %{text: text, side: at.side, file: Program.file(program, at.side, at.module), line: at.line}
-  end
+  defdelegate json_changes(program, changes), to: Sequent.Report.JSON, as: :changes
 end

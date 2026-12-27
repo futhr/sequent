@@ -1,6 +1,6 @@
 defmodule Sequent.Message do
   @moduledoc """
-  Says in words what an answer contains: what was not understood, where a call may fail, and what an answer leans on.
+  Formats assumptions, unknown calls and possible failures for the report.
 
   Messages use the names of the project and the syntax of Elixir. They never show how Sequent names things inside.
   """
@@ -259,4 +259,34 @@ defmodule Sequent.Message do
 
   def assumption({:walk, function, _}),
     do: "the value that #{function(function)} goes through has no effects of its own"
+
+  @doc "Explains why the reader could not load a module and suggests a next step."
+  @spec why_unread(Sequent.Reader.problem()) :: {String.t(), String.t()}
+  def why_unread(:no_debug_info),
+    do:
+      {"The compiled module does not hold its code.",
+       "compile it with `debug_info: true`. Look for `debug_info` in `elixirc_options` of mix.exs and in `@compile`."}
+
+  def why_unread(:transformed),
+    do:
+      {"A parse transform changes the code after Elixir has read it.",
+       "keep what you want to check in a module without `:parse_transform`."}
+
+  def why_unread(_),
+    do:
+      {"The compiled module holds its code in a form that this version of Sequent does not know.",
+       "look for a newer version of Sequent, or compile with an older one of Elixir."}
+
+  @doc "Lists the proofs used by this claim, omitting recursive uses of the claim itself."
+  @spec leans_on(Sequent.Answer.t()) :: [String.t()]
+  def leans_on(%{claim: {_, own}} = answer) do
+    for lean <- answer.leans_on, elem(lean, 1) != own, uniq: true, do: assumption(lean)
+  end
+
+  @doc "Explains why a check ended before it could return a verdict."
+  @spec aborted(Sequent.Answer.t()) :: String.t()
+  def aborted(%{kind: :guard}),
+    do: "The prover did not answer in time. This can happen on a busy machine."
+
+  def aborted(%{detail: detail}), do: failure(detail)
 end

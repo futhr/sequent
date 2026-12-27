@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: high
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["mix", "messages", "sweep", "ci"]
   depends_on: ["SQ.01", "SQ.05", "SQ.08", "SQ.13"]
 ---
@@ -98,10 +98,12 @@ word, and looks for these examples in it.
   shortened to "proved".
 - **SQ09-R8** Functions without any claim are never shown as a problem.
 - **SQ09-R9** Results appear as they arrive when a terminal is attached, and in source order otherwise.
-- **SQ09-R10** `--format json` writes one object per claim, and one per module that cannot be read. The last object has `"claim": "run"`. It
-  says what was asked, the exit code and how often each verdict was given, and with what: the versions of Sequent, Elixir, Erlang/OTP, the
-  engine and the checker, the environment, and the number of runs. When a run is `aborted`, it is the only one. Nothing else goes to standard output. What
-  Mix and the compiler say goes to standard error.
+- **SQ09-R10** `--format json` writes one object per claim and one per unreadable module. A claim's
+  `accepted` field holds the reason from `.sequent.exs` or `null`. Acceptance leaves the verdict unchanged.
+  The last object has `"claim": "run"`. It records the question, exit code, verdict counts, environment,
+  number of runs and versions of Sequent, Elixir, Erlang/OTP, the engine and the checker.
+  If the run aborts, only the run object is printed. Standard output contains JSON alone.
+  Mix and compiler messages go to standard error.
 - **SQ09-R11** Exit codes are those in the table above.
 - **SQ09-R12** In an umbrella project the task runs once, for all applications together, because a claim about one can need the code of
   another. A project inside a larger Git repository works from its own folder.
@@ -213,7 +215,7 @@ environment.
 | SQ09-T2 | No internal name in any message for the reading set | `message_test.exs` | R2 |
 | SQ09-T3 | Every printed call is parsed and run, and fails as the message says | `answers_test.exs` | R4 |
 | SQ09-T4 | A summary with three unknown parts, and a module without claims | `answer_test.exs` `command_test.exs` | R6 R8 |
-| SQ09-T5 | Output with and without a terminal; JSON that parses line by line | `surroundings_test.exs` `command_test.exs` | R9 R10 |
+| SQ09-T5 | Output with and without a terminal. Every JSON line parses, including accepted claims, model disagreements, missing clauses, removals, run totals and failures | `surroundings_test.exs` `command_test.exs` `report/json_test.exs` | R9 R10 R20 |
 | SQ09-T6 | One project for each exit code, and one with several | `command_test.exs` | R11 R13 R18 |
 | SQ09-T7 | An umbrella with two applications, where an edit in one matters for the other, and a project in a folder of a larger repository | `surroundings_test.exs` | R12 |
 | SQ09-T8 | A function with one reachable and one unreachable site; `fetch!/2`, a `no_return()`, and a struct module | `sweep_test.exs` | R14 R15 |
