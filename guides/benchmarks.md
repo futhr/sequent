@@ -19,15 +19,15 @@ stays open in the solver. You can see why by calling `available(0)`.
 
 | Stage | Samples | Median | P90 | Slowest |
 |:------|--------:|-------:|----:|--------:|
-| Read the BEAM | 39553 | 47.38 µs | 138.5 µs | 17.36 ms |
-| Evaluate available/1 | 350282 | 5.46 µs | 7.17 µs | 16.66 ms |
-| Build the bound | 1000000 | 1.04 µs | 1.29 µs | 10.07 ms |
-| Build the 100-step sum | 20972 | 124.92 µs | 199.96 µs | 3.05 ms |
-| Ask cvc5 (warm session) | 743 | 2.67 ms | 6.51 ms | 41.6 ms |
-| Generate the proof (cvc5) | 187 | 16.02 ms | 18.56 ms | 41.63 ms |
-| Check the proof (Ethos) | 64 | 44.07 ms | 58.87 ms | 88.61 ms |
-| Sweep without cached answers | 42 | 66.35 ms | 97.97 ms | 123.14 ms |
-| Sweep with cached answers | 24848 | 72.08 µs | 211.08 µs | 20.02 ms |
+| Read the BEAM | 71079 | 41.0 µs | 46.5 µs | 2.28 ms |
+| Evaluate available/1 | 565729 | 4.33 µs | 5.54 µs | 2.82 ms |
+| Build the bound | 1000000 | 0.75 µs | 1.04 µs | 4.0 ms |
+| Build the 100-step sum | 23735 | 124.71 µs | 142.5 µs | 558.21 µs |
+| Ask cvc5 (warm session) | 2212 | 1.13 ms | 1.66 ms | 12.1 ms |
+| Generate the proof (cvc5) | 267 | 11.22 ms | 12.2 ms | 13.52 ms |
+| Check the proof (Ethos) | 117 | 25.25 ms | 28.31 ms | 30.05 ms |
+| Sweep without cached answers | 64 | 45.56 ms | 54.02 ms | 55.65 ms |
+| Sweep with cached answers | 39318 | 73.54 µs | 91.25 µs | 846.5 µs |
 
 Each row measures one operation. P90 is the time by which 90% of samples finished.
 Reading starts with a BEAM binary in memory. Evaluation uses a symbolic integer.
@@ -46,10 +46,10 @@ trials or loading a cache from disk. These timings cannot predict edit latency.
 
 | Stage | Samples | Median per operation |
 |:------|--------:|---------------------:|
-| Read the BEAM | 5275 | 81184 B |
-| Evaluate available/1 | 33298 | 9328 B |
-| Build the bound | 44962 | 3016 B |
-| Build the 100-step sum | 2909 | 224896 B |
+| Read the BEAM | 12027 | 81184 B |
+| Evaluate available/1 | 37582 | 9328 B |
+| Build the bound | 61580 | 3016 B |
+| Build the 100-step sum | 3195 | 224896 B |
 
 Benchee samples allocations separately for 1 s per stage. The figures
 include memory reclaimed by garbage collection. They cover only the calling process,
@@ -57,7 +57,7 @@ so we omit stages that delegate work to other processes.
 
 ## Run details
 
-* 2026-12-27 · Sequent 0.1.0-dev · base `68fa9fa` · source SHA-256 `5fb3b64547d00d65` (prefix)
+* 2026-12-27 · Sequent 0.1.0-dev · base `a7b6a9e` · source SHA-256 `2686d04243080b59` (prefix)
 * macOS · Apple M5 Pro · 18 logical cores · 48 GB
 * Elixir 1.20.4 · Erlang/OTP 29.0.4 · Benchee 1.5.1
 * cvc5 1.5.0 · Ethos 0.3.0
