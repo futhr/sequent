@@ -11,7 +11,7 @@ defmodule Sequent.Bench.PerformanceTest do
     Performance.with_jobs(fn local, distributed ->
       jobs = local ++ distributed
       page = File.read!("guides/benchmarks.md")
-      assert length(jobs) == 9
+      assert length(jobs) == 11
 
       for {name, run} <- jobs do
         assert page =~ "| #{name} |"
@@ -28,7 +28,9 @@ defmodule Sequent.Bench.PerformanceTest do
              "Read the BEAM",
              "Evaluate available/1",
              "Build the bound",
-             "Build the 100-step sum"
+             "Build the 100-step sum",
+             "Digest reviewed claims",
+             "Digest with one pinned module"
            ]
   end
 
@@ -44,6 +46,6 @@ defmodule Sequent.Bench.PerformanceTest do
 
     assert page =~ "| Stage | Samples | Median | P90 | Slowest |"
     rows = Regex.scan(~r/^\| [^|]+ \| [1-9]\d* \| (?:[\d.]+ (?:µs|ms) \| ?){3}$/m, page)
-    assert length(rows) == 9
+    assert length(rows) == 11
   end
 end

@@ -3,12 +3,14 @@ defmodule Sequent.Bench.Performance do
   Times each stage on a fixed function. Run with `mix bench` from the repository root.
   """
 
+  alias Sequent.ClaimSet
   alias Sequent.Engine
   alias Sequent.Engine.Certificate
   alias Sequent.Engine.Command
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
+  alias Sequent.Index
   alias Sequent.Problem
   alias Sequent.Program
   alias Sequent.Reader
@@ -99,17 +101,21 @@ defmodule Sequent.Bench.Performance do
           Sweep.run(program, [function], runs: 0, jobs: 1, steps: @steps, store: cache)
 
         [:proved, :proved] = Enum.map(answers, & &1.verdict)
+        answers
       end
 
-      sweep.(nil)
+      answers = sweep.(nil)
       sweep.(store)
       sweep.(store)
+      {digest, pinned_digest} = review_jobs(beam, answers)
 
       local = [
         {"Read the BEAM", fn -> {:ok, %{problem: nil}} = Reader.beam(beam) end},
         {"Evaluate available/1", evaluate},
         {"Build the bound", fn -> Problem.holds(evaluated, {:>=, [result, 0]}) end},
-        {"Build the #{@additions}-step sum", build}
+        {"Build the #{@additions}-step sum", build},
+        {"Digest reviewed claims", digest},
+        {"Digest with one pinned module", pinned_digest}
       ]
 
       distributed = [
@@ -122,6 +128,26 @@ defmodule Sequent.Bench.Performance do
 
       measure.(local, distributed)
     end)
+  end
+
+  defp review_jobs(beam, answers) do
+    index = Index.new([beam], [], nil)
+    digest = fn -> ClaimSet.digest(index, answers) end
+
+    pinned_digest = fn ->
+      {:ok, pins} = ClaimSet.pin(index, ["Sequent.Bench.Balance"])
+      ClaimSet.digest(index, answers, pins)
+    end
+
+    plain = digest.()
+    pinned = pinned_digest.()
+
+    unless is_binary(plain) and is_binary(pinned) and plain != pinned and
+             plain == digest.() and pinned == pinned_digest.() do
+      Mix.raise("Expected distinct, repeatable digests with and without a reference module.")
+    end
+
+    {digest, pinned_digest}
   end
 
   # Name each step so the next one has a dependency, as it would in a long function.
@@ -227,6 +253,11 @@ defmodule Sequent.Bench.Performance do
     Reading starts with a BEAM binary in memory. Evaluation uses a symbolic integer.
     The longer construction case builds a separate question with #{@additions} named additions.
     Sequent also proves that the sum equals the input plus #{@additions}.
+
+    The [review](reviewing-agent-changes.md) rows use one module already in the
+    index and the two claims from the sweep. The second row also resolves the
+    module by name and includes its functions and exports in the digest.
+    Neither row measures compilation, file reads or the cost of proving a claim.
 
     The warm session includes a round trip to its owner. Proof generation and checking each
     start a new process with files prepared in advance.
