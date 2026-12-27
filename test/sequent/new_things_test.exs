@@ -10,6 +10,7 @@ defmodule Sequent.NewThingsTest do
   alias Sequent.Check
   alias Sequent.Generate
   alias Sequent.Library
+  alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Runner
   alias Sequent.Test.Reading
@@ -199,6 +200,19 @@ defmodule Sequent.NewThingsTest do
         assert [:false_compiled, :false_literal, :false_loose, :false_splitter] -- refuted == []
       end
     end
+  end
+
+  test "of two results, what is around an expression is compared" do
+    differ? = fn a, b -> Peer.differ?({{:returned, a}, {:returned, b}}) end
+    [a, b, longer] = Enum.map(["a", "a", "aa"], &Regex.compile!/1)
+
+    refute differ?.(a, b)
+    refute differ?.([{1, a}], [{1, b}])
+    refute differ?.(%{a => 1, b => 2}, %{a => 2, b => 1})
+    assert differ?.(a, longer)
+    assert differ?.([{1, a}], [{2, b}])
+    assert differ?.(%{key: a}, %{key: nil})
+    assert differ?.(%{key: a}, %{other: b})
   end
 
   @tag :engine

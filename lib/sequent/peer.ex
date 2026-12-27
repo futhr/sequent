@@ -125,8 +125,8 @@ defmodule Sequent.Peer do
   @doc """
   Do the versions differ on this input?
 
-  A call that was stopped says nothing, and neither does a value with a function, a process or a reference in it. Two
-  calls that raise count as the same, whatever they raise.
+  A call that was stopped says nothing. Neither do functions, processes and references, or expressions, which are references since
+  Erlang/OTP 28. What is around them in a value is compared. Two calls that raise count as the same, whatever they raise.
 
       iex> Sequent.Peer.differ?({{:returned, 1}, {:returned, 1.0}})
       true
@@ -134,20 +134,37 @@ defmodule Sequent.Peer do
       false
       iex> Sequent.Peer.differ?({{:returned, 1}, :limit})
       false
+      iex> Sequent.Peer.differ?({{:returned, {1, make_ref()}}, {:returned, {1, make_ref()}}})
+      false
+      iex> Sequent.Peer.differ?({{:returned, {1, make_ref()}}, {:returned, {2, make_ref()}}})
+      true
   """
   @spec differ?(pair()) :: boolean()
-  def differ?({{:returned, a}, {:returned, b}}), do: a !== b and comparable?(a) and comparable?(b)
+  def differ?({{:returned, a}, {:returned, b}}), do: a !== b and visible(a) !== visible(b)
   def differ?({{:returned, _}, {:raised, _, _}}), do: true
   def differ?({{:raised, _, _}, {:returned, _}}), do: true
   def differ?(_), do: false
 
-  defp comparable?(term)
-       when is_function(term) or is_pid(term) or is_port(term) or is_reference(term), do: false
+  # The value with a mark for each part that says nothing. A map with such a part in a key is one as a whole, because its order says
+  # nothing either.
+  @hidden :"$hidden"
 
-  defp comparable?([head | tail]), do: comparable?(head) and comparable?(tail)
-  defp comparable?(term) when is_tuple(term), do: term |> Tuple.to_list() |> comparable?()
-  defp comparable?(term) when is_map(term), do: term |> Map.to_list() |> comparable?()
-  defp comparable?(_), do: true
+  defp visible(term)
+       when is_function(term) or is_pid(term) or is_port(term) or is_reference(term), do: @hidden
+
+  defp visible({:re_pattern, _, _, _, _}), do: @hidden
+  defp visible([head | tail]), do: [visible(head) | visible(tail)]
+
+  defp visible(term) when is_tuple(term),
+    do: term |> Tuple.to_list() |> visible() |> List.to_tuple()
+
+  defp visible(term) when is_map(term) do
+    if Enum.all?(Map.keys(term), &(visible(&1) === &1)),
+      do: Map.new(Map.to_list(term), fn {key, value} -> {key, visible(value)} end),
+      else: @hidden
+  end
+
+  defp visible(term), do: term
 
   # The code path knows this also when the loaded module has no file, as with `mix test --cover`.
   defp folder(module), do: ~c"#{module}.beam" |> :code.where_is_file() |> Path.dirname()
