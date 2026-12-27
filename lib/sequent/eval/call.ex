@@ -1,32 +1,29 @@
 defmodule Sequent.Eval.Call do
   @moduledoc """
-  What happens at a call.
+  Evaluates a call using known arguments, a model or the callee’s compiled clauses.
 
-  In this order, the first that applies:
+  Before evaluating a named call, Sequent checks whether its arguments satisfy
+  the callee's `@requires`. A possible violation becomes a failure site.
 
-    1. All arguments are known, and the function is a pure one of the standard library: the real function is run.
-    2. A proof by induction is under way, and the function calls itself: the call is an unknown with an equation.
-    3. There is a model for it in `Sequent.Primitives`.
-    4. Its code is at hand and small: the code is read, as if it stood here.
-    5. The call is left as an unknown. It may return anything or not return. If it is pure, equal arguments give
-       equal results. If not, it asks the outside world.
+  A call with literal arguments may have an exact result. For a recursive call,
+  one step of the definition can supply an equation. When the evaluator has
+  neither a model nor enough budget to read the clauses, it discards partial
+  results and records an unknown call.
 
-  Reading a callee has a budget. When that is used up, everything that was learned in between is dropped and
-  the call is left unknown.
-
-  Before all that comes the `@requires` of the function. A call that may break it is a place where the claim may fail.
+  Unknown calls may fail to return. For a pure call, equal inputs give equal
+  results. Otherwise the evaluator also records the order of external calls.
   """
 
   alias Sequent.Calls
   alias Sequent.Contract
   alias Sequent.Eval
+  alias Sequent.Eval.ConstantFolding
   alias Sequent.Eval.Handed
   alias Sequent.Identity
   alias Sequent.Library
   alias Sequent.Longhand
   alias Sequent.Models
   alias Sequent.Primitives
-  alias Sequent.Primitives.Neutral
   alias Sequent.Primitives.Patterns
   alias Sequent.Primitives.Ranges
   alias Sequent.Primitives.Walks
@@ -36,9 +33,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Purity.Passed
   alias Sequent.Reads
   alias Sequent.Returning
-  alias Sequent.Runner
   alias Sequent.Shapes
-  alias Sequent.Size
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
@@ -80,33 +75,6 @@ defmodule Sequent.Eval.Call do
     {MapSet, :size, 1}
   ]
   @library_fuel 150
-
-  # Known arguments are given to the real function in these modules. None of them runs code of the project, as long
-  # as no argument is a struct or a function.
-  @computed [
-    Atom,
-    Base,
-    Bitwise,
-    Enum,
-    Float,
-    Integer,
-    Keyword,
-    List,
-    Map,
-    String,
-    Tuple,
-    :base64,
-    :binary,
-    :erlang,
-    :lists,
-    :maps,
-    :math,
-    :string,
-    :unicode
-  ]
-  # Larger integers and results are not computed while reading.
-  @largest_integer Bitwise.bsl(1, 512)
-  @largest_result 4_000
 
   # Steps for one equation, and how often a call is looked at twice because an argument is one of two values.
   @equation_fuel 1_500
@@ -164,7 +132,7 @@ defmodule Sequent.Eval.Call do
 
   # What the standard library gives for known values is known without a model.
   defp by_model(state, {_, module, name, arity} = function, model, arguments) do
-    with :no <- computed(state, function, arguments) do
+    with :no <- ConstantFolding.call(state, function, arguments) do
       walk = {{:model, {module, name, arity}, mfa(model)}, nil}
       call(%{state | walks: MapSet.put(state.walks, walk)}, model, arguments)
     end
@@ -173,7 +141,7 @@ defmodule Sequent.Eval.Call do
   defp call(state, function, arguments) do
     with :no <- longhand(state, function, arguments),
          :no <- assumed(state, function, arguments),
-         :no <- computed(state, function, arguments),
+         :no <- ConstantFolding.call(state, function, arguments),
          :no <- equation(state, function, arguments),
          :no <- implemented(state, function, arguments),
          :no <- modelled(state, function, arguments),
@@ -705,49 +673,6 @@ defmodule Sequent.Eval.Call do
       Program.defined?(program, {:new, module, name, arity}) and
       Program.defined?(program, {:old, module, name, arity})
   end
-
-  defp computed(state, {_, module, name, arity}, arguments) do
-    with true <- module in @computed or {module, name, arity} == {String.Chars, :to_string, 1},
-         {:ok, terms} <- Value.literals(arguments),
-         :pure <- Library.purity({module, name, arity}),
-         true <- Enum.all?(terms, &small?/1) and simple?(module, terms),
-         false <- Neutral.depends?({module, name, arity}, terms) do
-      case Runner.run(fn -> apply(module, name, terms) end,
-             reductions: 100_000,
-             heap_words: 500_000
-           ) do
-        {:returned, result} -> known_result(state, result)
-        {:raised, :error, _} -> never(state, {:raises, {module, name, arity}})
-        {:raised, _, _} -> :no
-        :limit -> :no
-      end
-    else
-      _ -> :no
-    end
-  end
-
-  # Turning a list or a tuple into text can be done by code of the project.
-  defp simple?(String.Chars, [term]),
-    do: is_atom(term) or is_number(term) or is_binary(term) or term == []
-
-  defp simple?(_, _), do: true
-
-  defp small?(term) when is_integer(term), do: abs(term) < @largest_integer
-  defp small?([head | tail]), do: small?(head) and small?(tail)
-  defp small?(term) when is_tuple(term), do: term |> Tuple.to_list() |> small?()
-  defp small?(term) when is_map(term), do: term |> Map.to_list() |> small?()
-  defp small?(_), do: true
-
-  defp known_result(state, result) do
-    if Size.within?(result, @largest_result) and plain?(result),
-      do: State.literal(state, result),
-      else: :no
-  end
-
-  defp plain?([head | tail]), do: plain?(head) and plain?(tail)
-  defp plain?(term) when is_tuple(term), do: term |> Tuple.to_list() |> plain?()
-  defp plain?(term) when is_map(term), do: term |> Map.to_list() |> plain?()
-  defp plain?(term), do: is_number(term) or is_atom(term) or is_binary(term) or term == []
 
   # A function of a protocol, called for a struct. For protocols of the project, `Sequent.Protocols` says more.
   defp implemented(state, function, [value | _] = arguments) do

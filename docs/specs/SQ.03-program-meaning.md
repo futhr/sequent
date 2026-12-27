@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["semantics", "purity", "primitives", "open-world"]
   depends_on: ["SQ.01", "SQ.02", "R.03", "R.09"]
 ---
@@ -227,8 +227,15 @@ fact compared two expressions and returned `:error`.
 
 Floats and `/`, processes, time, randomness, module or function names that are only known at run time,
 protocols of others for a value that is not a known struct, `Stream`, `Enum` on anything but lists, known maps, ranges and
-sets, `String` functions that work on characters, and which texts a regular expression matches. When all arguments are known, the real
-function is run instead.
+sets, `String` functions that work on characters, and which texts a regular expression matches.
+
+### Calls with literal arguments
+
+`Sequent.Eval.ConstantFolding` may run a library call through `Sequent.Runner` when its arguments
+are literals, the function is on the purity allowlist and the result does not depend on a compiler
+rewrite (SQ03-R36). A VM error counts as a failure of the call. If the evaluator cannot fold a
+call, it continues with the usual models and compiled clauses. It must keep that distinction
+when a work limit is reached.
 
 ## How many primitives
 
@@ -275,6 +282,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T25 | Each function that is called pure, twice with the same arguments. Those that look only at matches, with two expressions for one text. Eleven false claims that two expressions are equal, and six true ones about what they match, also in two versions | `new_things_test.exs` | R44 R45 R46 |
 | SQ03-T26 | One module with names of different length in an expression, compiled ten times: nothing is edited | `new_things_test.exs` `primitives/patterns_test.exs` | R47 |
 | SQ03-T27 | 6,000 random expressions with hard texts, where PCRE is told to stop after 100 steps for each character: no bounded one is stopped. Ten expressions that are known to be bad are not bounded, and a text shows it. A function that uses one is proved only under the condition that the call returns | `primitives/steps_test.exs` `bench/expressions.exs` | R48 |
+| SQ03-T28 | A call with a known result, a VM error, a symbolic argument, a call outside the allowlist and compiler-sensitive arithmetic | `eval/constant_folding_test.exs` | R12 R13 R20 R36 |
 
 ## Sources
 
