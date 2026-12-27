@@ -13,9 +13,11 @@ defmodule Sequent.WrittenTest do
   defp load!(source) do
     Code.put_compiler_option(:debug_info, true)
 
+    # What this compilation says, and not what others say meanwhile.
     {modules, messages} =
-      ExUnit.CaptureIO.with_io(:stderr, fn -> Code.compile_string(source, "lib/written.ex") end)
+      Code.with_diagnostics(fn -> Code.compile_string(source, "lib/written.ex") end)
 
+    messages = Enum.map_join(messages, "\n", & &1.message)
     {names, binaries} = Enum.unzip(modules)
     {Program.new(new: binaries, own: names), names, messages}
   end
@@ -103,7 +105,7 @@ defmodule Sequent.WrittenTest do
       end
       """)
 
-    refute messages =~ "error"
+    assert messages == ""
     answers = written(program, [Written.Decorated])
     assert %{verdict: :proved} = answers[{:ensures, :more}]
     assert %{verdict: :refuted} = answers[{:ensures, :no_more}]

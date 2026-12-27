@@ -43,6 +43,29 @@ defmodule Sequent.ProblemTest do
     refute text =~ "(* x"
   end
 
+  test "a question holds what the claim can reach, and nothing else", %{state: state} = context do
+    [a, b, c] = context.names
+    {sum, state} = State.name(state, {:+, [a, 1]}, :Int)
+    {other, state} = State.name(state, {:+, [b, 1]}, :Int)
+
+    state =
+      state
+      |> State.fact({:>=, [a, 10]})
+      |> State.fact({:>=, [other, 20]})
+      |> State.fact({:>=, [c, 30]})
+
+    question = &IO.iodata_to_binary(Problem.holds(state, &1).text)
+
+    text = question.({:>=, [sum, 11]})
+    for part <- ["(+ x0 1)", "(>= x0 10)"], do: assert(text =~ part)
+    for part <- ["(+ x1 1)", " 20)", " 30)"], do: refute(text =~ part)
+
+    # What is needed for one part of a claim is there although the other part does without.
+    both = question.(Term.all([{:>=, [sum, 11]}, {:>=, [other, 20]}]))
+    for part <- ["(+ x0 1)", "(>= x0 10)", "(+ x1 1)", " 20)"], do: assert(both =~ part)
+    refute both =~ " 30)"
+  end
+
   @tag :engine
   @tag :soundness
   test "the simpler question can lose a proof and never makes one", %{state: state} = context do

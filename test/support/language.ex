@@ -230,6 +230,8 @@ defmodule Sequent.Test.Language do
   def split(x), do: String.split(x, ",")
   def as_integer(x), do: String.to_integer(x)
   def packed(x), do: <<x, 1>>
+  # Everything is asked before one of the parts turns out not to fit.
+  def packed_asks(x), do: <<ask(x), ask(2), ask({:give, x})::binary>>
   def packed_wide(x), do: <<x::16>>
   def odd_bits(x), do: <<x::3>>
   def bit_rest(x), do: <<1, x::bitstring>>

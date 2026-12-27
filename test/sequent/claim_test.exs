@@ -4,9 +4,11 @@ defmodule Sequent.ClaimTest do
   alias Sequent.Claim
   alias Sequent.Engine.Certificate
   alias Sequent.Engine.Session
+  alias Sequent.Laws
   alias Sequent.Program
   alias Sequent.State
   alias Sequent.Test.FakeEngine
+  alias Sequent.Test.Versions
 
   # A number that is above 0, and places that may fail for some conditions about it.
   setup do
@@ -54,6 +56,49 @@ defmodule Sequent.ClaimTest do
   end
 
   defp lines(answer), do: for(site <- answer.sites, do: site.at.line)
+
+  @tag :tmp_dir
+  test "a claim about known values needs no question", %{tmp_dir: folder} do
+    log = Path.join(folder, "asked")
+
+    engine =
+      FakeEngine.script("""
+      while read -r line; do
+        case "$line" in *check-sat*) echo asked >> "#{log}"; echo unknown ;; esac
+        case "$line" in *echo*) tag=${line#*\\"}; echo "\\"${tag%\\"*}\\"" ;; esac
+      done
+      """)
+
+    program =
+      Versions.single("""
+      defmodule Known do
+        use Sequent
+        law sum(), do: 1 + 1 == 2
+        law text(), do: String.length("abc") == 3 and String.upcase("a") == "A"
+        law list(), do: Enum.sum([1, 2]) == 3 and [1, 2] ++ [3] == [1, 2, 3]
+        law pattern(), do: match?({:ok, [_ | _]}, {:ok, [1]})
+        law unknown(n :: integer()), do: n * n >= n
+      end
+      """)
+
+    verdicts = fn laws ->
+      goals =
+        for [%{claim: {_, {_, name, _}}} | _] = goals <- Laws.goals(program, [Known]),
+            name in laws,
+            do: goals
+
+      {:ok, %{answers: answers}} = Laws.run(program, goals, runs: 0, path: engine, jobs: 1)
+      for %{claim: {_, {_, name, _}}} = answer <- answers, into: %{}, do: {name, answer.verdict}
+    end
+
+    assert verdicts.([:sum, :text, :list, :pattern]) ==
+             Map.from_keys([:sum, :text, :list, :pattern], :proved)
+
+    refute File.exists?(log)
+    # The engine that knows nothing is asked for the other one.
+    refute verdicts.([:unknown]) == %{unknown: :proved}
+    assert File.exists?(log)
+  end
 
   test "places are left out without a certificate as long as nothing is proved", context do
     {:ok, session} = Session.new()

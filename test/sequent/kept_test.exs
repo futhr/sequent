@@ -60,6 +60,31 @@ defmodule Sequent.KeptTest do
       law named(value :: Stall.Named.t()), do: is_binary(Stall.Named.name(value))
     end
     """,
+    fee: """
+    defmodule Stall.Fee do
+      @spec rate(integer()) :: integer()
+      def rate(x), do: x * 3
+    end
+    """,
+    cost: """
+    defmodule Stall.Cost do
+      @spec of(integer()) :: integer()
+      def of(x), do: x + Stall.Fee.rate(x)
+    end
+    """,
+    bill: """
+    defmodule Stall.Bill do
+      use Sequent
+      law through_another(x :: non_neg_integer()), do: Stall.Cost.of(x) >= x
+    end
+    """,
+    fees: """
+    defmodule Stall.Fees do
+      use Sequent
+      @spec all([integer()]) :: [integer()]
+      def all(xs), do: Enum.map(xs, &Stall.Fee.rate/1)
+    end
+    """,
     alone: """
     defmodule Stall.Alone do
       use Sequent
@@ -128,6 +153,8 @@ defmodule Sequent.KeptTest do
      [Stall.Basket, Stall.Price, Stall.Shown]},
     {"a default of a struct", {:price, "defstruct cents: 0", "defstruct cents: 1"},
      [Stall.Basket, Stall.Price, Stall.Shown]},
+    {"what a function calls that is called, and what is only named with &",
+     {:fee, "x * 3", "x * 2 + x"}, [Stall.Bill, Stall.Fees]},
     {"a law", {:alone, "2 * x", "3 * x"}, [Stall.Alone]},
     {"a type, and a module that only a constant names", {:limits, "0..9", "0..10"},
      [Stall.Handlers, Stall.Typed]},
@@ -141,7 +168,18 @@ defmodule Sequent.KeptTest do
     store = Store.open(Path.join(folder, "answers"))
     before = build(@project)
     {first, asked} = check(before, store)
-    all = [Stall.Alone, Stall.Basket, Stall.Handlers, Stall.Price, Stall.Shown, Stall.Typed]
+
+    all = [
+      Stall.Alone,
+      Stall.Basket,
+      Stall.Bill,
+      Stall.Fees,
+      Stall.Handlers,
+      Stall.Price,
+      Stall.Shown,
+      Stall.Typed
+    ]
+
     assert asked == all
 
     assert for({_, answers} <- first, %{verdict: verdict} <- answers, uniq: true, do: verdict) ==

@@ -139,6 +139,56 @@ defmodule Sequent.TypesTest do
     end
   end
 
+  @functions [:t12]
+  test "every value that is made up for a type fits the assumption", %{
+    program: program,
+    session: session
+  } do
+    for name <- Map.keys(@values) -- @functions do
+      type = type(program, name)
+      {:ok, inputs} = Generate.values(program, [type], count: 25, seed: name)
+
+      for [value] <- inputs do
+        {read, state} = State.literal(State.new(program), value)
+        {condition, state} = Types.assume(state, type, read)
+
+        refute {name, value, closed?(session, state, Term.negate(condition))} ==
+                 {name, value, true}
+      end
+    end
+  end
+
+  # A type that did not come from a `@spec` is a form from the start.
+  @forms %{
+    t1: {:integer, nil, nil},
+    t2: {:union, [{:form, {:integer, 1, nil}}, {:form, {:literal, nil}}]},
+    t3: {:tuple, [{:form, :atom}, {:form, :atom}]},
+    t4: {:list, {:form, {:integer, nil, nil}}, false},
+    t13: {:list, {:form, :atom}, true}
+  }
+
+  test "a type from another source gives the same questions and the same answers", %{
+    program: program,
+    session: session
+  } do
+    for {name, form} <- @forms,
+        {good, bad} = @values[name],
+        {values, fits?} <- [{good, true}, {bad, false}],
+        value <- values do
+      [written, given] =
+        for type <- [type(program, name), {:form, form}] do
+          {read, state} = State.literal(State.new(program), value)
+          {condition, unchecked, state} = Types.require(state, type, read)
+
+          {unchecked, IO.iodata_to_binary(Problem.holds(state, condition).text),
+           closed?(session, state, condition)}
+        end
+
+      assert {name, value, given} == {name, value, written}
+      assert {[], _, ^fits?} = given
+    end
+  end
+
   test "a goal holds only for values of the type", %{program: program, session: session} do
     for {name, {good, bad}} <- @values, name not in @not_checkable do
       type = type(program, name)

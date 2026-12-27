@@ -4,6 +4,7 @@ defmodule Sequent.PromisesTest do
   alias Sequent.Laws
   alias Sequent.Program
   alias Sequent.Test.Promises
+  alias Sequent.Test.Versions
 
   @moduletag :engine
   @moduletag :soundness
@@ -27,6 +28,39 @@ defmodule Sequent.PromisesTest do
     assert [{"result >= n", :proved, []}, {"result > n", :refuted, []}] = tried.false_last
     assert [{"result > n", :unknown, _}, {"result >= n", :proved, []}] = proofs.false_first
     assert [{"result >= n", :proved, []}, {"result > n", :unknown, _}] = proofs.false_last
+  end
+
+  test "a contract without a proof is named by whatever leans on it, and one that fell is not used" do
+    source = fn body ->
+      """
+      defmodule Contracts.Leaning do
+        use Sequent
+
+        @ensures result > n
+        @spec up(integer()) :: integer()
+        def up(n), do: #{body}
+
+        law more(n :: integer()), do: up(n) > n
+      end
+      """
+    end
+
+    law = fn body ->
+      program = Versions.single(source.(body))
+
+      {:ok, %{answers: answers}} =
+        Laws.run(program, Laws.goals(program, [Contracts.Leaning]), jobs: 2, runs: 0)
+
+      for %{claim: {kind, _}} = answer <- answers,
+          into: %{},
+          do: {kind, {answer.verdict, answer.assumptions}}
+    end
+
+    assert %{ensures: {:proved, []}, law: {:proved, []}} = law.("n + 1")
+    hidden = law.("n + 1 + 0 * :persistent_term.get(:up, 0)")
+    refute hidden.ensures == {:proved, []}
+    refute hidden.law == {:proved, []}
+    assert %{ensures: {:unknown, _}, law: {:unknown, _}} = law.("n - 1")
   end
 
   test "a line that does not hold is no help to others", %{proofs: proofs} do

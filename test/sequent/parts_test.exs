@@ -30,6 +30,29 @@ defmodule Sequent.PartsTest do
     for %{claim: {:law, {_, name, _}}} = answer <- answers, into: %{}, do: {name, answer}
   end
 
+  test "a function of a module whose code is not in its file is an unknown part" do
+    source = fn name, option, body ->
+      "defmodule Parts.#{name} do\n#{option}\n@spec next(integer()) :: integer()\ndef next(n), do: #{body}\nend\n"
+    end
+
+    caller = source.("Caller", "", "Parts.Closed.next(n) + 1")
+    open = source.("Closed", "", "n + 1")
+
+    verdict = fn closed ->
+      program = Program.new(new: Versions.compile(closed <> caller))
+      {:ok, answers} = Sweep.run(program, Sweep.functions(program, [Parts.Caller]), runs: 0)
+
+      for %{claim: {kind, _}} = answer <- answers,
+          into: %{},
+          do: {kind, {answer.verdict, answer.assumptions, Enum.map(answer.unknowns, & &1.what)}}
+    end
+
+    assert %{never_raises: {:proved, [], []}, keeps_spec: {:proved, [], []}} = verdict.(open)
+    closed = verdict.(source.("Closed", "@compile {:debug_info, false}", "n + 1"))
+    assert {:unknown, _, [{:call, {Parts.Closed, :next, 1}}]} = closed.never_raises
+    refute match?({:proved, [], _}, closed.keeps_spec)
+  end
+
   # Each of these is something that Sequent does not follow, on a line of its own.
   @unknown [
     asks: ":ets.lookup(n, :key)",

@@ -46,6 +46,17 @@ defmodule Sequent.GuidesTest do
     assert length(count) >= 8
   end
 
+  test "the first page warns before anything is run" do
+    [before, _] =
+      "guides/getting-started.md" |> File.read!() |> String.split("## Install", parts: 2)
+
+    assert before =~ "Checking runs your code"
+    assert before =~ "random arguments"
+    # An earlier version is compiled, and that runs its macros.
+    assert before =~
+             "`--against` also compiles an earlier version of your project. Its macros and its configuration run"
+  end
+
   defp with_needed({"needs " <> name, kind, text}, blocks) do
     needed = for {_, _, other} <- blocks, other =~ "defmodule #{name} do", do: other
     assert [definition] = needed
