@@ -6,9 +6,9 @@ sequent:
   status: draft
   priority: medium
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["llm", "hints", "after-0.1"]
-  depends_on: ["SQ.05", "SQ.06", "SQ.08", "R.05"]
+  depends_on: ["SQ.05", "SQ.06", "SQ.08", "R.05", "R.22"]
 ---
 
 # SQ.10 - Model-assisted hints
@@ -23,8 +23,9 @@ never depends on a model.
 
 ### What a model may do
 
-- **SQ10-R1** It returns only typed candidates: a helper lemma, a stronger law to prove instead, a
-  termination measure, or a draft contract.
+- **SQ10-R1** A generative model may propose a helper lemma, a stronger law, a
+  termination measure or a draft contract. A stronger law must imply the original
+  claim under the original assumptions. The checker must prove that implication too.
 - **SQ10-R2** It never sets, changes or explains away a verdict.
 - **SQ10-R3** The claim is rebuilt from the source for each check. A changed claim is an error, not a
   proof.
@@ -55,6 +56,16 @@ never depends on a model.
             | {:error, :refused | :truncated | :invalid | :timeout | term()}
 ```
 
+### Decision models
+
+- **SQ10-R12** A decision model may rank a finite list of candidate IDs supplied by
+  the host. A refused, missing, duplicate or unrecognised choice restores the original
+  order. The model cannot add a candidate or change the counted budget. The checker
+  must prove each hint it uses. Scores and confidence never enter a solver question.
+- **SQ10-R13** Record the candidate list, selected order and model revision with the
+  suggestion. Replay the accepted hints without a provider. Compare with the fixed
+  order under the same budget and report any claims lost as well as those gained.
+
 ## Tricks and their checks
 
 | Trick | Check |
@@ -79,7 +90,9 @@ package is not released.
 | SQ10-T3 | A run without network gives the same verdicts, and no draft changes one | not built, M8 | R6 R8 R9 |
 | SQ10-T4 | An edited function turns its hint stale | not built, M8 | R7 R8 |
 | SQ10-T5 | A recorded request holds what was shown to the user, and nothing more | not built, M8 | R10 R11 |
+| SQ10-T6 | Try reordered, invented and repeated IDs, abstention and a timeout. Compare the budget and replay offline | not built, M8 | R12 R13 |
 
 ## Sources
 
 - [R.05](../research/R.05-llm-assistance-and-statistics.md)
+- [R.22](../research/R.22-verification-for-elixir-agents.md#where-jev-fits)

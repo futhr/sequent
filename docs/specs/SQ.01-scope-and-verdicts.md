@@ -8,7 +8,7 @@ sequent:
   created: "2026-12-25"
   updated: "2026-12-27"
   tags: ["scope", "verdicts", "claims"]
-  depends_on: ["R.01", "R.06", "R.08", "R.09"]
+  depends_on: ["R.01", "R.06", "R.08", "R.09", "R.22"]
 ---
 
 # SQ.01 - Scope and verdicts
@@ -168,8 +168,10 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
 
 | Need | Use instead |
 |------|-------------|
-| Processes, messages, GenServer, ETS | [Lynx](https://github.com/josevalim/lynx) |
-| Designs and protocols, searched up to a bound | [Maude](https://maude.cs.illinois.edu) |
+| Process interleavings and GenServer clients | [Lynx](https://github.com/josevalim/lynx), within its model and stated bounds |
+| ETS and external effects | Integration tests and a model of the relevant operations |
+| Cedar policy equivalence | [Cedar symbolic analysis](https://github.com/cedar-policy/cedar/tree/main/cedar-policy-symcc) |
+| Models of protocols and state transitions | [Maude](https://maude.cs.illinois.edu) |
 | Floats, which texts a regular expression matches, Unicode text | Property tests |
 | Native code, ports, NIFs | A tool for that language |
 | Contracts checked while the program runs | [Bond](https://hex.pm/packages/bond) |
@@ -334,4 +336,5 @@ The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.
 - [R.01](../research/R.01-feasibility-on-real-code.md),
   [R.06](../research/R.06-why-a-new-library.md),
   [R.08](../research/R.08-where-it-helps.md),
-  [R.09](../research/R.09-open-world-reading.md)
+  [R.09](../research/R.09-open-world-reading.md),
+  [R.22](../research/R.22-verification-for-elixir-agents.md)

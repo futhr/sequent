@@ -1,5 +1,8 @@
 # Research notes
 
+For a comparison with Lynx, Cedar and other tools, start with
+[Verification for Elixir agents](R.22-verification-for-elixir-agents.md).
+
 Each note answers one question and records a decision. The [specs](../specs/README.md) cite them. A
 decision is changed by a new note, not by editing an old one.
 
@@ -26,6 +29,7 @@ decision is changed by a new note, not by editing an old one.
 | [R.19](R.19-random-claims.md) | Can random code catch the prover? | Once, through the documented types of the library. It also caught the compiler, and code that made us wait forever |
 | [R.20](R.20-loops-written-in-another-way.md) | Can two loops be compared that were written in another way? | Yes, in most ordinary cases. Looking for it showed a wrong `same` |
 | [R.21](R.21-regular-expressions.md) | What can be said about a regular expression? | That it returns, if the next character always decides which way to go |
+| [R.22](R.22-verification-for-elixir-agents.md) | When should an agent use Sequent, Lynx or a policy engine? | Check the actual Elixir policy against a reviewed law. Keep model predictions outside proofs. |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).

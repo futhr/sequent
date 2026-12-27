@@ -97,3 +97,5 @@ An unresolved or conditional proof also gives exit 2. A change to the
 requirement needs a fresh review.
 
 For a smaller example, [check a refund policy in Livebook](../notebooks/agent-decisions.livemd).
+The [tool comparison](../docs/research/R.22-verification-for-elixir-agents.md#a-policy-change-an-agent-can-review)
+uses the same print shop policy with Sequent, Lynx and Cedar.

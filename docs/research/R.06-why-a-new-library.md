@@ -5,7 +5,7 @@ sequent:
   category: research
   status: complete
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   decision: adopted
   tags: ["rattle", "lynx", "maude", "scope", "name"]
 ---
@@ -14,9 +14,9 @@ sequent:
 
 ## Summary
 
-Elixir already has a way to prove programs by hand, Lynx. Designs can be explored with Maude. We found
-nothing that gives an ordinary Elixir developer an automatic answer from the code itself, a `@spec`
-or a contract. Sequent fills that gap and stays out of the others.
+The original reason for Sequent was automatic proof search from compiled
+Elixir, a `@spec` or a contract. [R.22](R.22-verification-for-elixir-agents.md)
+revisits this choice with a direct comparison against Lynx 0.4.0 and Cedar.
 
 ## Question
 
@@ -31,26 +31,35 @@ Rattle's prover and Lean were also run on small laws.
 
 ### Rattle
 
-[Rattle](https://github.com/anthropics/rattle) is a language with a prover built in. It is serious
-research. Named experts were impressed by it, though none vouched for its correctness.
+[Rattle](https://github.com/anthropics/rattle) lets programmers state contracts
+alongside the code they describe. Its proof assistant,
+[AnTT](https://github.com/anthropics/rattle/blob/main/antt/docs/overview.md),
+has a separate kernel that checks the proof terms its tactics produce.
 
-It is not something to build on now. Nobody outside has audited it, by its own
-[overview](https://github.com/anthropics/rattle/blob/main/antt/docs/overview.md). None of its 305 pull
-requests had been merged at the time of checking, and proved programs need x86-64 Linux. Its
-prover handled the first sample laws, which used natural numbers. On a law over signed integers it
-stopped at an internal limit, where Z3 and Lean finished.
+AnTT was evaluated during prototyping. Sequent has no Rattle or AnTT dependency.
+It reads Elixir's compiled clauses and sends questions to an SMT solver.
+cvc5 supplies the proof and Ethos checks it. Sequent remains responsible for the
+[translation and the induction steps](../specs/SQ.06-soundness-gates-and-trust.md#trusted-parts).
+
+In the [engine comparison](R.04-engine-choice.md), AnTT handled the first
+sample laws over natural numbers. It reached an internal limit on a law over
+signed integers that Z3 and Lean finished.
 
 ### Lynx
 
-[Lynx](https://github.com/josevalim/lynx) translates compiled Elixir to Lean and covers processes. It is
-the better choice when a person will write the proof. Three quick attempts to automate proofs on its
-translation failed. That is weak evidence, but it supports a separate approach for automatic answers.
+[Lynx](https://github.com/josevalim/lynx) translates compiled Elixir to Lean and covers processes.
+Three early attempts to automate our sample proofs failed. That observation
+concerns those attempts alone. Lynx automates several kinds of GenServer
+checks. In the [later comparison](R.22-verification-for-elixir-agents.md#one-refund-two-contracts)
+we proved the same sequential law with both tools.
 
 ### Maude
 
-[Maude](https://maude.cs.illinois.edu) explores the states of a design, up to a bound. The design is
-written in Maude's own language. It does not prove a property of an Elixir function for every
-input.
+[Maude](https://maude.cs.illinois.edu) uses equations and rewrite rules to model a
+system. A reachability query can tell you whether two transitions can leave the
+system in a forbidden state. With a depth limit, the answer covers only that depth.
+Applying the result to an Elixir implementation requires a separate argument that
+the code follows the model.
 
 ### Packages on Hex
 
@@ -60,13 +69,12 @@ runs.
 
 ## Comparison
 
-| Criterion | Sequent | Lynx | Maude | Runtime contracts |
-|-----------|---------|------|-------|-------------------|
-| Who finds the proof | tool | person | tool, up to a bound | no proof |
-| Target | functions, best when pure | most Elixir | designs | any function |
-| Holds for every input | yes | yes | within the bound | no |
-| Failing input shown | yes | no | trace | when it happens |
-| Install size | about 25 MB | about 3.7 GB here | tens of MB | none |
+| Question | Approach | Evidence |
+|----------|----------|----------|
+| Does a function keep its contract? | Sequent | A proof under the stated model, a failing call or an explanation of what remains open |
+| Can I write a proof about compiled Elixir in Lean? | Lynx | A proof checked by Lean |
+| Can a sequence of transitions reach a bad state? | Maude search | A path to that state or the outcome of the search within its scope |
+| Did this call meet its contract? | Runtime checks | The outcome of that call |
 
 ## The name
 

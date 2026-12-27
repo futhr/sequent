@@ -200,9 +200,23 @@ on `same_if` and inspect `open` functions yourself.
 Use comparisons to find regressions. In the [held-out study](docs/research/R.17-comparing-versions-held-out.md),
 Sequent proved only 2 of 115 edited functions `same` in commits with at most twelve edits.
 
+## Why use Sequent instead of Lynx?
+
+Choose Sequent if you want to check a pure function from its Elixir typespec
+or contract and get a failing call back when a patch breaks it. Sequent
+searches for the proof. Choose [Lynx](https://github.com/josevalim/lynx)
+if you want to write a theorem in Lean or explore how GenServer clients
+interleave. Lynx automates several of those concurrency checks.
+
+We [checked the same policy with Sequent, Lynx and Cedar](docs/research/R.22-verification-for-elixir-agents.md#a-policy-change-an-agent-can-review).
+When we let an approval override a pause, Sequent returned a failing Elixir
+call. Lynx left our Lean proof unfinished. Cedar found a request that
+distinguished the two sets of rules.
+
 ## How to evaluate Sequent
 
 - [Proof checks and trusted code](docs/specs/SQ.06-soundness-gates-and-trust.md#trusted-parts) explain what Ethos checks and where a modelling error could affect an answer.
+- [Verification for Elixir agents](docs/research/R.22-verification-for-elixir-agents.md) compares the tools and explains where a proof stops when a model supplies advice.
 - [Benchmarks](guides/benchmarks.md) show timings for each stage, including proof generation and checking. Run `mix bench` in this checkout to regenerate the page.
 
 ## Development

@@ -22,6 +22,7 @@ account for every price and percentage the contract allows.
 | Review a change | [Compare two versions](../guides/comparing-versions.md) | [Trace a comparison](#comparing-git-revisions) |
 | Inspect the evidence | [What a proof means](specs/SQ.01-scope-and-verdicts.md#what-a-proof-means) | [Follow a proof to Ethos](../notebooks/inside-a-proof.livemd) |
 | Review an agent's patch | [Protect a requirement](../guides/reviewing-agent-changes.md) | [Trace the review](#checking-a-reviewed-requirement) |
+| Check a policy that uses model advice | [Compare verification tools](research/R.22-verification-for-elixir-agents.md) | [Who can get a refund?](../notebooks/agent-decisions.livemd) |
 
 The [specs](specs/README.md) define the behaviour. The [research notes](research/README.md)
 record the experiments behind it. Check the [milestones](tasks/sequent-tasks.md)

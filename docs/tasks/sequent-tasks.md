@@ -208,11 +208,17 @@ the claim set. A second person checks a receipt on another machine and gets the 
 
 > Specs: SQ.10. A separate package.
 
+- [ ] Compare fixed candidate ordering with model ranking and generated hints.
+      Repeat accepted hints offline against the original claims.
+
 **Exit test:** hints close at least a quarter of the remaining unknowns, and a hostile provider never
 causes `proved`.
 
 ## M9 - Statistical estimates
 
 > Specs: SQ.11. The same package as M8.
+
+- [ ] Measure incorrect approvals, refusals and unavailable replies under a fixed
+      decision policy. Start a new series after a threshold or model change.
 
 **Exit test:** a statistician approved the rule, and simulations hold the promised error rate.

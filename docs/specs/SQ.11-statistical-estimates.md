@@ -6,17 +6,17 @@ sequent:
   status: draft
   priority: low
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["statistics", "llm-systems", "after-0.1"]
-  depends_on: ["SQ.01", "R.05"]
+  depends_on: ["SQ.01", "R.05", "R.22"]
 ---
 
 # SQ.11 - Statistical estimates
 
 ## Overview
 
-Some systems cannot be proved: an agent built on a language model, or an outside service. Repeated
-runs can still support a claim such as "fails in fewer than 1% of runs, at 95% confidence". That
+An agent can have a provable authorization rule and an uncertain error rate.
+Repeated runs can support a claim such as "fails in fewer than 1% of runs, at 95% confidence". That
 is another kind of evidence, and it has its own verdict. It starts after 0.1, in the same
 separate package as SQ.10.
 
@@ -63,6 +63,11 @@ statistician reviews it before any release. That is part of the exit test of M9.
 - **SQ11-R11** A changed fingerprint (model, prompt, tools, settings, retry rule) starts a new claim.
 - **SQ11-R12** Every estimate has an end date. After it the result is `undecided`.
 - **SQ11-R13** Earlier attempts at the same claim are shown.
+- **SQ11-R14** For a decision model, fix the label mapping, threshold, treatment of
+  abstentions and source of correct labels before sampling. Count one decision per
+  independent request, including its retries. Report false approvals, false refusals,
+  abstentions and lost requests separately. Changing the mapping, threshold or source
+  population starts a new claim.
 
 ## Testing strategy
 
@@ -73,7 +78,9 @@ statistician reviews it before any release. That is part of the exit test of M9.
 | SQ11-T3 | Simulated systems at the target rate pass in fewer than 5% of trials, checked after every run, also with several claims | not built, M9 | R6 R7 R8 |
 | SQ11-T4 | The numbers above, for both plans | not built, M9 | R7 R9 |
 | SQ11-T5 | A removed or edited ledger entry is detected; an old fingerprint, an ended estimate and an earlier attempt | not built, M9 | R10 R11 R12 R13 |
+| SQ11-T6 | Replay a labelled sample with retries, abstentions and lost requests. Change one threshold and require a new claim | not built, M9 | R14 |
 
 ## Sources
 
 - [R.05](../research/R.05-llm-assistance-and-statistics.md)
+- [R.22](../research/R.22-verification-for-elixir-agents.md#where-jev-fits)
