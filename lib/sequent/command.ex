@@ -1,16 +1,16 @@
 defmodule Sequent.Command do
   @moduledoc """
-  What `mix sequent` does, apart from being a Mix task.
+  Parses `mix sequent` arguments, runs checks and selects the exit code.
 
-  `run/2` returns the exit code and leaves the VM running, so it can be used from other tools.
+  `run/3` takes separate output and error callbacks and leaves the VM running.
   """
 
   alias Sequent.Against
   alias Sequent.Against.Changes
   alias Sequent.Answer
+  alias Sequent.Cache
   alias Sequent.Current
   alias Sequent.Index
-  alias Sequent.Kept
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Project
@@ -216,7 +216,7 @@ defmodule Sequent.Command do
       question = {:against, options[:runs], changes.edited}
       versions = for side <- [new, old], do: Enum.map(side, &Store.key/1)
 
-      Kept.all(store, {question, versions, Index.base(project.libraries)}, fn ->
+      Cache.all(store, {question, versions, Index.base(project.libraries)}, fn ->
         Project.with_peer(fn -> Peer.start(project.libraries, peer_options) end, fn peer ->
           settings = [peer: peer, store: store] ++ Keyword.take(options, [:runs, :jobs])
           Against.run(program, changes.edited, settings)

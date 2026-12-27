@@ -1,6 +1,6 @@
 defmodule Sequent.Index do
   @moduledoc """
-  What a module of the project can reach, so that it is known which answers a change can touch.
+  Tracks module dependencies and computes cache keys for incremental checks.
 
   A module reaches the modules that it names, and those that these name. Names in the code, in `@spec`s and in types all
   count, also inside constants. That is more than a module uses, so an answer may be looked for again without need. It is never

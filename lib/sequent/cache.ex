@@ -1,16 +1,14 @@
-defmodule Sequent.Kept do
+defmodule Sequent.Cache do
   @moduledoc """
-  Gives the answers of an earlier run where nothing can have changed, and has the others found.
+  Reuses answers whose dependencies haven't changed.
 
-  This happens twice. First for whole modules: `Sequent.Index` knows what a module can reach, and when all of that is the
-  same, so are its answers. Then for single functions in the modules that are left. There, everything that was read for an
-  answer is noted, see `Sequent.Reads`, and compared with what is there now.
+  `Sequent.Index` tracks the modules each check can reach. When one changes,
+  `Sequent.Reads` lets the sweep reuse individual results that depended only on
+  unchanged definitions. Moving a function updates the source lines in its report.
+  If the old lines can't be mapped unambiguously, Sequent repeats the check.
 
-  A function that was only moved is the same function. The lines in its answers are then corrected. If they cannot be told
-  apart, because two of them became one, the function is looked at again.
-
-  An answer with the verdict `:aborted` is never kept, because it says nothing about the code. The same goes for one that could have
-  been better if an engine had not been stopped by the clock.
+  Aborted checks are never cached. A timeout also prevents reuse of an unresolved
+  answer when the interrupted search might have found a proof.
   """
 
   alias Sequent.Answer
@@ -22,21 +20,26 @@ defmodule Sequent.Kept do
   alias Sequent.Reads
   alias Sequent.Store
 
-  @typedoc "What a check found out about each of some modules."
+  @typedoc "Results grouped by module."
   @type found :: %{module() => list()}
 
-  @doc """
-  What is known about some modules. `question` says what was asked, with every option that can change an answer.
+  @typep result :: {:ok, found()} | {:error, term()}
+  @typep check_modules :: ([module()] -> result())
 
-  `ask` gets the modules about which nothing is known, all at once, and answers for each of them. It is not called when there
-  are none. `known` is called before that with what is known.
+  @doc """
+  Reports cached answers to `known`, then calls `ask` once for all remaining modules.
+
+  Include every option that can affect a verdict in `question`. If every module has a
+  cached result, `ask` never runs.
   """
-  @spec run(Index.t(), Store.t() | nil, {term(), [module()]}, (found() -> term()), ([module()] ->
-                                                                                      {:ok,
-                                                                                       found()}
-                                                                                      | error)) ::
-          {:ok, found()} | error
-        when error: {:error, term()}
+  @spec run(
+          Index.t(),
+          Store.t() | nil,
+          {term(), [module()]},
+          (found() -> term()),
+          check_modules()
+        ) ::
+          result()
   def run(index, store, {question, modules}, known, ask) do
     keys = Map.new(modules, &{&1, Index.key(index, &1, question)})
 

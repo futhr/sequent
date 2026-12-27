@@ -1,14 +1,14 @@
 defmodule Sequent.Current do
   @moduledoc """
-  The current version of a project, with what earlier runs found out about it.
+  Opens the current build and its cached results for a check.
 
-  The command and `Sequent.ExUnit` both ask here, so they give the same answers and share what is kept.
+  The Mix task and `Sequent.ExUnit` share this path so they can reuse each other's answers.
   """
 
   alias Sequent.Answer
+  alias Sequent.Cache
   alias Sequent.Check
   alias Sequent.Index
-  alias Sequent.Kept
   alias Sequent.Message
   alias Sequent.Modelled
   alias Sequent.Peer
@@ -163,7 +163,7 @@ defmodule Sequent.Current do
     keys = Enum.map(modules, &Index.key(current.index, &1, :modelled))
     question = {:modelled, current.options[:runs], entries, keys}
 
-    Kept.all(current.store, question, fn ->
+    Cache.all(current.store, question, fn ->
       with_code(current, [], &Modelled.compare(current.program, entries, &1))
     end)
   end
@@ -190,7 +190,7 @@ defmodule Sequent.Current do
     end
 
     with {:ok, found} <-
-           Kept.run(current.index, current.store, {:unhandled, modules}, fn _ -> :ok end, ask) do
+           Cache.run(current.index, current.store, {:unhandled, modules}, fn _ -> :ok end, ask) do
       places = found |> Map.values() |> Enum.concat()
       {:ok, Enum.sort_by(places, &{&1.file, &1.line, &1.function})}
     end
@@ -221,7 +221,7 @@ defmodule Sequent.Current do
       with_code(current, extra, &(ask.(missing, &1) |> by_module(missing)))
     end
 
-    Kept.run(
+    Cache.run(
       current.index,
       current.store,
       {{kind, current.options[:runs]}, modules},
@@ -273,7 +273,7 @@ defmodule Sequent.Current do
     ask = fn missing -> {:ok, Map.new(missing, &{&1, Check.unchecked(current.program, [&1])})} end
 
     with {:ok, found} <-
-           Kept.run(index, current.store, {:unchecked, callers}, fn _ -> :ok end, ask) do
+           Cache.run(index, current.store, {:unchecked, callers}, fn _ -> :ok end, ask) do
       calls = found |> Enum.sort() |> Enum.flat_map(&elem(&1, 1))
       {:ok, Enum.filter(calls, fn {_, {module, _, _}} -> module in modules end)}
     end

@@ -1,9 +1,9 @@
-defmodule Sequent.KeptTest do
+defmodule Sequent.CacheTest do
   use ExUnit.Case, async: true
 
+  alias Sequent.Cache
   alias Sequent.Check
   alias Sequent.Index
-  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Store
 
@@ -133,7 +133,7 @@ defmodule Sequent.KeptTest do
        end)}
     end
 
-    {:ok, found} = Kept.run(index, store, {question, written}, fn _ -> :ok end, ask)
+    {:ok, found} = Cache.run(index, store, {question, written}, fn _ -> :ok end, ask)
 
     asked =
       receive do
@@ -246,12 +246,12 @@ defmodule Sequent.KeptTest do
 
     for _ <- 1..2 do
       assert {:ok, %{Stall.Alone => [^answer]}} =
-               Kept.run(index, store, {:check, [Stall.Alone]}, &send(self(), {:known, &1}), ask)
+               Cache.run(index, store, {:check, [Stall.Alone]}, &send(self(), {:known, &1}), ask)
 
       assert_received {:known, known} when known == %{}
     end
 
-    assert Kept.run(index, store, {:check, [Stall.Alone]}, & &1, fn _ -> {:error, :why} end) ==
+    assert Cache.run(index, store, {:check, [Stall.Alone]}, & &1, fn _ -> {:error, :why} end) ==
              {:error, :why}
   end
 end

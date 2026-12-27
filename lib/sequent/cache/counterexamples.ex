@@ -1,17 +1,16 @@
-defmodule Sequent.Earlier do
+defmodule Sequent.Cache.Counterexamples do
   @moduledoc """
-  Remembers the arguments with which a claim failed, and tries them first in the next run.
+  Saves failing inputs so the next run can try them first.
 
-  Random arguments depend on the code, because the numbers in it are used. So after an edit, a failure could be missed that was there
-  before. With this, whoever repairs a function sees whether the repair works for the very call that was shown.
-
-  The arguments are only tried. Whether they still fit the `@spec`, pass `@requires` and fail is seen by running the code.
+  Editing a literal can change which inputs the generator picks. Replaying a previous
+  failure lets you test the fix against the exact call from the report. The call still
+  has to satisfy the current typespec and preconditions before it can refute a claim.
   """
 
   alias Sequent.Answer
   alias Sequent.Store
 
-  @doc "The arguments with which these claims failed in the last run in which they did."
+  @doc "Returns the most recent failing arguments for each claim, without duplicates."
   @spec inputs(Store.t() | nil, [Answer.claim()]) :: [[term()]]
   def inputs(store, claims) do
     for claim <- claims,
@@ -20,7 +19,7 @@ defmodule Sequent.Earlier do
         do: arguments
   end
 
-  @doc "Keeps the arguments of an example. A function among them is not kept, because it belongs to the code that made it."
+  @doc "Saves a failing input unless it contains a function tied to the previous build."
   @spec keep(Store.t() | nil, Answer.claim(), Answer.example()) :: :ok
   def keep(store, claim, %{arguments: arguments}) do
     if function?(arguments), do: :ok, else: Store.put_term(store, key(claim), arguments)

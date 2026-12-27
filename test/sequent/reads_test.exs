@@ -16,10 +16,16 @@ defmodule Sequent.ReadsTest do
     assert notes == %{{:file, Outside, nil} => true}
   end
 
-  test "whoever catches something has looked at the same things" do
+  test "a thrown value transfers the inner reads to the enclosing collection" do
     {_, notes} =
       Reads.collect(fn ->
-        catch_throw(Reads.collect(fn -> Reads.note(:ran) && throw(:out) end))
+        assert :out ==
+                 catch_throw(
+                   Reads.collect(fn ->
+                     Reads.note(:ran)
+                     throw(:out)
+                   end)
+                 )
       end)
 
     assert notes == %{ran: true}

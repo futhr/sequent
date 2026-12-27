@@ -1,6 +1,6 @@
 defmodule Sequent.Unhandled do
   @moduledoc """
-  Finds calls whose caller has no clause for something that can come back, and errors that get lost.
+  Detects return values that callers fail to match and error reasons they discard.
 
   `Sequent.Results` finds the places by looking at the code alone. Here the engine is asked about each of them: can this result
   arrive there at all, for arguments that the caller can get? What it can rule out is dropped.
@@ -9,11 +9,11 @@ defmodule Sequent.Unhandled do
   what comes back may depend on something that is not understood. So it is a list to read, and it does not change the exit code.
   """
 
+  alias Sequent.Cache
   alias Sequent.Claim
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
   alias Sequent.Eval.Pattern
-  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Results
   alias Sequent.State
@@ -49,7 +49,7 @@ defmodule Sequent.Unhandled do
   @doc """
   Looks at all functions of some modules, private ones included. Code that a macro of another module wrote is left out.
 
-  Options are those of `Sequent.Kept.each/4`.
+  Options are those of `Sequent.Cache.each/4`.
   """
   @spec find(Program.t(), [module()], keyword()) :: {:ok, [t()]} | {:error, term()}
   def find(program, modules, opts \\ []) do
@@ -67,7 +67,7 @@ defmodule Sequent.Unhandled do
       ask: &possible(program, &1, &2)
     }
 
-    with {:ok, answers} <- Kept.each(program, {:unhandled, functions}, opts, work) do
+    with {:ok, answers} <- Cache.each(program, {:unhandled, functions}, opts, work) do
       {:ok, functions |> Enum.zip(answers) |> Enum.flat_map(&places(program, &1))}
     end
   end

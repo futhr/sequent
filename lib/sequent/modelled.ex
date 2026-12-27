@@ -1,6 +1,6 @@
 defmodule Sequent.Modelled do
   @moduledoc """
-  Functions for which a project has written a model, and whether the two agree.
+  Compares project functions with their models on the same inputs.
 
   Some functions cannot be read: they are written in C, or they do something that Sequent does not know. `.sequent.exs` can name
   another function that says what such a one gives:
@@ -21,7 +21,7 @@ defmodule Sequent.Modelled do
   """
 
   alias Sequent.Answer
-  alias Sequent.Kept
+  alias Sequent.Cache
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Purity
@@ -77,7 +77,7 @@ defmodule Sequent.Modelled do
       end
     }
 
-    Kept.each(program, {{:modelled, opts[:runs]}, pairs}, opts, work)
+    Cache.each(program, {{:modelled, opts[:runs]}, pairs}, opts, work)
   end
 
   defp id({module, name, arity}), do: {:new, module, name, arity}

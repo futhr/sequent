@@ -1,6 +1,6 @@
 defmodule Sequent.Termination do
   @moduledoc """
-  Finds out which functions return for all arguments that their `@spec` allows.
+  Checks whether each function returns on all inputs allowed by its typespec.
 
   A call that is not followed may run forever. An answer that rests on such a call says so. Here that is settled where it
   can be: a function returns if every call that it makes returns, and if the calls that it makes to itself get smaller by
@@ -25,12 +25,12 @@ defmodule Sequent.Termination do
   """
 
   alias Sequent.Answer
+  alias Sequent.Cache
   alias Sequent.Claim
   alias Sequent.Contract
   alias Sequent.Engine.Session
   alias Sequent.Eval.Call
   alias Sequent.Eval.Handed
-  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Specs
   alias Sequent.State
@@ -87,7 +87,7 @@ defmodule Sequent.Termination do
 
       work = %{before: fn _ -> :ok end, known: & &1, ask: ask}
 
-      with {:ok, results} <- Kept.each(program, {{:returns, trusts}, missing}, opts, work) do
+      with {:ok, results} <- Cache.each(program, {{:returns, trusts}, missing}, opts, work) do
         next = for %{ends: ends} <- results, function <- ends, do: function
         known = missing |> Enum.zip(results) |> Map.new() |> Map.merge(known)
         collect(program, next, known, opts)

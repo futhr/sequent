@@ -1,16 +1,12 @@
 defmodule Sequent.Store do
   @moduledoc """
-  Remembers what the engine and the checker said, from one run to the next.
+  Persists solver responses and checked results between runs.
 
-  Most of the time of a check goes into questions. A question is a text, and it holds everything that the answer depends on:
-  the code that was read, what is assumed, and the claim. So an answer is found again by a digest of the whole text, together
-  with the limits that it was asked with. Nothing decides whether some change matters. If one letter of the question is
-  different, it is a different question.
+  The question text and step limit identify a solver response. The file also records
+  the engine builds, proof rules and code that handled the response. A mismatch or
+  an unreadable file starts a fresh store. Old entries expire after 50 unused rounds.
 
-  On top of that, whole answers are kept for modules about which nothing can have changed, see `Sequent.Kept`.
-
-  A store belongs to one combination of engine, checker, rules and of the code here that talks to them. With any other one it
-  starts empty. The same happens when the file is damaged. Answers that no run asked for in a long time are dropped.
+  `Sequent.Cache` decides when a module or function can reuse a previous result.
   """
 
   alias Sequent.Engine

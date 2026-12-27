@@ -1,8 +1,8 @@
-defmodule Sequent.EarlierTest do
+defmodule Sequent.Cache.CounterexamplesTest do
   use ExUnit.Case, async: true
 
+  alias Sequent.Cache.Counterexamples
   alias Sequent.Check
-  alias Sequent.Earlier
   alias Sequent.Program
   alias Sequent.Store
   alias Sequent.Test.Versions
@@ -57,13 +57,18 @@ defmodule Sequent.EarlierTest do
     claims = for name <- [:one, :two, :three], do: {:never_raises, {Some, name, 1}}
     [one, two, three] = claims
 
-    assert Earlier.keep(store, one, %{arguments: [%{a: {1, fn -> 1 end}}], outcome: :limit}) ==
+    assert Counterexamples.keep(store, one, %{
+             arguments: [%{a: {1, fn -> 1 end}}],
+             outcome: :limit
+           }) ==
              :ok
 
-    assert Earlier.keep(store, two, %{arguments: [1..2, "a" | [nil]], outcome: :limit}) == :ok
-    assert Earlier.inputs(store, claims) == [[1..2, "a", nil]]
-    assert Earlier.inputs(store, [one, three]) == []
-    assert Earlier.inputs(nil, claims) == []
-    assert Earlier.keep(nil, one, %{arguments: [1], outcome: :limit}) == :ok
+    assert Counterexamples.keep(store, two, %{arguments: [1..2, "a" | [nil]], outcome: :limit}) ==
+             :ok
+
+    assert Counterexamples.inputs(store, claims) == [[1..2, "a", nil]]
+    assert Counterexamples.inputs(store, [one, three]) == []
+    assert Counterexamples.inputs(nil, claims) == []
+    assert Counterexamples.keep(nil, one, %{arguments: [1], outcome: :limit}) == :ok
   end
 end

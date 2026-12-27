@@ -1,27 +1,23 @@
 defmodule Sequent.Sweep do
   @moduledoc """
-  Asks what holds with nothing written.
+  Checks public functions against their typespecs.
 
-  For each public function with a `@spec` there are two claims:
-
-    * it never raises, for all arguments that fit the `@spec`;
-    * what it returns fits the `@spec`.
-
-  Each function is first run with random arguments. A failure that is found this way is real, and is shown with the
-  arguments. Then its code is read, and the engine is asked. When a claim stays open, the engine often knows arguments with
-  which it could fail. Those are run too, see `Sequent.Candidate`.
+  For each function, the sweep checks whether allowed arguments can cause an
+  unexpected exception and whether each return value fits the declared type.
+  It tries random arguments first. If the proof stays open, `Sequent.Candidate`
+  can suggest further inputs to try on the VM.
   """
 
   alias Sequent.Answer
+  alias Sequent.Cache
+  alias Sequent.Cache.Counterexamples
   alias Sequent.Candidate
   alias Sequent.Claim
   alias Sequent.Contract
-  alias Sequent.Earlier
   alias Sequent.Engine.Session
   alias Sequent.Errors
   alias Sequent.Eval.Call
   alias Sequent.Eval.Handed
-  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Specs
   alias Sequent.State
@@ -132,7 +128,7 @@ defmodule Sequent.Sweep do
       end
     }
 
-    with {:ok, answers} <- Kept.each(program, {{:sweep, opts[:runs]}, functions}, opts, work),
+    with {:ok, answers} <- Cache.each(program, {{:sweep, opts[:runs]}, functions}, opts, work),
          do: {:ok, Enum.concat(answers)}
   end
 
@@ -172,7 +168,7 @@ defmodule Sequent.Sweep do
       ask: &keeps_spec(program, &1, &2, opts)
     }
 
-    with {:ok, answers} <- Kept.each(program, {{:keeps_spec, opts[:runs]}, missing}, opts, work) do
+    with {:ok, answers} <- Cache.each(program, {{:keeps_spec, opts[:runs]}, missing}, opts, work) do
       for {id, answer} <- Enum.zip(missing, answers), do: Program.put(program, key.(id), answer)
       {:ok, Map.new(ids, &{&1, program |> Program.recall(key.(&1)) |> elem(1)})}
     end
@@ -248,7 +244,7 @@ defmodule Sequent.Sweep do
       end
 
     for %{verdict: :refuted} = answer <- answers,
-        do: Earlier.keep(session.store, answer.claim, answer.example)
+        do: Counterexamples.keep(session.store, answer.claim, answer.example)
 
     {answers, session}
   end
@@ -545,7 +541,7 @@ defmodule Sequent.Sweep do
         {%{runs: nil, wrong: wrong}, session}
 
       trial ->
-        earlier = Earlier.inputs(session.store, Enum.map(@claims, &claim(&1, function)))
+        earlier = Counterexamples.inputs(session.store, Enum.map(@claims, &claim(&1, function)))
         trial = Trial.first(program, trial, earlier)
         {trial, session} = enough(program, function, signature, trial, session)
 

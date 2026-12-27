@@ -1,9 +1,9 @@
 defmodule Sequent.Rows do
   @moduledoc """
-  Takes a module apart into rows, one for each thing that an answer can depend on, with a digest of each.
+  Computes a digest and source locations for each definition in a compiled module.
 
-  Two rows have the same digest when they differ in nothing but positions. The lines are kept beside it, in the order in which
-  they stand in the code. So a function that was only moved is recognised, and it is known where each line of it went.
+  Digests ignore positions. Keeping line numbers separately lets the cache update
+  a report when a function moves without changing its behaviour.
   """
 
   alias Sequent.Contract

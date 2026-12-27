@@ -1,8 +1,8 @@
-defmodule Sequent.KeptEachTest do
+defmodule Sequent.Cache.FunctionTest do
   use ExUnit.Case, async: true
 
+  alias Sequent.Cache
   alias Sequent.Index
-  alias Sequent.Kept
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Store
@@ -144,7 +144,7 @@ defmodule Sequent.KeptEachTest do
       end
     }
 
-    {:ok, answers} = Kept.each(program, {:sweep, functions}, opts, work)
+    {:ok, answers} = Cache.each(program, {:sweep, functions}, opts, work)
     {answers, asked([])}
   end
 

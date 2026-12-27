@@ -1,15 +1,15 @@
 defmodule Sequent.Laws do
   @moduledoc """
-  Answers the claims that a developer wrote: laws, and what functions ensure.
+  Checks laws and postconditions declared with `use Sequent`.
 
   A proof may lean on two things about functions of the project: that they keep their `@spec`, and that they return. Both
   are settled afterwards, by `Sequent.Specs` and `Sequent.Termination`. What cannot be settled is named in the answer.
   """
 
   alias Sequent.Answer
+  alias Sequent.Cache.Counterexamples
   alias Sequent.Claim
   alias Sequent.Contract
-  alias Sequent.Earlier
   alias Sequent.Engine
   alias Sequent.Engine.Session
   alias Sequent.Facts
@@ -100,7 +100,7 @@ defmodule Sequent.Laws do
       {results, session} = with_result(program, goals, {results, runs}, session)
 
       for {:refuted, example} <- results,
-          do: Earlier.keep(session.store, hd(goals).claim, example)
+          do: Counterexamples.keep(session.store, hd(goals).claim, example)
 
       claim = %{goals: goals, results: results, runs: runs, trouble: session.trouble}
       {Map.merge(hints, claim), session}
@@ -202,7 +202,9 @@ defmodule Sequent.Laws do
                 Keyword.get(opts, :runs, Trial.default_runs()),
                 opts[:peer]
               ),
-            do: {goal, Trial.first(program, trial, Earlier.inputs(session.store, [goal.claim]))}
+            do:
+              {goal,
+               Trial.first(program, trial, Counterexamples.inputs(session.store, [goal.claim]))}
 
       {trials, session} = enough(program, trials, session)
       counts = for {_, trial} <- trials, do: Trial.counts(trial)

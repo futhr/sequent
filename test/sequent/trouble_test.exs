@@ -8,11 +8,11 @@ defmodule Sequent.TroubleTest do
   alias Sequent.Against
   alias Sequent.Against.Changes
   alias Sequent.Answer
+  alias Sequent.Cache
   alias Sequent.Check
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Session
   alias Sequent.Index
-  alias Sequent.Kept
   alias Sequent.Program
   alias Sequent.Report
   alias Sequent.Store
@@ -158,13 +158,13 @@ defmodule Sequent.TroubleTest do
     again = [aborted: false, aborted: true, proved_if: true, unknown: true]
 
     for expected <- [Enum.sort(items), again] do
-      {:ok, _} = Kept.each(program, {:test, items}, [store: store, jobs: 2], work)
+      {:ok, _} = Cache.each(program, {:test, items}, [store: store, jobs: 2], work)
       assert asked([]) == expected
     end
 
     # The same for questions about everything at once. There, the store counts.
     for {verdict, disturbed?} = item <- items, round <- [1, 2] do
-      Kept.all(store, {:all, item}, fn ->
+      Cache.all(store, {:all, item}, fn ->
         if disturbed?, do: Store.disturb(store)
         send(test, {:asked, verdict, disturbed?})
         {:ok, [%Answer{claim: {:law, {Meter, :more, 1}}, verdict: verdict}]}

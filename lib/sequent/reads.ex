@@ -1,13 +1,10 @@
 defmodule Sequent.Reads do
   @moduledoc """
-  Notes what was looked at while an answer was found.
+  Records the dependencies of an individual check for `Sequent.Cache`.
 
-  An answer about a function depends on what was read for it, and on nothing else: the code of some functions, some `@spec`s
-  and types, and some things that are not there. `Sequent.Program` notes each of them here when it is asked for it. When all
-  of them are the same in a later run, the answer is too. `Sequent.Kept` uses that.
-
-  The notes belong to the process that looks for the answer. Any part of the search can ask the program for something, also in
-  code that was handed to it, so the notes do not travel as an argument.
+  `Sequent.Program` records lookups of code, typespecs and types, including failed
+  lookups. Adding a previously missing definition can change a result. Each worker
+  collects its own reads, including those made by callbacks during the search.
   """
 
   @typedoc """
