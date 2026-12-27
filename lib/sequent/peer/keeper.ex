@@ -1,11 +1,10 @@
 defmodule Sequent.Peer.Keeper do
   @moduledoc """
-  Holds the second VM, and replaces it when code of the project has blocked it.
+  Replaces the worker VM when a call stalls.
 
-  One call that is busy in native code and cannot be stopped is enough: that VM soon answers nobody. Several checks use it at the same
-  time, and from outside nobody can see whose call it was. So a new VM is started, and each check does its work once more, now one
-  after the other and alone. Whoever blocks the VM while it is alone was it. Its calls then count as stopped, and one more VM is
-  started for the others.
+  A native call can block the VM while several checks share it. The keeper retries
+  the checks one at a time in a fresh VM to identify the stalled call. It records
+  that call as stopped and starts another VM for the remaining work.
   """
 
   use GenServer

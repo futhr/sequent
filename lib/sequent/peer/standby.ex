@@ -1,23 +1,24 @@
-defmodule Sequent.Spare do
+defmodule Sequent.Peer.Standby do
   @moduledoc """
-  Keeps a second VM ready, so that nobody waits for its start.
+  Prepares a fresh VM for the next check in watch mode.
 
-  Each one is used once. When it is taken, the next one starts. So code from an earlier check is never there in a later one.
+  Each VM serves one check. As soon as a caller takes it, the server starts another
+  so later checks can't see modules loaded by the previous run.
   """
 
   use GenServer
 
   alias Sequent.Peer
 
-  @doc "Starts keeping one ready. `paths` are the folders with compiled code that it can use."
+  @doc "Starts a standby VM with the compiled modules on `paths`."
   @spec start_link([Path.t()]) :: GenServer.on_start()
   def start_link(paths), do: GenServer.start_link(__MODULE__, paths)
 
-  @doc "Gives the VM that is ready, or waits for it. Whoever takes it has to stop it."
+  @doc "Waits for the VM and transfers responsibility for stopping it to the caller."
   @spec take(pid()) :: {:ok, Peer.t()} | {:error, term()}
   def take(spare), do: GenServer.call(spare, :take, :infinity)
 
-  @doc "Stops, together with the VM that nobody took."
+  @doc "Stops the server and any VM still on standby."
   @spec stop(pid()) :: :ok
   def stop(spare), do: GenServer.stop(spare, :normal, :infinity)
 

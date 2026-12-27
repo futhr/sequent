@@ -12,13 +12,13 @@ defmodule Sequent.Command do
   alias Sequent.Current
   alias Sequent.Index
   alias Sequent.Peer
+  alias Sequent.Peer.Standby
   alias Sequent.Program
   alias Sequent.Project
   alias Sequent.Reader
   alias Sequent.Report
   alias Sequent.Revision
   alias Sequent.Settings
-  alias Sequent.Spare
   alias Sequent.Store
   alias Sequent.Trial
   alias Sequent.Watch
@@ -428,13 +428,13 @@ defmodule Sequent.Command do
   defp watch(project, asked) do
     # What was saved while the project was compiled for the first time is seen now, and compiled below.
     seen = Watch.look(watched(project))
-    {:ok, spare} = Spare.start_link(Current.paths(project))
+    {:ok, spare} = Standby.start_link(Current.paths(project))
 
     try do
       asked = put_in(asked.options[:spare], spare)
       watch(project, asked, seen, [], %{})
     after
-      Spare.stop(spare)
+      Standby.stop(spare)
     end
   end
 

@@ -12,12 +12,12 @@ defmodule Sequent.Current do
   alias Sequent.Message
   alias Sequent.Modelled
   alias Sequent.Peer
+  alias Sequent.Peer.Standby
   alias Sequent.Program
   alias Sequent.Project
   alias Sequent.Reader
   alias Sequent.Revision
   alias Sequent.Settings
-  alias Sequent.Spare
   alias Sequent.Specs
   alias Sequent.Store
   alias Sequent.Sweep
@@ -43,7 +43,7 @@ defmodule Sequent.Current do
   Reads the project for as long as a function runs.
 
   Options: `:runs` and `:jobs`, as for the command, `:models`, as in `Sequent.Settings`, and `:fresh`. With `fresh: true` nothing from earlier runs is used, and
-  nothing is kept. `:spare` is a `Sequent.Spare` from which the second VM is taken.
+  nothing is kept. `:spare` is a `Sequent.Peer.Standby` from which the second VM is taken.
   """
   @spec open(Project.t(), keyword(), (t() -> result)) :: result when result: term()
   def open(project, options, fun) do
@@ -234,7 +234,7 @@ defmodule Sequent.Current do
   defp with_code(current, extra, fun) do
     start = fn ->
       if spare = current.options[:spare],
-        do: Spare.take(spare),
+        do: Standby.take(spare),
         else: Peer.start(paths(current.project))
     end
 
