@@ -188,7 +188,8 @@ defmodule Sequent.Revision do
   # -- Compiling ---------------------------------------------------------------------------------
 
   defp build(project, commit, folder, kept, limit) do
-    work = Path.join(folder, "work-#{System.pid()}-#{System.unique_integer([:positive])}")
+    # What a killed run has left in a folder must not get into this one.
+    work = Path.join(folder, "work-#{Command.unused_name()}")
     File.mkdir_p!(work)
 
     try do
@@ -358,7 +359,10 @@ defmodule Sequent.Revision do
     now = System.os_time(:second)
 
     abandoned =
-      for {name, at} <- entries, name =~ ~r/^work-\d+-\d+$/, now - at > @abandoned, do: {name, at}
+      for {name, at} <- entries,
+          name =~ ~r/^work-[0-9a-f-]+$/,
+          now - at > @abandoned,
+          do: {name, at}
 
     for {name, _} <- old ++ abandoned, do: File.rm_rf!(Path.join(folder, name))
     :ok

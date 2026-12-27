@@ -82,6 +82,14 @@ defmodule Sequent.Engine.Command do
   @spec temporary() :: Path.t()
   def temporary, do: once({:temporary, System.get_env("TMPDIR")}, &System.tmp_dir!/0)
 
+  @doc """
+  A name for something temporary that no other run has used.
+
+  A run that was killed leaves its files behind, and the system gives the number of its process to a later one. So this is random.
+  """
+  @spec unused_name() :: String.t()
+  def unused_name, do: Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
+
   @doc "The value of a function that gives the same one for as long as the VM runs. It is called once for each key."
   @spec once(term(), (-> value)) :: value when value: term()
   def once(key, fun) do

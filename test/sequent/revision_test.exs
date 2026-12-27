@@ -100,7 +100,12 @@ defmodule Sequent.RevisionTest do
       File.touch!(path, 1_700_000_000 + number)
     end
 
-    for {name, age} <- [{"work-1-1", 7200}, {"work-2-1", 10}, {"notes", 90_000}] do
+    for {name, age} <- [
+          {"work-1-1", 7200},
+          {"work-0a4f", 7200},
+          {"work-2-1", 10},
+          {"notes", 90_000}
+        ] do
       File.mkdir_p!(Path.join(against, name))
       File.touch!(Path.join(against, name), System.os_time(:second) - age)
     end

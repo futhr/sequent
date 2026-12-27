@@ -192,8 +192,7 @@ defmodule Sequent.Engine.Certificate do
   end
 
   defp in_folder(fun) do
-    name = "sequent-#{System.pid()}-#{System.unique_integer([:positive])}"
-    folder = Path.join(Command.temporary(), name)
+    folder = Path.join(Command.temporary(), "sequent-#{Command.unused_name()}")
     File.mkdir!(folder)
     File.chmod!(folder, 0o700)
 

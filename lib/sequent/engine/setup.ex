@@ -8,6 +8,7 @@ defmodule Sequent.Engine.Setup do
   """
 
   alias Sequent.Engine
+  alias Sequent.Engine.Command
   alias Sequent.Engine.Pinned
   alias Sequent.Engine.Session
   alias Sequent.Message
@@ -114,7 +115,7 @@ defmodule Sequent.Engine.Setup do
   # Written under another name first, so that a half-written file never looks installed.
   defp store(bytes, path) do
     File.mkdir_p!(Path.dirname(path))
-    temporary = "#{path}.#{System.unique_integer([:positive])}"
+    temporary = "#{path}.#{Command.unused_name()}"
     File.write!(temporary, bytes)
     File.chmod!(temporary, 0o755)
     File.rename!(temporary, path)
