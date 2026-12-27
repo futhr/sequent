@@ -1,8 +1,9 @@
 # Specs
 
-The specs are contracts for the implementation. Each one is a draft until its milestone in the
-[task list](../tasks/sequent-tasks.md) is done. A draft describes what will be built, not what
-exists.
+Use the status at the top of each spec to distinguish implemented requirements from
+planned work. In HexDocs, each page shows the status and last update below its title.
+The source file keeps the full metadata for tooling. See the [task list](../tasks/sequent-tasks.md)
+for progress on each milestone.
 
 | Spec | Defines | Milestone |
 |------|---------|-----------|

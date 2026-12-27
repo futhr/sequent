@@ -67,7 +67,10 @@ defmodule Sequent.MixProject do
   end
 
   defp docs do
+    Code.require_file("bin/doc_markdown.exs", __DIR__)
+
     [
+      markdown_processor: Sequent.DocMarkdown,
       main: "readme",
       formatters: ["html"],
       extras:
@@ -78,6 +81,19 @@ defmodule Sequent.MixProject do
           documents("docs/research", "Research notes") ++
           ["docs/tasks/sequent-tasks.md": [title: "Tasks"]] ++
           ["CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", LICENSE: [title: "License"]],
+      groups_for_modules: [
+        "Writing checks": [Sequent, Sequent.ExUnit],
+        "Comparing revisions": ~r/^Sequent\.(Against|Identity|Longhand|Revision)\b/,
+        "Contracts and claims":
+          ~r/^Sequent\.(Check|Claim|Contract|Goal|Laws|Modelled|Sweep|Twin)\b/,
+        "Reading code": ~r/^Sequent\.(Calls|Library|Program|Protocols|Purity|Reader|Returning)\b/,
+        "Symbolic evaluation": ~r/^Sequent\.(Eval|Errors|Models|Primitives|State|Types|Value)\b/,
+        "Proof search": ~r/^Sequent\.(Facts|Induction|Short|Specs|Termination)\b/,
+        "Solver and certificates": ~r/^Sequent\.(Engine|Problem|Term)\b/,
+        "Running examples": ~r/^Sequent\.(Candidate|Generate|Peer|Runner|Shapes|Size|Trial)\b/,
+        "Incremental checks": ~r/^Sequent\.(Cache|Index|Reads|Rows|Store|Watch)\b/,
+        "Project and reports": ~r/^Sequent\./
+      ],
       groups_for_extras: [
         Guides: ~r/guides/,
         Livebooks: ~r"^notebooks/",
