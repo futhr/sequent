@@ -25,6 +25,14 @@ defmodule Sequent.PackageTest do
     assert Mix.Project.config()[:aliases][:"test.cover"] == ["coveralls.cobertura"]
   end
 
+  test "SQ01-R14 HexDocs omits fixtures compiled in the test environment" do
+    include? = Mix.Project.config()[:docs].()[:filter_modules]
+    assert include?.(Sequent, %{})
+    assert include?.(Mix.Tasks.Sequent, %{})
+    refute include?.(Sequent.Test.Laws, %{})
+    refute include?.(Sequent.Test.Language.Point, %{})
+  end
+
   test "SQ01-R14 the package and docs point to the source for this version" do
     config = Mix.Project.config()
     repo = "https://github.com/futhr/sequent"

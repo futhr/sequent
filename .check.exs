@@ -12,6 +12,7 @@
     {:docs_check, command: "elixir bin/check-docs.exs"},
     {:ex_doc, command: "mix docs --warnings-as-errors"},
     {:ex_unit, command: "mix test.cover"},
-    {:dialyzer, command: "mix dialyzer"}
+    # The test build includes functions with deliberately false typespecs.
+    {:dialyzer, command: "mix dialyzer", env: %{"MIX_ENV" => "dev"}}
   ]
 ]

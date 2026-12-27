@@ -39,7 +39,7 @@ A program that writes code knows nothing. It writes `max([], false) ++ -0.0`, an
 
 ## What was built
 
-**Claims.** `Sequent.Test.RandomCode` writes an expression with two variables: numbers, texts, lists, tuples, maps, `case`, `with`, `try`,
+**Claims.** The generator in `test/support/random_code.ex` writes an expression with two variables using numbers, texts, lists, tuples, maps, `case`, `with`, `try`,
 comprehensions, anonymous functions and calls of small helpers. Then it makes a copy and changes one thing in it. The claim is that both are equal.
 About half of these claims are false, and nearly all false ones are nearly true. That is what makes them useful: two unrelated
 expressions differ at first sight, and refuting them teaches nothing.

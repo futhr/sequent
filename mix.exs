@@ -105,6 +105,9 @@ defmodule Sequent.MixProject do
       source_ref: @source_ref,
       main: "readme",
       formatters: ["html"],
+      filter_modules: fn module, _metadata ->
+        not String.starts_with?(Atom.to_string(module), "Elixir.Sequent.Test.")
+      end,
       extras:
         ["README.md": [title: "Overview"]] ++
           Enum.map(@guides, &"guides/#{&1}.md") ++

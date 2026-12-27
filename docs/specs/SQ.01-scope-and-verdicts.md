@@ -128,12 +128,15 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   its development dependencies or its documentation sources.
 - **SQ01-R12** The coverage check must fail below 90% and produce a report that CI can send to
   Codecov. Exclude test support and commands tested in separate VMs. The local check needs no upload.
+  Run Dialyzer on the library even when CI sets `MIX_ENV=test`. Only the test suite should
+  exercise the deliberately invalid typespecs in `test/support`.
 - **SQ01-R13** `mix release --dry-run` must preview a release without changing tracked files, commits
   or tags. The first release preserves the existing changelog and drops the development suffix.
   Later releases use GitOps and Conventional Commits. A release must start from a clean checkout
   and only create a local commit and an annotated `vVERSION` tag. The maintainer controls publication.
 - **SQ01-R14** Hex and HexDocs link to the project's source, issues and changelog. Source links
-  use `main` for development builds and the matching version tag for releases.
+  use `main` for development builds and the matching version tag for releases. HexDocs must
+  omit the `Sequent.Test` fixtures even when built with `MIX_ENV=test`.
 - **SQ01-R15** The publish workflow accepts only a version tag matching the stable Mix version.
   Run the release checks before publishing the archive and docs. Only the publish step needs
   the Hex API key.
@@ -312,9 +315,9 @@ The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.
 | SQ01-T8 | The built package lists no runtime dependency and no application module | `package_test.exs` | R9 |
 | SQ01-T9 | The version check refuses an old Elixir, an old OTP and an unknown system | `command_test.exs` `engine/setup_test.exs` | R10 |
 | SQ01-T10 | Compile the package file list in an empty directory with `MIX_ENV=prod` | `package_test.exs` | R11 |
-| SQ01-T11 | Check the coverage threshold and produce a Cobertura report in CI | `package_test.exs` `ci.yml` | R12 |
+| SQ01-T11 | Check the coverage threshold, produce a Cobertura report and analyse the library with Dialyzer in CI | `package_test.exs` `ci.yml` | R12 |
 | SQ01-T12 | Preview a release, reject a dirty checkout and check the first release and a later patch in a temporary Git repository | `release_test.exs` | R13 |
-| SQ01-T13 | Check the Hex links and the source revision used by ExDoc | `package_test.exs` | R14 |
+| SQ01-T13 | Check the Hex links, the source revision and which modules ExDoc includes | `package_test.exs` | R14 |
 | SQ01-T14 | Reject development versions and mismatched tags before the publication step | `release_test.exs` `publish.yml` | R15 |
 
 ## Sources

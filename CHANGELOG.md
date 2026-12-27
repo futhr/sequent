@@ -16,6 +16,7 @@ and the kind of claim to check again.
 - A production build from the Hex archive no longer fails while looking for documentation
   sources that only exist in the checkout.
 - Links to the overview, spec index and research index open the correct page in HexDocs.
+- The CI documentation build excludes test fixtures and their broken anchors.
 
 ### Changed
 
