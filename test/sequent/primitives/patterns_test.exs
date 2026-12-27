@@ -6,6 +6,7 @@ defmodule Sequent.Primitives.PatternsTest do
   use ExUnit.Case, async: true
 
   alias Sequent.Primitives.Patterns
+  alias Sequent.Primitives.Steps
   alias Sequent.Program
   alias Sequent.State
   alias Sequent.Sweep
@@ -172,9 +173,11 @@ defmodule Sequent.Primitives.PatternsTest do
     program = Program.new()
 
     seen =
-      for number <- 1..2_000,
+      for number <- 1..6_000,
           source = expression(3),
           modifiers = Enum.at(["", "i", "x", "m", "s", "U"], rem(number, 6)),
+          # The others may stop with an error, see `Sequent.Primitives.Steps`.
+          Steps.bounded?(source, []),
           {:ok, _} <- [Regex.compile(source, modifiers)] do
         {regex, value, state} = written(source, modifiers)
         {text, state} = State.fresh(state, :V)

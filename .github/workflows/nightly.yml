@@ -104,6 +104,7 @@ jobs:
       - run: mix deps.get --check-locked
       - run: mix sequent.setup
       - run: mix run bench/reading.exs --count 60 --seed "$GITHUB_RUN_NUMBER"
+      - run: mix run bench/expressions.exs --minutes 5 --seed "$GITHUB_RUN_NUMBER"
       # Whatever a sweep proves is run again with other arguments.
       - run: mix run bench/reading.exs --sweep --count 300 --seed "$GITHUB_RUN_NUMBER"
 

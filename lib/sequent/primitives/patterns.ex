@@ -10,6 +10,7 @@ defmodule Sequent.Primitives.Patterns do
   this holds only where each group has to take part. See `each_group?/1`.
   """
 
+  alias Sequent.Primitives.Steps
   alias Sequent.State
   alias Sequent.Term
   alias Sequent.Types
@@ -43,12 +44,16 @@ defmodule Sequent.Primitives.Patterns do
     {String, :split, 3} => {1, 0, @texts}
   }
 
-  @typedoc "An expression that stands in the code: its text, how many groups it has, their names, and whether it takes any binary."
+  @typedoc """
+  An expression that stands in the code: its text, how many groups it has, their names, whether it takes any binary, and whether PCRE is sure to
+  reach the end of it.
+  """
   @type pattern :: %{
           source: String.t(),
           groups: non_neg_integer(),
           names: [String.t()],
-          any?: boolean()
+          any?: boolean(),
+          bounded?: boolean()
         }
 
   @doc "The functions about which something is said. For tests."
@@ -135,6 +140,19 @@ defmodule Sequent.Primitives.Patterns do
       {types, result, %{}}
     else
       _ -> nil
+    end
+  end
+
+  @doc """
+  Can this call end without a result although its arguments are fine?
+
+  PCRE stops after ten million steps, and since Elixir 1.20.5 that is an error. See `Sequent.Primitives.Steps`.
+  """
+  @spec gives_up?(State.t(), mfa(), [Value.t()]) :: boolean()
+  def gives_up?(state, function, arguments) do
+    case @functions[function] do
+      {at, _, _} -> match?(%{bounded?: false}, pattern(state, Enum.at(arguments, at)))
+      nil -> false
     end
   end
 
@@ -250,6 +268,7 @@ defmodule Sequent.Primitives.Patterns do
         source: if(:extended in options, do: "(?x)" <> source, else: source),
         groups: groups,
         names: names,
+        bounded?: Steps.bounded?(source, options),
         any?: unicode == 0 and :unicode not in options and not String.contains?(source, "(*")
       }
     else

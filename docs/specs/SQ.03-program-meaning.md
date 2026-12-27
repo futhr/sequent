@@ -210,7 +210,17 @@ Some functions touch nothing, and still no two of their results are equal. Since
   expressions with the same text and options.
 - **SQ03-R46** Every other function that is called pure gives equal results for equal arguments. A test runs each of them twice.
 
-Found by comparing what is read with what is run, for the whole library. Before, Sequent proved that a function returns `:ok` which in
+- **SQ03-R47** Before Erlang/OTP 28 an expression is a tuple with the bytes of PCRE, and some of them are left to chance: those behind the
+  name of a group that is shorter than another one. They take no part when two versions are compared. Otherwise a function would look
+  edited because it was compiled again.
+
+- **SQ03-R48** A function that uses an expression returns only if the expression is **bounded**: at each repetition and at each choice the next
+  character decides which way to go, or nothing behind it can fail. One repetition may be open, if there is no other one behind it after
+  which something can fail. PCRE gives up after ten million steps, which raises an error since Elixir 1.20.5. For an expression that is not
+  bounded, that can take 30 characters. A bounded one needs at most 100 steps for each character
+  ([R.21](../research/R.21-regular-expressions.md)).
+
+The first of these was found by comparing what is read with what is run, for the whole library. Before, Sequent proved that a function returns `:ok` which in
 fact compared two expressions and returned `:error`.
 
 ## Always unknown in 0.1
@@ -263,6 +273,8 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T23 | Two protocols of the project, with and without `Any`, called with 27 kinds of values: maps with an odd `__struct__`, structs without an implementation, derived ones. Fourteen laws about them, six of them false. The same protocol as part of a package, and in two versions | `protocols_test.exs` | R38 R39 R40 R41 |
 | SQ03-T24 | Ranges with every pair of small bounds and every small step, and sets, of which only the kind is known: the answers are those of the real ones. Twenty laws, seven of them false | `primitives/members_test.exs` | R42 R43 |
 | SQ03-T25 | Each function that is called pure, twice with the same arguments. Those that look only at matches, with two expressions for one text. Eleven false claims that two expressions are equal, and six true ones about what they match, also in two versions | `new_things_test.exs` | R44 R45 R46 |
+| SQ03-T26 | One module with names of different length in an expression, compiled ten times: nothing is edited | `new_things_test.exs` `primitives/patterns_test.exs` | R47 |
+| SQ03-T27 | 6,000 random expressions with hard texts, where PCRE is told to stop after 100 steps for each character: no bounded one is stopped. Ten expressions that are known to be bad are not bounded, and a text shows it. A function that uses one is proved only under the condition that the call returns | `primitives/steps_test.exs` `bench/expressions.exs` | R48 |
 
 ## Sources
 

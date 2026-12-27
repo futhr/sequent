@@ -28,6 +28,7 @@ The next lines name what stood in the way:
 | *It may not return, because* a list of places | Something there can raise, or run forever | Look at the first place. It may be a real mistake |
 | *No input can pass the condition*, or *No input was found* | `@requires` asks for too much | Look at the condition |
 | *The function never returns* | It raised or ran on for every input | A promise about its result says nothing. Look at the function |
+| *if Regex.run/2 returns*, or another function that takes a regular expression | The expression can need too many steps for some text | [Give the expression one way](#give-a-regular-expression-one-way-through-the-text) |
 | *Not understood:* a function that is written in C or Rust, or one of a package | There is no code that Sequent can follow | [Say what it gives](#say-what-a-function-gives-that-cannot-be-read) |
 | *It was not run and not proved, because it uses* a call | A contract may only read values | Pass the value in as an argument |
 | *This part of the result type cannot be checked* | The `@spec` promises a type that another module keeps to itself, such as `:queue.queue()` | Return something with a type that can be read, or accept the claim |
@@ -133,6 +134,36 @@ the input, and nothing that leans on the model counts.
 
 A model does not have to say everything. It can call the real function for the cases that it leaves open. If it calls itself, it needs a
 `@spec`.
+
+## Give a regular expression one way through the text
+
+This looks harmless:
+
+```text
+def trimmed(text), do: Regex.run(~r/^\s*(.*?)\s*$/, text)
+```
+
+A space can belong to the middle or to the end, and PCRE tries both, for each space. With a thousand of them and a new line behind, it gives up.
+Since Elixir 1.20.5 that raises a `SystemLimitError`. Before, it counted as "no match", which is hardly better.
+
+So Sequent proves that such a function returns only under the condition that the expression does. To get rid of the condition, let the
+next character decide which way to go:
+
+```elixir
+defmodule Address do
+  use Sequent
+
+  # Each part of the domain ends where the next dot is.
+  @spec email?(String.t()) :: boolean()
+  def email?(text), do: text =~ ~r/^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/
+
+  @spec words(String.t()) :: [String.t()]
+  def words(text), do: String.split(text, ~r/\s+/)
+end
+```
+
+The usual way to write the first one is `[^@\s]+\.[^@\s]+` behind the `@`. There each dot can be the last one, and a text of 10,000 characters is
+enough to make PCRE give up. For the most common tasks there is a function that needs no expression at all, such as `String.trim/1`.
 
 ## Write the missing step down
 

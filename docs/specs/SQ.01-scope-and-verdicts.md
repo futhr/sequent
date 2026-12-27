@@ -55,7 +55,8 @@ forever still does.
 
 A proof is about the compiled code that was checked, and it has limits:
 
-- Memory, stack and VM limits are ignored.
+- Memory, stack and VM limits are ignored. One of them is the number of steps that PCRE takes for a regular expression, but only for
+  expressions that need a text of about 100,000 characters to get there ([SQ.03](SQ.03-program-meaning.md), SQ03-R48).
 - Callers must respect the `@spec` and `@requires`. Elixir does not enforce either.
 - The parts listed under "Trusted parts" in [SQ.06](SQ.06-soundness-gates-and-trust.md) are
   assumed to be correct.
@@ -135,7 +136,7 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   not, so a pattern on bytes may match or not.
 - Carried but not opened: floats, bitstrings, hashes, function values, process ids. "Same input, same
   answer" holds for them.
-- Of a regular expression in the code: that it returns, and how its result looks. Not which texts match.
+- Of a regular expression in the code: how its result looks, and that it returns if one way through the text is enough. Not which texts match.
 - The first four uses in the table above. Rules as data follow after 0.1.
 
 ### Out of scope

@@ -32,7 +32,8 @@ and the kind of claim to check again.
 - Of the inputs that are tried, a quarter have only small numbers, so that two of them are often equal.
 - Missing steps of a proof are looked for: equations that hold in all runs are proved first and then used.
 - A law can use other laws of its module: `law sort_sorts(xs :: [integer()]), uses: [:insert_keeps_order], do: ...`.
-- Regular expressions in the code are known to return, with the number and the names of their groups: `[_, year, month] or nil`.
+- Regular expressions in the code are read, with the number and the names of their groups: `[_, year, month] or nil`. Whether they return is
+  decided from the expression, because PCRE gives up on some of them, and Elixir 1.20.5 raises an error then.
 - `iodata()`, `iolist()` and other lists that may end in something other than `[]` are read in full. A function that forgets such an end is refuted.
 - A general `@spec`, such as `[a]`, is also believed and checked for the types with which a function is called.
 - Nothing is proved about a function that never returned in any run, and nothing that was refuted is taken for granted in

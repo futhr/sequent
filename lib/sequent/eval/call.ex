@@ -1037,7 +1037,12 @@ defmodule Sequent.Eval.Call do
         do: Program.signatures(state.program, function),
         else: []
 
-    signatures = List.wrap(extra_signature(state, {module, name, arity}, arguments)) ++ own
+    extra =
+      if Patterns.gives_up?(state, {module, name, arity}, arguments),
+        do: [],
+        else: List.wrap(extra_signature(state, {module, name, arity}, arguments))
+
+    signatures = extra ++ own
 
     Enum.reduce(signatures, state, fn {types, _, bounds}, state ->
       scope = Form.scope(:new, module, bounds)
