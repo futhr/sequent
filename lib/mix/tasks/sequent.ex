@@ -14,6 +14,15 @@ defmodule Mix.Tasks.Sequent do
   with a `@spec`. See `Sequent` for the contract syntax and `Sequent.Answer` for the verdicts.
 
     * `--all` includes proved claims.
+    * `--expect-claims DIGEST` checks that the reviewed declarations and selected
+      claims still match. Take `claims_digest` from the last JSON record of a
+      trusted run. Pin it outside the patch. A change or an empty run fails the
+      check. Give the option once. Use it without allowances, accepted claims
+      or models. See `Sequent.ClaimSet`.
+    * `--pin-module Rules.Original` adds a project module's functions and exports
+      to the digest. Repeat it for each reference module on both the initial
+      JSON run and the check with `--expect-claims`. Both runs recompile the
+      project and require the same restrictions on settings.
     * `--allow proved_if`, `--allow proved_if_returns` and `--allow unknown` let the
       specified verdicts pass. Repeat `--allow` for each one.
 
@@ -98,7 +107,7 @@ defmodule Mix.Tasks.Sequent do
   |-----:|------------|----------------|
   | 0 | All edits agree or are allowed | All claims are proved, allowed or accepted |
   | 1 | A difference | A refutation or an incorrect model |
-  | 2 | An unresolved or conditional comparison | An unresolved claim or stale acceptance |
+  | 2 | An unresolved or conditional comparison | An unresolved claim, stale acceptance or changed claim set |
   | 3 | The check failed to complete | The check failed to complete |
 
   A difference or refutation takes precedence over other verdicts. A sweep reports

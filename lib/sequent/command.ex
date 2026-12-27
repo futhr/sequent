@@ -9,6 +9,8 @@ defmodule Sequent.Command do
   alias Sequent.Against.Changes
   alias Sequent.Answer
   alias Sequent.Cache
+  alias Sequent.ClaimSet
+  alias Sequent.Command.Options
   alias Sequent.Current
   alias Sequent.Index
   alias Sequent.Peer
@@ -22,25 +24,6 @@ defmodule Sequent.Command do
   alias Sequent.Store
   alias Sequent.Trial
   alias Sequent.Watch
-
-  @switches [
-    against: :string,
-    exact: :boolean,
-    current_packages: :boolean,
-    allow: :keep,
-    sweep: :boolean,
-    explain: :string,
-    watch: :boolean,
-    strict: :boolean,
-    lost_errors: :boolean,
-    all: :boolean,
-    fresh: :boolean,
-    runs: :integer,
-    jobs: :integer,
-    format: :string
-  ]
-
-  @allowable ["proved_if", "proved_if_returns", "unknown"]
 
   @type output :: (iodata() -> term())
   @type code :: 0..3
@@ -96,9 +79,9 @@ defmodule Sequent.Command do
   defp run_here(arguments, write, warn) do
     with {:ok, options, files} <- parse(arguments),
          :ok <- Project.ready(),
-         mode = if(options[:fresh], do: :force, else: :checked),
-         {:ok, project} <- Project.current(json?(options), mode),
-         {:ok, settings} <- Settings.read(project.root) do
+         {:ok, project} <- Project.current(json?(options), Options.build(options)),
+         {:ok, settings} <- Settings.read(project.root),
+         :ok <- Options.validate_settings(options, settings) do
       options = Enum.map(settings.allow, &{:allow, &1}) ++ options
 
       asked = %{
@@ -146,37 +129,7 @@ defmodule Sequent.Command do
       "Unknown or incomplete option --agianst. See `mix help sequent`."
   """
   @spec parse([String.t()]) :: {:ok, keyword(), [String.t()]} | {:error, String.t()}
-  def parse(arguments) do
-    {options, files, invalid} = OptionParser.parse(arguments, strict: @switches)
-
-    case mistake(options, invalid) do
-      nil -> {:ok, options, files}
-      message -> {:error, message}
-    end
-  end
-
-  defp mistake(_, [{option, _} | _]),
-    do: "Unknown or incomplete option #{option}. See `mix help sequent`."
-
-  defp mistake(options, []) do
-    allowable = if options[:against], do: ["open", "same_if"], else: @allowable
-    given = fn names -> Enum.count(names, &(options[&1] not in [nil, false])) end
-
-    mistakes = [
-      {given.([:against, :sweep, :explain]) > 1,
-       "Give one of --against REVISION, --sweep and --explain NAME. See `mix help sequent`."},
-      {given.([:watch]) == 1 and given.([:against, :explain, :format]) > 0,
-       "--watch goes alone or with --sweep. See `mix help sequent`."},
-      {given.([:lost_errors]) == 1 and given.([:sweep]) == 0, "--lost-errors goes with --sweep."},
-      {Keyword.get_values(options, :allow) -- allowable != [],
-       "--allow takes #{Enum.map_join(allowable, " or ", &"`#{&1}`")} here, each of them once."},
-      {options[:format] not in [nil, "json"], "--format takes `json`."},
-      {Enum.any?([:runs, :jobs], &(is_integer(options[&1]) and options[&1] < 1)),
-       "--runs and --jobs take a number above 0."}
-    ]
-
-    Enum.find_value(mistakes, fn {made?, message} -> if made?, do: message end)
-  end
+  defdelegate parse(arguments), to: Options
 
   # -- Two versions ------------------------------------------------------------------------------
 
@@ -374,18 +327,30 @@ defmodule Sequent.Command do
     show =
       shown(current, asked, before, &(&1.verdict != :proved and accepted(asked, &1) == nil))
 
-    with {:ok, answers} <- Current.check(current, modules, watcher(options, show)),
+    with {:ok, pins} <- ClaimSet.pin(current.index, Keyword.get_values(options, :pin_module)),
+         {:ok, answers} <- Current.check(current, modules, watcher(options, show)),
          {:ok, unchecked} <- Current.unchecked(current, modules),
          {:ok, models} <- Current.models(current) do
       finish(options, answers, show)
       stale = Settings.stale(asked.settings, answers, modules, &exists?(current, &1))
       unread = Current.unread(current, asked.files)
       accepted = accepted_count(asked, answers)
-      code = with 0 <- code(answers, models, unread, asked), do: if(stale == [], do: 0, else: 2)
+
+      digest =
+        if json?(options) || options[:expect_claims],
+          do: ClaimSet.digest(current.index, answers, pins)
+
+      match = ClaimSet.matches?(digest, options[:expect_claims])
+
+      code =
+        with 0 <- code(answers, models, unread, asked),
+             do: if(stale == [] and match != false, do: 0, else: 2)
 
       if json?(options) do
         about = %{
           question: :check,
+          claims_digest: digest,
+          claims_match: match,
           accepted: accepted,
           not_needed: Enum.map(stale, &Report.not_needed/1)
         }
@@ -404,6 +369,7 @@ defmodule Sequent.Command do
           Report.accepted(accepted),
           Report.unchecked(unchecked),
           Report.stale(stale),
+          ClaimSet.message(digest, match),
           Report.engines(answers)
         ])
       end

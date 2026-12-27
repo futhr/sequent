@@ -156,6 +156,10 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 
 ## M5 - Use on real projects, then 0.1
 
+- [x] [A worked policy change](../../guides/reviewing-agent-changes.md) checks a
+      permitted extension and catches changes to the pinned reference in CI.
+- [ ] Evaluate intentional policy changes against a protected reference. Measure both newly
+      allowed and newly denied requests. Include a changed requirement in the candidate.
 - [ ] `--against` in the checks of three real projects for one month. Count what it finds and what it
       costs.
 - [ ] Contracts for ten critical modules. No project depends on Sequent at run time.

@@ -1,6 +1,14 @@
 defmodule Sequent do
   @moduledoc """
-  Adds contracts and laws to an Elixir module.
+  Defines contracts and laws for checking Elixir code with `mix sequent`.
+
+  Review a rule once and check it again after each patch, whether a developer
+  or a coding agent wrote the change. Sequent tries to prove the rule for
+  every allowed input. If a call breaks it, the report includes the arguments
+  that failed on the BEAM. An `unknown` verdict leaves the claim open.
+
+  See [Reviewing a patch from a coding agent](reviewing-agent-changes.html)
+  for a check that also catches changes to the requirement.
 
   A contract connects a function's arguments to its return value. For example, a list of
   items selected for a knapsack must fit within its weight limit.

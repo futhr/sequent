@@ -54,6 +54,14 @@ end
 
 ## Act on the evidence
 
+- For a reviewed set of contracts, use
+  `mix sequent --fresh --format json --expect-claims "$REVIEWED_CLAIMS"`.
+  Take the digest from the approved run's final `claims_digest` field.
+  Never replace the baseline with a digest from the patch under review.
+  Check for `claims_match: true`, exit 0 and the expected claims. Review
+  dependencies separately. To protect a reference module's functions, use
+  `--pin-module Rules.Original` on both runs. Repeat for each helper module
+  the reference relies on. Without pins, the digest covers declarations.
 - Replay a `refuted` call and keep it as a regression test. Check the caller
   before narrowing a type or adding a precondition to exclude that call.
 - Report `proved` with its input range. For `proved_if`, list the assumptions.

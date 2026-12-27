@@ -321,9 +321,128 @@ defmodule Sequent.CommandTest do
   defp mix(folder, arguments),
     do: System.cmd("mix", ["sequent" | arguments], [stderr_to_stdout: true] ++ settings(folder))
 
+  @tag :tmp_dir
+  test "SQ09-R33 SQ09-R34 a patch cannot quietly replace the claims", %{tmp_dir: dir} do
+    source = """
+    defmodule Fees do
+      use Sequent
+      @type cents :: non_neg_integer()
+      @requires fee <= price
+      @ensures result + fee == price
+      @spec net(cents(), cents()) :: cents()
+      def net(price, fee), do: price - fee
+    end
+    """
+
+    Repository.create(dir, [{"main", nil, %{"lib/fees.ex" => source}}])
+    args = ~w(--format json --fresh --jobs 1)
+    {output, _, 0} = apart(dir, args)
+    assert %{"claims_digest" => digest, "claims_match" => nil} = summary(output)
+    assert digest =~ ~r/^[0-9a-f]{64}$/
+    expected = ["--expect-claims", digest | ~w(--format json --jobs 4)]
+    path = Path.join(dir, "lib/fees.ex")
+
+    File.write!(path, "\n" <> String.replace(source, "price - fee", "price + (-fee)"))
+    assert {output, _, 0} = apart(dir, expected)
+    assert %{"claims_match" => true, "claims_digest" => ^digest} = summary(output)
+
+    for {original, edit} <- [
+          {"result + fee == price", "result <= price"},
+          {"@ensures result + fee == price", ""},
+          {"fee <= price", "fee < price"},
+          {"net(cents(), cents())", "net(cents(), 0..5)"},
+          {"non_neg_integer()", "0..100"}
+        ] do
+      File.write!(path, String.replace(source, original, edit))
+      assert {output, _, 2} = apart(dir, expected)
+      assert %{"claims_match" => false, "verdicts" => %{"proved" => _}} = summary(output)
+    end
+
+    File.write!(path, "defmodule Fees do\nend\n")
+    assert {output, _, 2} = apart(dir, expected)
+    assert %{"claims_match" => false, "claims_digest" => nil, "verdicts" => %{}} = summary(output)
+    assert {text, 2} = mix(dir, ["--expect-claims", digest])
+    assert text =~ "No claims"
+    assert {_, _, 0} = apart(dir, args)
+
+    File.write!(path, String.replace(source, "price - fee", "price + fee"))
+    assert {output, _, 1} = apart(dir, expected)
+    assert %{"claims_match" => true, "verdicts" => %{"refuted" => 1}} = summary(output)
+
+    File.write!(Path.join(dir, ".sequent.exs"), "[allow: [:unknown]]")
+    assert {output, _, 3} = apart(dir, expected)
+    assert %{"kind" => "usage"} = summary(output)
+  end
+
+  test "SQ09-R34 a digest only applies to a contract check without exceptions" do
+    expected = ["--expect-claims", String.duplicate("a", 64)]
+    assert {:error, _} = Sequent.Command.parse(["--expect-claims", ""])
+
+    for other <- [
+          ~w(--against main),
+          ~w(--explain X),
+          ~w(--sweep),
+          ~w(--watch),
+          ~w(--allow unknown)
+        ] do
+      assert {:error, _} = Sequent.Command.parse(expected ++ other)
+    end
+  end
+
+  @tag :tmp_dir
+  test "SQ09-R35 SQ09-R36 a joint edit to the reference and candidate fails review", %{
+    tmp_dir: dir
+  } do
+    guide = File.read!("guides/reviewing-agent-changes.md")
+
+    [_, original, candidate] =
+      Regex.run(~r/```elixir\n(.*?)\n(defmodule PrintDesk do.*?)```/s, guide)
+
+    files = %{"lib/original.ex" => original, "lib/print_desk.ex" => candidate}
+    Repository.create(dir, [{"main", nil, files}])
+    check = ~w(--fresh --format json lib/print_desk.ex)
+    pinned = ~w(--pin-module PrintDesk.Original) ++ check
+    assert {output, _, 0} = apart(dir, pinned)
+    assert %{"claims_digest" => digest, "verdicts" => %{"proved" => 1}} = summary(output)
+    expect = ["--expect-claims", digest]
+
+    File.write!(
+      Path.join(dir, "lib/print_desk.ex"),
+      String.replace(candidate, "do: 20", "do: 21")
+    )
+
+    assert {output, _, 1} = apart(dir, expect ++ pinned)
+    assert %{"claims_match" => true, "verdicts" => %{"refuted" => 1}} = summary(output)
+    assert output =~ "PrintDesk.approved_change(true, false, 21, :approve)"
+
+    for {file, source} <- files do
+      File.write!(Path.join(dir, file), String.replace(source, "10", "11"))
+    end
+
+    assert {output, _, 2} = apart(dir, expect ++ pinned)
+    assert %{"claims_match" => false, "verdicts" => %{"proved" => 1}} = summary(output)
+
+    for {file, source} <- files, do: File.write!(Path.join(dir, file), source)
+    assert {output, _, 2} = apart(dir, expect ++ check)
+    assert %{"claims_match" => false} = summary(output)
+    assert {output, _, 0} = apart(dir, expect ++ pinned)
+    assert %{"claims_match" => true} = summary(output)
+
+    assert {output, _, 3} = apart(dir, ~w(--pin-module PrintDesk.Missing) ++ check)
+    assert %{"kind" => "usage"} = summary(output)
+    File.write!(Path.join(dir, ".sequent.exs"), "[allow: [:unknown]]")
+    assert {output, _, 3} = apart(dir, pinned)
+    assert %{"kind" => "usage"} = summary(output)
+  end
+
+  defp summary(output) do
+    output |> String.split("\n", trim: true) |> List.last() |> JSON.decode!()
+  end
+
   # Standard output, standard error, and the exit code.
   defp apart(folder, arguments) do
     errors = Path.join(folder, "_build/errors")
+    File.mkdir_p!(Path.dirname(errors))
     script = ~s(exec mix sequent "$@" 2> "$0")
     {output, code} = System.cmd("sh", ["-c", script, errors | arguments], settings(folder))
     {output, File.read!(errors), code}

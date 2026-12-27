@@ -20,6 +20,8 @@ and the kind of claim to check again.
 
 ### Fixed
 
+- A second `--expect-claims` now stops the run instead of replacing the
+  reviewer's digest.
 - A production build from the Hex archive no longer fails while looking for documentation
   sources that only exist in the checkout.
 - Links to the overview, spec index and research index open the correct page in HexDocs.
@@ -52,6 +54,11 @@ and the kind of claim to check again.
 
 #### Checking a project
 
+- `--expect-claims` fails a contract check if the reviewed declarations or
+  selected claims change. The final JSON record includes their digest.
+- `--pin-module` includes the functions and exports of a reference module in
+  that digest. The [agent review guide](guides/reviewing-agent-changes.md)
+  shows how to catch an edit to both a policy and its implementation.
 - `mix sequent.setup` installs cvc5 1.5.0 and Ethos 0.3.0, verifies their digests
   and tests them on a small proof.
 - `mix sequent --sweep` checks public functions with typespecs for unexpected

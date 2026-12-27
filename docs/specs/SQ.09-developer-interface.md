@@ -40,6 +40,8 @@ mix sequent --format json      one JSON object per line
 | `--allow open`, `--allow same_if` | `--against` | Do not fail because of such answers |
 | `--allow proved_if`, `--allow proved_if_returns`, `--allow unknown` | contracts or strict sweep | Permit the named verdict |
 | `--all` | without `--against` | Show every answer, also what is proved |
+| `--expect-claims DIGEST` | contracts | Require the reviewed declarations and a proof for every selected claim |
+| `--pin-module NAME` | contracts | Include a reference module’s functions and exports in the reviewed digest |
 | `--strict` | `--sweep` | Set the exit code by the answers |
 | `--lost-errors` | `--sweep` | Also list each `_ ->` that drops the reason of an error |
 | `--runs N` | all | How often each function is run |
@@ -51,7 +53,7 @@ mix sequent --format json      one JSON object per line
 |----------:|---------|
 | 0 | `--against`: every edited function is `same`. `--sweep`: always, unless `--strict` is given. Otherwise: every contract, law and automatic check is `proved`, or `proved_if` when allowed, or accepted |
 | 1 | Something is `refuted` or `different` |
-| 2 | Something is `unknown`, `open` or `same_if`, or is `proved_if` when that is not allowed |
+| 2 | An unresolved or disallowed answer, a stale acceptance or a missing or changed set of expected claims |
 | 3 | `aborted` |
 
 The highest code that applies wins, except that 1 always wins.
@@ -230,6 +232,32 @@ environment.
   HexDocs renders the Mermaid diagrams when the renderer loads. The source must stay
   readable if it cannot load.
 
+## Keeping the reviewed claims
+
+- **SQ09-R33** The final JSON record for a contract check includes `claims_digest`.
+  It is null for zero answers. Otherwise it identifies the sorted claim names and
+  kinds, including repeats, and the project's compiled contracts, options, specs and
+  named types. Use the position-independent rows from SQ.08. Changing an unpinned
+  implementation or the number of workers must preserve the digest. Review dependencies
+  and compiler changes separately.
+- **SQ09-R34** With `--expect-claims DIGEST`, a missing or different digest turns
+  exit 0 into 2. Keep refutations, aborts and individual verdicts unchanged. Report
+  the mismatch in text or as `claims_match: false` in the JSON summary. A match gives
+  true, and no expectation gives null. Require 64 lowercase hexadecimal characters.
+  Reject other question modes, watch mode, allowances, accepted claims and model
+  substitutions with a usage error. Reject a second expectation even if it matches
+  the first. An ordinary check keeps its existing exit codes.
+- **SQ09-R35** `--pin-module NAME` includes the named project module, its compiled
+  clauses (including private helpers) and its exports in the digest. Match the Elixir
+  name exactly, as in `Rules.Original`. A missing or unreadable module is a usage error.
+  Repeat the option for each reference module. Order and repetition make no difference.
+  File filters select claims, never reference modules. Do not follow calls into other
+  modules automatically. With no pins, preserve the original digest format.
+- **SQ09-R36** Require either JSON output to record a pin or an expectation to check
+  it. Apply R34's mode and settings restrictions to both runs. Dropping a pin or
+  changing a pinned function fails the comparison even if the new law is proved.
+  Return the same verdicts, mismatch status and exit codes as in R34.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -252,6 +280,8 @@ environment.
 | SQ09-T16 | Run the cells in isolated runtimes, including both refund contracts. Check setup with a missing project and inspect the list of packaged and rendered lessons | `livebooks_test.exs` `package_test.exs` | R29 R30 |
 | SQ09-T17 | Links with the same basename lead to the right index and preserve their fragments | `test/doc_markdown_test.exs` | R31 |
 | SQ09-T18 | Check the packaged index, its vertical diagrams and the HexDocs renderer | `test/doc_markdown_test.exs` `package_test.exs` | R32 |
+| SQ09-T19 | Keep the digest across a rewrite and reject changed, weakened, deleted and empty claims, including attempts to allow a verdict | `command_test.exs` | R33 R34 |
+| SQ09-T20 | Compare a patch against a pinned policy, change both sides, drop the pin, vary the order and reject missing or unreadable references and ambiguous expectations | `claim_set_test.exs` `command_test.exs` | R34 R35 R36 |
 
 ## Sources
 

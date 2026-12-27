@@ -15,9 +15,14 @@ sequent:
 
 ## Overview
 
-Sequent answers questions about Elixir functions. An answer is `proved`, `refuted` with a
-failing input, or `unknown` with a reason. This spec says what each answer means, what is in
-scope, and which words the tool may use. Every other spec depends on it.
+Sequent helps developers and coding agents check an Elixir patch against a
+reviewed requirement. It checks compiled functions. A reviewer decides
+whether the claims express the intended behaviour. [SQ.09](SQ.09-developer-interface.md#keeping-the-reviewed-claims)
+defines how CI can detect a change to those claims.
+
+A policy can take a model's recommendation as input. A proof covers how the
+policy handles the declared inputs. It gives no estimate of the model's accuracy.
+This spec defines the scope and meaning of each verdict.
 
 ## Words used in the specs
 
@@ -31,7 +36,7 @@ scope, and which words the tool may use. Every other spec depends on it.
 | Pure | Same input, same answer, and no effect on anything outside |
 | Edited function | A function whose own compiled text differs between two versions |
 
-## Five ways to use it
+## Checks and planned work
 
 | Use | What a developer writes | Spec |
 |-----|-------------------------|------|
@@ -39,9 +44,9 @@ scope, and which words the tool may use. Every other spec depends on it.
 | Never raises, keeps its `@spec` | Nothing | [SQ.09](SQ.09-developer-interface.md) |
 | The caller handles every answer | Nothing | [SQ.09](SQ.09-developer-interface.md) |
 | Contracts and laws | The claim | [SQ.02](SQ.02-contracts-and-capture.md) |
-| Questions about rules known at run time | One line naming the interpreter | [SQ.14](SQ.14-rules-as-data.md) |
+| Planned support for rules known at run time | One line naming the interpreter | [SQ.14](SQ.14-rules-as-data.md) |
 
-They share one reader, one prover and one meaning of `proved`.
+The current checks share a reader and a prover. Each verdict has the scope defined below.
 
 ## What a proof means
 
@@ -272,9 +277,10 @@ To follow a claim through a check, start at `Sequent.Check` and follow the relev
 | `Sequent.Reads`, `Sequent.Rows` | Record dependencies and compute digests of individual definitions | SQ.08 |
 | `Sequent.Results`, `.Shape`, `Sequent.Unhandled` | Match possible return values against caller clauses | SQ.09 |
 | `Sequent.Errors` | Identify exceptions at potential failure sites | SQ.09 |
-| `Sequent.Command`, `Sequent.Watch` | Run checks, select exit codes and respond to file changes | SQ.09 |
+| `Sequent.Command`, `Sequent.Command.Options`, `Sequent.Watch` | Run checks, select exit codes and respond to file changes | SQ.09 |
 | `Sequent.Report`, `Sequent.Message`, `Sequent.Explanation` | Present verdicts and explain unresolved claims | SQ.09 |
 | `Sequent.Report.JSON` | Write one JSON object per event and a summary for the run | SQ.09 |
+| `Sequent.ClaimSet` | Compare selected claims, declarations and pinned reference modules with the reviewed digest | SQ.09 |
 | `Sequent.ExUnit` | Turn claims into tests | SQ.09 |
 | `Mix.Tasks.Sequent`, `Mix.Tasks.Sequent.Setup` | Expose the checker and installer through Mix | SQ.09, SQ.07 |
 

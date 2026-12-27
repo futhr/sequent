@@ -1,5 +1,11 @@
 # Sequent architecture
 
+Sequent checks an Elixir patch against a rule a reviewer can read. A developer
+or coding agent gets the same evidence from the command line and CI. Start
+with [reviewing a patch](../guides/reviewing-agent-changes.md) to follow a
+policy change, or [try a refund decision](../notebooks/agent-decisions.livemd)
+to see how a policy handles each possible recommendation.
+
 The workflows below use a [discount calculation](../guides/getting-started.md#write-a-first-contract).
 Can a discount ever make a price negative? One [failing call](#reproducing-a-failing-call)
 on the BEAM is enough to show it can. A [proof](#checking-a-proof) must
@@ -15,6 +21,7 @@ account for every price and percentage the contract allows.
 | Investigate an open claim | [When the answer is unknown](../guides/when-it-says-unknown.md) | [Find an impossible input range](../notebooks/empty-range.livemd) |
 | Review a change | [Compare two versions](../guides/comparing-versions.md) | [Trace a comparison](#comparing-git-revisions) |
 | Inspect the evidence | [What a proof means](specs/SQ.01-scope-and-verdicts.md#what-a-proof-means) | [Follow a proof to Ethos](../notebooks/inside-a-proof.livemd) |
+| Review an agent's patch | [Protect a requirement](../guides/reviewing-agent-changes.md) | [Trace the review](#checking-a-reviewed-requirement) |
 
 The [specs](specs/README.md) define the behaviour. The [research notes](research/README.md)
 record the experiments behind it. Check the [milestones](tasks/sequent-tasks.md)
@@ -28,7 +35,7 @@ for work still in progress. For a project that depends on Sequent, see the
 | Project | [Setup](#installing-the-tools) · [Compilation](#reading-compiled-elixir) |
 | Checks | [Contracts and laws](#checking-contracts-and-laws) · [Sweep](#checking-existing-typespecs) · [Missing clauses](#finding-unhandled-results) |
 | Evidence | [Trials](#reproducing-a-failing-call) · [Symbolic evaluation](#following-every-branch) · [Induction](#proving-a-recursive-claim) · [Certificates](#checking-a-proof) |
-| Scope | [Assumptions and models](#resolving-assumptions) · [Revision comparison](#comparing-git-revisions) |
+| Scope | [Reviewed requirements](#checking-a-reviewed-requirement) · [Assumptions and models](#resolving-assumptions) · [Revision comparison](#comparing-git-revisions) |
 | Feedback | [Cache](#reusing-answers) · [Watch and explain](#working-after-an-edit) · [Reports and CI](#reporting-a-verdict) · [ExUnit](#running-claims-as-tests) |
 | Maintenance | [Docs, benchmarks and releases](#preparing-a-release) |
 
@@ -61,7 +68,7 @@ the pins and cache.
 
 ### Reading compiled Elixir
 
-`Sequent.Command` checks the options. `Sequent.Project` asks Mix to
+`Sequent.Command.Options` checks the options. `Sequent.Project` asks Mix to
 compile the project, including all applications in an umbrella.
 `Sequent.Settings` reads `.sequent.exs` as data. Only check projects you
 [trust to compile](../SECURITY.md#what-sequent-does-on-your-machine).
@@ -73,6 +80,13 @@ flowchart TD
     C --> D["Index modules and dependencies"]
     D --> E["Select modules by file and check"]
 ```
+
+A standalone check compares the contents of source files and compiled modules
+with the last build it recorded. A mismatch forces a project rebuild, even if
+an edit preserved the file size and timestamp. `--fresh`, `--expect-claims` and
+`--pin-module` always force a project compile. Only `--fresh` also disables
+the answer cache. [Watch mode](#working-after-an-edit) handles later edits
+incrementally.
 
 When you write `use Sequent`, `Sequent.Contract` captures contracts in private
 functions. The compiler drops the unused functions from executable code and
@@ -100,6 +114,30 @@ flowchart TD
 proof relied on. A proved `@ensures` can then help the automatic checks.
 `use Sequent, check: :contracts` leaves those automatic checks out.
 See [how contracts are captured](specs/SQ.02-contracts-and-capture.md).
+
+### Checking a reviewed requirement
+
+A patch can change a contract along with the function it checks. A successful
+proof would then answer a different question. In the [print shop example](../guides/reviewing-agent-changes.md),
+raising the limit in both the code and the reference changes who can place
+an order even though the law still holds.
+
+```mermaid
+flowchart TD
+    A["Review the law and reference policy"] --> B["Save the digest outside the patch"]
+    B --> C["Compile the candidate"]
+    C --> D["Check the law and compute its digest"]
+    D --> E{"Reviewed digest matches?"}
+    E -->|No| F["Review the changed requirement"]
+    E -->|Yes| G["Check each verdict and the exit code"]
+```
+
+`Sequent.ClaimSet` reads the rows from `Sequent.Index`. It includes declarations
+and the selected claims. `--pin-module` adds the named module's functions and
+exports, including private helpers in that module. Pin other reference modules
+explicitly. `Sequent.Command` keeps each verdict intact. A mismatch turns a
+successful exit into code 2. A refutation or an aborted check still fails
+with its original code.
 
 ### Checking existing typespecs
 
@@ -353,6 +391,8 @@ flowchart TD
 For automation, read the final `"claim": "run"` object and check the exit code.
 A run that stops during setup may have only this record. An accepted claim
 keeps its verdict and includes the reason from `.sequent.exs`.
+For a [reviewed check](#checking-a-reviewed-requirement), require exit 0
+and `"claims_match": true`.
 [CI settings](specs/SQ.09-developer-interface.md#continuous-integration) explain
 how stale entries and refutations affect the build.
 

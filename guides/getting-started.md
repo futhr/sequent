@@ -1,7 +1,11 @@
 # Getting started
 
-Start with a sweep of one file. Then add a contract and use the failing call to decide
-whether to change the function or narrow its typespec.
+Use Sequent to check that an Elixir function keeps a promise after an edit.
+Start with a sweep of one file. Then write a contract and use a failing call
+to fix the implementation or clarify which inputs the caller can send.
+
+If you're reviewing a coding agent's patch, see
+[how to keep the requirement fixed](reviewing-agent-changes.md).
 
 > #### Checking runs your code {: .warning}
 >
@@ -167,6 +171,9 @@ An exit code of 1 means a refutation, 2 means an unresolved claim or a stale acc
 and 3 means the check couldn't finish. Use `--allow unknown` or `--allow proved_if` to
 permit a specific verdict across the project. To make an exception for one claim,
 [list it with a reason](when-it-says-unknown.md#accept-one-claim-in-ci). A refutation still fails the check.
+
+For a reviewed contract, use [`--expect-claims`](reviewing-agent-changes.md#check-the-candidate)
+without exceptions. A missing or changed set of claims also gives exit 2.
 
 ## Or run it with your tests
 

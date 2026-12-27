@@ -16,7 +16,7 @@ against that rule in development or CI. A proof covers every allowed input. A re
 you a call that failed on the BEAM. When Sequent can't decide, it tells
 you where the proof stopped.
 
-[Install from source](#install-from-source) · [Try a refund policy](notebooks/agent-decisions.livemd) · [How proofs work](#how-sequent-proves-a-contract)
+[Install from source](#install-from-source) · [Try a refund policy](notebooks/agent-decisions.livemd) · [Review an agent's patch](guides/reviewing-agent-changes.md) · [How proofs work](#how-sequent-proves-a-contract)
 
 ## Can an approval override eligibility?
 
@@ -55,6 +55,25 @@ The model can give a different answer on every request. Sequent checks
 the deterministic Elixir function for every label. The quality of
 the recommendation, the code that parses it and the payment itself are
 outside this proof. No model or API key is needed.
+
+## Check a patch from a coding agent
+
+A patch can make a failing check pass by weakening the contract. Review
+the requirement first. From a trusted build, run
+`mix sequent --fresh --format json` and keep the final `claims_digest`
+in a CI variable the patch cannot change.
+
+```console
+$ mix sequent --fresh --format json --expect-claims "$REVIEWED_CLAIMS"
+```
+
+Require exit 0 and `"claims_match": true`. Removing a claim or narrowing
+its input type fails the review even when the remaining claims pass.
+The digest covers declarations. To protect a reference implementation,
+include `--pin-module` on both runs. Only check code you trust to compile.
+
+[Work through an intentional policy change](guides/reviewing-agent-changes.md)
+where an agent can raise an order limit only for approved jobs.
 
 ## Installation
 
