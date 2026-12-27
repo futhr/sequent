@@ -158,6 +158,8 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 
 - [x] [Compare a helper, a callback and two clients](../research/R.23-what-a-counterexample-shows.md).
       [Count compiler disagreements](../research/R.24-improper-append.md) in generated checks.
+- [x] [Compare a fold with an explicit loop](../research/R.25-a-fold-without-a-rewrite.md)
+      in Sequent and Lynx, including a change that loses the starting value.
 - [ ] Compare an ordinary boundary test, Lynx and Sequent on the same edits. Record
       what each example demonstrates and whether the caller can reach it. Include a
       change that weakens both the implementation and its law.

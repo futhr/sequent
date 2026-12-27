@@ -112,6 +112,9 @@ and the kind of claim to check again.
 
 #### Reading Elixir
 
+- Sequent can now use the first element of a nonempty list as the
+  accumulator when proving a claim about `Enum.reduce/2`.
+
 - The reader supports improper lists, including `iodata()` and `iolist()`.
   It specializes generic typespecs to the argument types at the call site.
 - For project protocols, Sequent considers the implementations available in

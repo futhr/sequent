@@ -86,6 +86,7 @@ defmodule Sequent.ModelsTest do
     {:erlang, :--, 2} => :lists,
     {List, :foldl, 3} => :fold,
     {List, :foldr, 3} => :fold,
+    {Enum, :reduce, 2} => [:list, :function_of_two],
     {Enum, :reduce, 3} => :fold,
     {Enum, :member?, 2} => :value,
     {Enum, :at, 2} => :amount,
@@ -120,6 +121,33 @@ defmodule Sequent.ModelsTest do
       {:raised, _, _} -> :raised
       outcome -> outcome
     end
+  end
+
+  test "reduce/2 preserves calls before failure, including when a tail is improper" do
+    for list <- [[], [1], [1, 2, 3], [1 | :end], [1, 2 | :end]], stop <- [2, :never] do
+      assert trace_reduce(&Enum.reduce/2, list, stop) ==
+               trace_reduce(&Models.reduce/2, list, stop)
+    end
+  end
+
+  defp trace_reduce(reduce, list, stop) do
+    tag = make_ref()
+
+    step = fn next, acc ->
+      send(self(), {tag, next, acc})
+      if next == stop, do: raise("stop")
+      {next, acc}
+    end
+
+    result =
+      try do
+        {:ok, reduce.(list, step)}
+      rescue
+        exception -> {:error, exception.__struct__}
+      end
+
+    {:messages, messages} = Process.info(self(), :messages)
+    {result, for({^tag, item, acc} <- messages, do: {item, acc})}
   end
 
   test "each model does what the real function does" do

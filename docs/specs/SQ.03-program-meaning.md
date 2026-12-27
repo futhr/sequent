@@ -78,6 +78,10 @@ safe, but left 81% of the pure functions unread
 - **SQ03-R18** Erlang's library has another compiled form and is not read. Its functions and the VM's
   built-in ones are the **primitives**. Each is modelled by hand, with one definition, or is unknown.
   A model of an Elixir library function may be added for speed or for a sharper answer.
+  For `Enum.reduce/2` on a nonempty list with a list tail and a binary function,
+  use the head as the starting value in `Enum.reduce/3` on the tail. Preserve
+  argument order and failures. Delegate all other inputs to `Enum.reduce/2`.
+  In particular, do not introduce a starting value for the empty list.
 - **SQ03-R19** A model belongs to one module, name and arity, and that function must exist. It
   accepts only the kinds of values that the real function accepts. For any other argument the
   result is not known.
@@ -299,6 +303,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T27 | 6,000 random expressions with hard texts, where PCRE is told to stop after 100 steps for each character: no bounded one is stopped. Ten expressions that are known to be bad are not bounded, and a text shows it. A function that uses one is proved only under the condition that the call returns | `primitives/steps_test.exs` `bench/expressions.exs` | R48 |
 | SQ03-T28 | A call with a known result, a VM error, a symbolic argument, a call outside the allowlist and compiler-sensitive arithmetic | `eval/constant_folding_test.exs` | R12 R13 R20 R36 |
 | SQ03-T29 | Compare an improper append with explicit cells without sampling. Keep the proper and empty-prefix twins. Count optimiser-dependent false proofs as failures. | `eval/append_test.exs` | R49 |
+| SQ03-T30 | Start a fold with the first element. Compare calls, failures and empty inputs with the library. Keep an absorbing value and catch a reducer that loses it. | `models_test.exs` `eval/reduce_test.exs` | R18 R19 |
 
 ## Sources
 

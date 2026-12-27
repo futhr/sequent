@@ -37,6 +37,7 @@ defmodule Sequent.Models do
     {Enum, :flat_map, 2} => :flat_map,
     {Enum, :map, 2} => :map,
     {Enum, :member?, 2} => :member?,
+    {Enum, :reduce, 2} => :reduce,
     {Enum, :reduce, 3} => :reduce,
     {Enum, :reject, 2} => :reject,
     {Enum, :reverse, 1} => :reverse,
@@ -227,6 +228,12 @@ defmodule Sequent.Models do
     do: first === value or Enum.member?(rest, value)
 
   def member?(other, value), do: Enum.member?(other, value)
+
+  @doc false
+  def reduce([first | rest], function) when is_list(rest) and is_function(function, 2),
+    do: Enum.reduce(rest, first, function)
+
+  def reduce(other, function), do: Enum.reduce(other, function)
 
   @doc false
   def reduce([], total, function) when is_function(function, 2), do: total
