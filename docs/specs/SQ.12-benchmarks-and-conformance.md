@@ -138,6 +138,17 @@ answers and budgets before running either tool. Do not tune on this set.
   stability and costs in that note. A command can check
   the recorded comparison. It cannot establish that the comparison was fair.
 
+### Development cases
+
+- **SQ12-R16** Keep the claim about a helper, the claim about its caller and
+  the claim about an ordered sequence of calls separate. For the display
+  exercise, a correct increment must still be proved when a caller applies
+  it to an old reading. The caller must be refuted. Reproduce the error
+  with two reads before either update, and prove the same sequence safe
+  when the caller uses the current value. Check the false claims again
+  without random inputs. This exercise counts toward regression testing
+  only. A proof about the supplied orders says nothing about other schedules.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -153,6 +164,7 @@ answers and budgets before running either tool. Do not tune on this set.
 | SQ12-T9 | The claim set has at least 32 true laws and as many false twins. Removing any expected answer fails the test | `claims_test.exs` | R3 R10 |
 | SQ12-T10 | The report includes allocations for the six local stages and excludes work in solver, checker and sweep processes | `test/bench/performance_test.exs` | R13 |
 | SQ12-T11 | Reject a tie, a lost answer, incorrect or unstable results, duplicate cases, unlisted tools, a small study and stale source or build settings | `release_test.exs` | R14 R15 |
+| SQ12-T12 | A stale reading breaks the update and the overlapping calls. Check the example against both call orders and keep the correct helper and caller proved. | `display_test.exs` | R16 |
 
 ## Sources
 

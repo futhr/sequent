@@ -1,7 +1,8 @@
 # Research notes
 
-For a comparison with Lynx, Cedar and other tools, start with
-[Verification for Elixir agents](R.22-verification-for-elixir-agents.md).
+For a tool comparison, start with [Verification for Elixir agents](R.22-verification-for-elixir-agents.md).
+[What a counterexample shows](R.23-what-a-counterexample-shows.md) follows one failure
+from a function call to a two-client schedule.
 
 Each note answers one question and records a decision. The [specs](../specs/README.md) cite them. A
 decision is changed by a new note, not by editing an old one.
@@ -30,6 +31,8 @@ decision is changed by a new note, not by editing an old one.
 | [R.20](R.20-loops-written-in-another-way.md) | Can two loops be compared that were written in another way? | Yes, in most ordinary cases. Looking for it showed a wrong `same` |
 | [R.21](R.21-regular-expressions.md) | What can be said about a regular expression? | That it returns, if the next character always decides which way to go |
 | [R.22](R.22-verification-for-elixir-agents.md) | When should an agent use Sequent, Lynx or a policy engine? | Check the actual Elixir policy against a reviewed law. Keep model predictions outside proofs. |
+| [R.23](R.23-what-a-counterexample-shows.md) | Can a caller reach the counterexample? | Check the callback separately and replay the order of the calls. Lynx found the order. |
+| [R.24](R.24-improper-append.md) | Does a wrong proof count when disabling the optimiser changes the answer? | Yes. Keep potentially improper appends open. |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).

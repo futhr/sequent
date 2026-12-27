@@ -156,6 +156,11 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 
 ## M5 - Use on real projects, then 0.1
 
+- [x] [Compare a helper, a callback and two clients](../research/R.23-what-a-counterexample-shows.md).
+      [Count compiler disagreements](../research/R.24-improper-append.md) in generated checks.
+- [ ] Compare an ordinary boundary test, Lynx and Sequent on the same edits. Record
+      what each example demonstrates and whether the caller can reach it. Include a
+      change that weakens both the implementation and its law.
 - [ ] Run the [release comparison](../specs/SQ.12-benchmarks-and-conformance.md#release-comparison)
       against Lynx on independently selected claims and their false twins.
 - [x] [A worked policy change](../../guides/reviewing-agent-changes.md) checks a
