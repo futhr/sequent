@@ -1,86 +1,57 @@
 # Sequent
 
-Sequent proves things about Elixir functions, automatically. You ask whether an edit changed
-behaviour, or you write a contract. The answer is **proved**, **refuted** with an input that fails, or
-**unknown** with the reason.
-
-> **Status: before the first release.** Everything on this page works in this repository, but there is no package yet. The
-> [task list](docs/tasks/sequent-tasks.md) says what is still missing.
-
-## Did my refactoring change anything?
+Sequent checks Elixir functions against their typespecs, contracts, or an earlier Git revision.
+When a call breaks a contract, you get the arguments and the value the function returned.
 
 ```text
-$ mix sequent --against main
-14 functions edited: 10 same, 1 same_if, 1 different, 2 open
-
-different  Price.label/1                                      lib/price.ex:48
-  Price.label(%{amount: 5, currency: nil})
-    before  returned "5 EUR"
-    now     returned "5 "
+refuted    Discount.apply_to/2 keeps its @ensures             lib/discount.ex:4
+    result >= 0 and result <= price
+  is false for
+    Discount.apply_to(1, 200)
+      returned -1
 ```
 
-You write nothing for this. The old version is the contract. `same` means proved for every input: the
-same result, and the same calls to the outside world in the same order. `different` comes with a call that you
-can try. `open` means that the tool could not tell, so you know which functions to read.
+The function promised a price between zero and the original price. Its typespec allowed a
+200% discount. [Run the example in Livebook](notebooks/discount-contract.livemd)
+or [follow the guide](guides/getting-started.md#write-a-first-contract) to see how
+changing the input range changes the answer.
 
-**Use it to find differences, not to approve a change.** In refactoring commits of ordinary size it proves few functions
-`same`: 25 of 141 in the public libraries that we tuned it on, and 2 of 115 in five others. Most of the rest is `open`. Then it
-still runs both versions on the same inputs, and tells you how many agreed. No `same` was ever contradicted when both versions ran.
-[The details](docs/research/R.17-comparing-versions-held-out.md) include how our own measure misled us at first.
+> **Pre-release** · Sequent is available from a local checkout. There is no Hex release yet.
+> See the [release criteria](docs/tasks/sequent-tasks.md#release-criteria).
 
-## Does this code keep its promise?
+## Choose a check
+
+| I want to… | Run | Read |
+|:-----------|:----|:-----|
+| Find a change in behaviour | `mix sequent --against main` | [Compare two versions](guides/comparing-versions.md) |
+| Check public functions with a `@spec` | `mix sequent --sweep` | [Start with existing code](guides/getting-started.md#start-with-existing-code) |
+| Check contracts and laws | `mix sequent --all` | [Write contracts](guides/writing-contracts.md) |
+| Understand an unfinished proof | `mix sequent --explain Knapsack.pick/2` | [Investigate an unknown](guides/when-it-says-unknown.md) |
+
+## Install from source
+
+Use Elixir 1.18 or later and Erlang/OTP 27 or later on Linux or macOS.
+With this checkout next to your project, add Sequent to your project's dependencies.
 
 ```elixir
-defmodule Knapsack do
-  use Sequent
-
-  @requires limit >= 0
-  @ensures Enum.sum(result) <= limit
-  @spec pick([pos_integer()], integer()) :: [pos_integer()]
-  def pick(sizes, limit)
-  def pick([], _), do: []
-  def pick([size | rest], limit) when size <= limit, do: [size | pick(rest, limit - size)]
-  def pick([_ | rest], limit), do: pick(rest, limit)
-end
+{:sequent, path: "../sequent", runtime: false}
 ```
 
-A property test would try some lists. Sequent proves it for all of them. If the code forgets to lower
-the limit, it answers `pick([4, 2], 4)`. Contracts are left out of the compiled module, so they cost
-nothing in production.
+Keep it available at compile time in every environment that compiles a module with
+`use Sequent`. If you only run the sweep or compare revisions, you can add `only: [:dev, :test]`.
 
-## What to expect
-
-**It is for a few modules, not for all of them.** Money, permissions, sign-off, parsers, rule engines.
-In a survey of 192 real bug fixes, a contract could have caught about 7 in 100. Most of the others were
-in databases, processes and user interfaces, which Sequent does not cover.
-
-**It says when it does not know.** It reads any module. A part that it does not understand, such as a
-message from another process or a call to a database, is treated as "may return anything, or raise",
-and the answer names it. Expect many `unknown` and `open` answers.
-
-**It does not ask you to trust the solver.** Each answer from the solver comes with a proof, and a second
-program checks it. What remains to be trusted is
-[written down](docs/specs/SQ.06-soundness-gates-and-trust.md#trusted-parts).
-
-**It gives the same answer every time.** Limits count steps, not seconds.
-
-## Install
-
-Planned for 0.1: Elixir 1.18 or later on OTP 27 or later, on macOS or Linux.
-
-```elixir
-{:sequent, "~> 0.1", only: [:dev, :test], runtime: false}
+```console
+$ mix deps.get
+$ mix sequent.setup
+$ mix sequent --sweep
 ```
 
-`mix sequent.setup` will then fetch two programs with fixed versions and digests: the solver
-[cvc5](https://github.com/cvc5/cvc5) and the proof checker [Ethos](https://github.com/cvc5/ethos),
-about 25 MB together. The package is plain Elixir. Nothing has to be compiled for your system.
+Setup downloads [cvc5](https://github.com/cvc5/cvc5) and [Ethos](https://github.com/cvc5/ethos)
+and checks both files against pinned digests. Sequent runs them as separate programs.
 
-## Other tools
-
-For processes and GenServers, use [Lynx](https://github.com/josevalim/lynx), where you write the proof
-in Lean. To explore a design before there is code, use [Maude](https://maude.cs.illinois.edu). To check
-contracts while the program runs, use [Bond](https://hex.pm/packages/bond).
+**Check code you trust to compile.** Sequent tries inputs on functions it identifies as pure.
+Comparing revisions also runs the earlier revision's build configuration and macros.
+[What runs on your machine](SECURITY.md#what-sequent-does-on-your-machine)
 
 ## Try it in Livebook
 
@@ -99,31 +70,53 @@ on your machine. Each lesson stands on its own.
 If you opened a copy from HexDocs, set `SEQUENT_PATH` to the absolute path of your
 checkout before starting Livebook, or set `root` in the setup cell.
 
-## Guides
+## Put a limit in a contract
 
-1. [Getting started](guides/getting-started.md): install it, write a contract, read the answer.
-2. [Writing contracts](guides/writing-contracts.md): every kind of contract, with examples that are proved.
-3. [When it says unknown](guides/when-it-says-unknown.md): what stood in the way, and what helps.
-4. [Comparing two versions](guides/comparing-versions.md): what an edit changed.
+`pick/2` walks through the sizes in order, taking each one that still fits.
+The contract asks whether the total can ever exceed the limit.
 
-## Where to read more
+```elixir
+defmodule Knapsack do
+  use Sequent
 
+  @requires limit >= 0
+  @ensures Enum.sum(result) <= limit
+  @spec pick([pos_integer()], integer()) :: [pos_integer()]
+  def pick(sizes, limit)
+  def pick([], _), do: []
+  def pick([size | rest], limit) when size <= limit, do: [size | pick(rest, limit - size)]
+  def pick([_ | rest], limit), do: pick(rest, limit)
+end
+```
+
+Run `mix sequent --all`. A `proved` answer covers every list of positive integers and
+every non-negative limit. Elixir doesn't enforce those input conditions at runtime.
+The proof also leaves room for a bad implementation. Returning `[]` every time would
+keep the total under the limit.
+
+## Read the result
+
+| Contract verdict | Meaning |
+|:-----------------|:--------|
+| `proved` | The claim holds for every allowed input, within the [proof model](docs/specs/SQ.01-scope-and-verdicts.md#what-a-proof-means). |
+| `proved_if` | The proof depends on the assumptions listed in the report. |
+| `proved_if_returns` | The claim holds when the call returns. Check the listed sites and assumptions. |
+| `refuted` | A real call broke the claim. |
+| `unknown` | Sequent couldn't decide. Passing examples alone can't prove a claim. |
+| `aborted` | The check didn't finish. |
+
+For a comparison, `different` identifies a changed result or a removed public function.
+`same` covers the result and the sequence of external calls when both versions finish.
+It doesn't establish termination or distinguish two exceptions. Review the assumptions
+on `same_if` and inspect `open` functions yourself.
+
+Use comparisons to find regressions. In the [held-out study](docs/research/R.17-comparing-versions-held-out.md),
+Sequent proved only 2 of 115 edited functions `same` in commits with at most twelve edits.
+
+## How to evaluate Sequent
+
+- [Proof checks and trusted code](docs/specs/SQ.06-soundness-gates-and-trust.md#trusted-parts) explain what Ethos checks and where a modelling error could affect an answer.
 - [Benchmarks](guides/benchmarks.md) show timings for each stage, including proof generation and checking. Run `mix bench` in this checkout to regenerate the page.
+- [Contributing](CONTRIBUTING.md) covers local setup, tests and how to report a wrong verdict.
 
-| Question | Document |
-|----------|----------|
-| What does `proved` mean exactly? | [SQ.01](docs/specs/SQ.01-scope-and-verdicts.md) |
-| How does comparing two versions work? | [SQ.13](docs/specs/SQ.13-same-behaviour.md) |
-| Where does it help, and where not? | [R.08](docs/research/R.08-where-it-helps.md) |
-| How was it made to fail, and what did that change? | [R.07](docs/research/R.07-attack-on-the-prototype.md) |
-| What will be built, and when does it stop? | [Tasks](docs/tasks/sequent-tasks.md) |
-| How can I help? | [Contributing](CONTRIBUTING.md) |
-
-## The name
-
-In logic, a *sequent* says: from these assumptions, this follows. That is what every answer here says,
-assumptions included.
-
-## Licence
-
-[Apache-2.0](LICENSE).
+[Changelog](CHANGELOG.md) · [Apache 2.0 licence](LICENSE)

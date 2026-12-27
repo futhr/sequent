@@ -4,56 +4,55 @@
 $ mix sequent --against main
 ```
 
-This compares every function that you edited with how it was in the last commit that your branch and `main` have in common. You write
-nothing for it. The old version is the contract.
+Sequent compares edited functions with their definitions at the last commit your branch
+shared with `main`. Use `--exact` to compare with the named revision itself.
 
-## What the words mean
+Only compare revisions you trust to compile. Sequent builds the earlier version under
+`_build/sequent`, including its macros and configuration. It leaves your working tree and
+Git index alone.
 
-| Answer | What it means |
-|--------|---------------|
-| `same` | For every input, both versions return the same, and ask the outside world for the same things in the same order. This is proved |
-| `same_if` | The same, if the functions in the list still behave as before |
-| `different` | Here is a call for which the two really gave different answers |
-| `open` | It could not tell. Read this one yourself |
+## Read the comparison
 
-Two things are left out of `same`. One version may run forever where the other one returns. And when both fail for an input, they count
-as the same, whatever error they raise or value they throw. So `raise ArgumentError` that became `raise MyApp.InvalidError` is `same`. If somebody rescues
-one of them by name, look at that yourself.
+| Answer | What to check |
+|:-------|:--------------|
+| `different` | Try the call in the report. Sequent also reports removed public functions and functions made private. |
+| `open` | Read the diff. The number of inputs that agreed is test evidence. |
+| `same_if` | Review the listed assumptions about other functions and their typespecs. |
+| `same` | The results and external calls agree for the inputs covered by the proof, subject to the limits below. |
 
-## What it is good for
+For example, suppose a refactor changes the empty-list case from returning `[]` to raising
+an exception. A single call with `[]` can show that difference. Changing one exception
+to another is harder to spot. When both versions fail, Sequent treats the failures as
+equivalent. Check callers that rescue a specific exception or catch a thrown value.
 
-It finds differences. If an edit changed what a function returns for an empty list, or made it raise for one, you see the call and both
-results. That works for every function that can be run, whether or not anything can be proved about it. For an `open` function it still
-says how many inputs gave the same result in both versions.
+Read the input scope in the report. Sequent tries all inputs first, then the inputs
+allowed by both typespecs. A proof about a private helper can also be limited to what
+its callers observe. For recursive code, `same` assumes both versions finish. A change
+that introduces an infinite loop can escape this comparison.
 
-Do not use it to approve a refactoring. In commits of ordinary size it proves few functions `same`. On public libraries it was 25 of
-141 where we had tuned it, and 2 of 115 where we had not. The
-[research note](../docs/research/R.17-comparing-versions-held-out.md) has all numbers.
+## Where a proof stops
 
-What it proves are small steps: a renamed variable, clauses in another order where that makes no difference, a `case` that became a `with`,
-a helper that was pulled out or put back, a condition turned around. Most rewrites of list code belong to them too: `Enum.map/2` that became a
-comprehension, `Enum.filter/2` and `length/1` that became `Enum.count/2`, a loop of your own that became a call of `Enum`.
-
-It gives up when functions in the middle pass on something new, such as a tuple with three parts where there were two. It also gives up on
-loops that collect their result in an argument. For those you may see a line like this:
+Some changes preserve the result for every input the checker can explore, but need a
+different argument for longer lists. You may see a bound in the report.
 
 ```text
 Proved to be the same as long as no list has more than 4 elements.
 ```
 
-That covers every possible element, so it is worth more than any number of test runs. A mistake that needs a fifth element is still possible.
+That covers all elements in lists up to length four. A fifth element could still expose a bug.
 
-## Calls that do not say where they go
+An unchanged expression can depend on code you edited elsewhere. For example,
+`Enum.sort(offers, Price)` calls `Price.compare/2`. If Sequent needs that comparison to behave
+as before and can't establish it, the answer is `same_if`. Protocol dispatch and calls
+such as `handler.run(event)` can introduce similar assumptions.
 
-`Enum.sort(offers, Price)` calls `Price.compare/2`. If you changed that function too, the answer for the one that sorts is
-`same_if`, with the line *if Price.compare/2 behaves as before*. The same goes for `"#{user}"` when you changed how a user is written, and for
-`handler.run(event)` when you changed a `run/1`. You see this only if the other function is not `same` itself.
+## Use it in review
 
-## A different answer is not always a bug
+Treat a changed call as a starting point for a regression test. If the change is intentional,
+the example can explain the new behaviour in a pull request.
 
-You may have meant it. Then the call that it shows is a good line for the pull request: this is what changes. Often it is an input
-that you did not think of, such as `nil`, an empty list or a float where you had integers in mind. If such an input can never
-arrive, say so in the `@spec`. When both versions have one, only inputs that both allow are compared.
+Expect to review most edits yourself. In the [held-out study](../docs/research/R.17-comparing-versions-held-out.md),
+only 2 of 115 edited functions in commits with at most twelve edits were proved `same`.
 
 ## In CI
 
@@ -61,10 +60,10 @@ arrive, say so in the `@spec`. When both versions have one, only inputs that bot
 $ mix sequent --against origin/main --allow open --allow same_if
 ```
 
-This fails only for `different`. It fits pull requests that should not change behaviour. For others it is a report, so let it
-print without failing the build.
+This allows unresolved comparisons. A difference still exits with code 1 and a failed
+check exits with code 3. Fetch enough history to find the common ancestor. In GitHub
+Actions, set `fetch-depth: 0` on the checkout step to fetch the full history.
 
-A shallow clone has no commit in common with the other branch. With GitHub Actions, `fetch-depth: 0` gets the whole history.
-
-If `mix.lock` changed, the comparison stops, because the old version would run with other packages than it was written for. Update
-packages in a commit of their own, or add `--current-packages` to compare both versions with the packages of today.
+If `mix.lock` changed, Sequent stops by default. You can compare against the commit just
+after the dependency update, or use `--current-packages` to compile both versions with
+today's packages. The latter won't show changes inside those packages.

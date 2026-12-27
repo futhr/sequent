@@ -1,7 +1,7 @@
 # Writing contracts and laws
 
-A contract says what one function needs and what it promises. A law says something about one or more functions that holds for all values.
-Both are written in Elixir, next to the code. Neither ends up in the compiled module.
+Suppose a venue has `free` seats left. The booking code can admit fewer people than
+that, but it must never admit more. Write the limit next to the function that enforces it.
 
 ```elixir
 defmodule Seats do
@@ -16,12 +16,14 @@ defmodule Seats do
 end
 ```
 
-Every function with a contract needs a `@spec`, because that says which values are meant. "For all values" means for all that the `@spec`
-allows. The contract uses the names of the arguments. When the clauses do not agree on a name, add a head that gives it, as here.
+The `@spec` defines the inputs. The `@ensures` expression relates the return value,
+`result`, to the number of seats. A function head gives the arguments stable names
+even when the clauses use different patterns.
 
-## What a function needs: `@requires`
+## Restrict inputs with `@requires`
 
-Write down what callers have to make sure of and what the `@spec` cannot say.
+Use a precondition for a requirement that callers must meet. For example, splitting
+a payment requires at least one recipient.
 
 ```elixir
 defmodule Shares do
@@ -37,12 +39,12 @@ defmodule Shares do
 end
 ```
 
-`each/2` is checked only for values that pass. In return, each caller has to keep the condition. `couple/1` is asked about that too,
-although nothing is written above it: a call that breaks a `@requires` counts as a failure of the caller. Callers that nobody asks about
-are listed at the end of the report.
+Sequent checks `each/2` for positive values of `people`. It also checks that
+`couple/1` respects the precondition when it calls `each/2`. Look at the end of the
+report for callers that weren't checked.
 
-Before anything is proved, a claim is tried with random arguments that pass the condition. When few of them do, the solver calculates more. It
-manages `people * 7 == cents + 3`, but not everything:
+A precondition can make valid examples hard to find. For example, a generated
+checksum will rarely match a generated string. Supply a valid call with `@example`.
 
 ```elixir
 defmodule Labels do
@@ -57,15 +59,16 @@ defmodule Labels do
 end
 ```
 
-When Sequent says that it found no input that passes, write one down with `@example`. It is a call of the function below it, and it is
-tried before all others. There can be several. What the function returns is not part of the example. That is what `@ensures` is for.
+Sequent tries each `@example` before generating other arguments. Examples specify
+inputs. Use `@ensures` to describe the expected output.
 
-Nothing checks a `@requires` when your program runs. For values that come from outside, such as a form or a request, write a guard or
-return an error.
+A precondition adds no runtime check. Validate untrusted inputs with guards or
+return an error before calling the function.
 
-## What a function promises: `@ensures`
+## Describe the result with `@ensures`
 
-`result` is what the function returned. All arguments are there too, so you can say how the two belong together:
+A discount must keep the price within bounds. A second condition can cover rounding.
+If the discount amounts to less than one cent, the price can stay the same.
 
 ```elixir
 defmodule Discount do
@@ -78,25 +81,21 @@ defmodule Discount do
 end
 ```
 
-You can write as many as you like. Each gets an answer of its own, so several small ones tell you more than one that joins them
-with `and`.
+Each `@ensures` gets its own verdict. Splitting independent requirements makes it
+easier to see which one failed. A claim about the result alone can't tell you whether
+the function raises. Check the exception verdict too.
 
-The promise is about what comes back. If the function raises, `@ensures` is not broken, but the answer "never raises" is.
+Useful contracts often describe what a caller can rely on. For instance, the shares
+of a payment should add up to the total, or a filter should return only permitted
+records. Copying the implementation into a contract can repeat the same mistake.
 
-### Good promises
+## Relate calls with `law`
 
-The best ones say what must never happen, in the words you would use to explain the function:
+In the [payment Livebook](../notebooks/split-cents.livemd), a law catches a rounding
+error that the types of the two transfers alone would miss.
 
-  * nothing is lost: the parts add up to the total, or the list has as many elements as before;
-  * a limit is kept: never more than is there, never below zero;
-  * someone gets nothing that they should not: whatever is returned was allowed;
-  * order is kept, or nothing appears twice.
-
-A promise that repeats the code in other words is of little use, because it has the same mistake as the code.
-
-## What holds for all values: `law`
-
-Some things are about several functions, or about one that is called twice:
+A run-length encoder groups consecutive copies of an item. The law below checks
+that decoding restores the original list, including its order and duplicates.
 
 ```elixir
 defmodule Encoding do
@@ -123,17 +122,12 @@ defmodule Encoding do
 end
 ```
 
-A law has a name, variables with types, and a body. It holds when the body returns exactly `true` for all values. `nil`, or any other value,
-does not count.
+The body must return exactly `true` for every allowed input. A law can call private
+functions in the same module. Restrict its inputs with `requires:` when a property
+only makes sense under a condition.
 
-Laws that turn up again and again:
-
-  * there and back: `decode(encode(x)) == x`;
-  * twice is once: `clean(clean(x)) == clean(x)`;
-  * order does not matter: `merge(a, b) == merge(b, a)`;
-  * two ways to the same place: the fast version equals the simple one.
-
-A law can have a condition too, with `requires:` after its variables. Private functions can be used in a law of the same module.
+For example, clamping a number should put it inside the interval. Clamping it
+again should leave it there. Both laws assume the lower bound comes first.
 
 ```elixir
 defmodule Window do
@@ -155,9 +149,8 @@ end
 
 ### Laws for a protocol
 
-A protocol says which functions there are, and nothing about what they have to do. That is often written in its documentation: "the discount
-is never larger than the price". A law can say it, and then it is checked for each implementation in your project, also for those that
-somebody adds next year:
+The `Offer` protocol lets each implementation calculate its own discount. The law
+requires every implementation in the project to keep the discount within the price.
 
 ```elixir
 defprotocol Offer do
@@ -192,14 +185,14 @@ defmodule OfferLaws do
 end
 ```
 
-`Offer.t()` stands for every value that has an implementation. Give each struct a `@type t`, because the law relies on it: with a `percent` of
-150 it would be wrong. This works for protocols of your own project. One that comes from a package can have implementations that nobody
-here knows.
+Give each struct a `@type t`. Here `Sale.t()` limits the percentage to 100. At 150%,
+the law would fail. Sequent can enumerate implementations of a project protocol.
+A dependency's protocol may have implementations outside the project.
 
-## Helpers for contracts only: `defghost`
+## Define a helper with `defghost`
 
-A good contract often needs a word that the code itself has no use for, such as "sorted". Give it a name with `defghost`. It is written like
-a function, and like the contracts it is left out of the compiled module.
+The insertion contract needs a definition of “sorted”. Use `defghost` when only the
+proof needs the helper. The compiler leaves it out of the executable code.
 
 ```elixir
 defmodule Sorted do
@@ -219,26 +212,24 @@ defmodule Sorted do
 end
 ```
 
-This says that the result is in order. It does not say that nothing was lost: a version that returns `[]` would pass. A second `@ensures`,
-such as `length(result) == length(list) + 1`, closes that gap. Each `@ensures` gets its own answer.
+Returning `[]` would satisfy this contract. A second condition such as
+`length(result) == length(list) + 1` rules out that mistake, though it still allows
+an implementation that replaces an element or inserts the wrong value.
 
-## What you can use in them
+## Choose expressions
 
-Everything that only reads values: operators, functions of your own project, `Enum`, `Map`, comprehensions, `case`. It must not do anything, such as
-read a file or ask for the time. What does is not run, and the answer says which call it was.
+Use pure functions, operators, comprehensions and pattern matching. If a contract
+depends on the clock, a file or another effect, pass the value in as an argument.
+A contract expression that raises on an allowed input fails.
 
-An expression has to return. If a contract itself raises for some value, it does not hold for that value.
+By default, Sequent also checks for unexpected exceptions and verifies return types
+on public functions with a `@spec`. To check only explicit claims, use
+`use Sequent, check: :contracts`.
 
-## What you get without writing anything
+## Allow an expected exception
 
-`use Sequent` also asks two questions about each public function with a `@spec`: can it raise, and does it return what the `@spec` says? If a
-module is not ready for that, write `use Sequent, check: :contracts`. Then only what you wrote is checked. Functions whose name ends in
-`!` may raise and are not asked about it.
-
-## Errors that are meant
-
-Some functions raise on purpose. A name that ends in `!` says so, and then nobody asks whether the function raises. For all others, name the
-exception:
+Functions with names ending in `!` skip the automatic exception check. For other
+functions, name the allowed exception with `@raises`.
 
 ```elixir
 defmodule Prices do
@@ -251,19 +242,20 @@ defmodule Prices do
 end
 ```
 
-The claim is now that `per_piece/2` raises only `ArgumentError`. Without the first clause it would be refuted, because `div(1, 0)` raises an
-`ArithmeticError`. Several exceptions go into a list, as in `@raises [ArgumentError, KeyError]`.
+Without the first clause, `div(1, 0)` raises `ArithmeticError`, which the contract
+doesn't allow. To allow several exceptions, pass a list such as
+`@raises [ArgumentError, KeyError]`.
 
-## When you want no proof
+## Record an assumption
 
-`@trusted "the table was checked by hand"` above a function says: take it for granted. The text is the reason, and there has to be one. The
-function is still run, and a failure is still shown. The answer is then `proved_if`, and so is each answer that leans on it, so nobody takes it
-for a proof.
+`@trusted "the table was checked by hand"` skips proof for the next function. Give
+a reason that a reviewer can evaluate. Sequent still reports failures found in trials.
+A proof that relies on the assumption is conditional.
 
-## A library that should not depend on Sequent
+## Keep laws in your test build
 
-Contracts stand next to the code, so the module says `use Sequent`, and whoever compiles it needs Sequent. For a library that others install you
-may not want that. Then put laws into a module that is compiled only for your tests:
+A library can keep Sequent out of its production build by placing laws in a test
+support module. These laws can call public functions only.
 
 <!-- needs Window -->
 ```elixir
@@ -277,15 +269,14 @@ defmodule WindowLaws do
 end
 ```
 
-With `{:sequent, "~> 0.1", only: :test, runtime: false}` in `mix.exs`, and `test/support` among the folders that are compiled for tests, check them
-with `MIX_ENV=test mix sequent`. Such a law can call public functions only, and the proof of another claim cannot lean on it. For everything else it is as good
-as a contract.
+For a local checkout, add `{:sequent, path: "../sequent", only: :test, runtime: false}`
+to your dependencies and include `test/support` in the test environment's
+`elixirc_paths`. Remove `use Sequent` and the inline laws from the production
+`Window` module. Run `MIX_ENV=test mix sequent`.
 
-## A contract can be wrong too
+## Test the claim itself
 
-A proof says that the code does what you wrote. It cannot say that you wrote what you meant. So read a contract as you would read a test: is
-there a wrong version of this function that would still pass?
+Try a deliberate mistake. For instance, change `insert/2` to always return the
+empty list. If the check still passes, decide which property the contract missed.
 
-You can try it. Break the function on purpose and run `mix sequent`. If all stays `proved`, the contract says less than you think.
-
-Next: [When the answer is unknown](when-it-says-unknown.md).
+[Investigate an unknown verdict](when-it-says-unknown.md)

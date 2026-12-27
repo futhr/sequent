@@ -9,68 +9,102 @@ and the kind of claim to check again.
 
 ## Unreleased
 
+### Fixed
+
+- A production build from the Hex archive no longer fails while looking for documentation
+  sources that only exist in the checkout.
+- Links to the overview, spec index and research index open the correct page in HexDocs.
+
+### Changed
+
+- `Sequent.Eval.ConstantFolding` handles calls with literal arguments.
+  `Sequent.Report.JSON` formats machine-readable output. The existing report
+  functions still accept the same arguments.
+- Solver questions reuse the symbol lists of definitions and facts. The final question
+  retains the original declaration order.
+- The internal modules `Sequent.Kept`, `Sequent.Earlier`, `Sequent.Spare` and
+  `Sequent.Against.Late` moved to `Sequent.Cache`, `Sequent.Cache.Counterexamples`,
+  `Sequent.Peer.Standby` and `Sequent.Against.IndirectCalls`, respectively.
+- HexDocs groups modules by task. Specs and research notes show their status and date
+  under the title.
+
 ### Added
 
-- `mix sequent --against REVISION` finds edited functions that behave in another way than before. It compares each with an earlier
-  version from Git, and answers `same`, `same_if`, `different` or `open`. It has exit codes for CI, and `--format json`.
-- `mix sequent --against` recognises most rewrites of list code, such as `Enum.map/2` and `Enum.sum/1` that became `Enum.sum_by/2`, and looks at the edited
-  place alone when the rest of a function is too much for a proof or has effects.
-- A claim about lists that stays open is proved for all short lists, and the answer says up to which length. If it fails for one, that list is shown.
-- `mix sequent --sweep` asks of every public function with a `@spec` whether it can raise, and whether it
-  returns what the `@spec` says.
-- The sweep lists calls whose caller has no clause for something that can come back, such as `{:error, :late}`. With `--lost-errors` it also
-  lists each `_ ->` that drops the reason of an error. Both are experimental.
-- A function that calls itself is proved to return when some measure of its arguments gets smaller: the
-  size of a list or a tree, the length of a binary, an integer, or the distance between two.
-- `use Sequent` adds contracts and laws to a module: `@requires`, `@ensures`, `@trusted`, `law` and `defghost`. They leave no
-  trace in the machine code.
-- `mix sequent` checks them, together with "never raises" and "keeps its `@spec`" for each public function. It runs
-  every claim on random input first and shows the smallest input that breaks it. What is left is proved, by induction where
-  a function calls itself.
-- Failures that random input does not hit, such as `a == 2 * b + 4321`, are calculated by the solver and then confirmed by running
-  the code. The same is done to tell two versions of a function apart, and to find input for a narrow `@requires`.
-- Of the inputs that are tried, a quarter have only small numbers, so that two of them are often equal.
-- Missing steps of a proof are looked for: equations that hold in all runs are proved first and then used.
-- A law can use other laws of its module: `law sort_sorts(xs :: [integer()]), uses: [:insert_keeps_order], do: ...`.
-- Regular expressions in the code are read, with the number and the names of their groups: `[_, year, month] or nil`. Whether they return is
-  decided from the expression, because PCRE gives up on some of them, and Elixir 1.20.5 raises an error then.
-- `iodata()`, `iolist()` and other lists that may end in something other than `[]` are read in full. A function that forgets such an end is refuted.
-- A general `@spec`, such as `[a]`, is also believed and checked for the types with which a function is called.
-- Nothing is proved about a function that never returned in any run, and nothing that was refuted is taken for granted in
-  another proof.
-- Answers are kept between runs. A module about which nothing can have changed is not checked again, and in a module that
-  did change, no question is asked twice. The sweep only looks again at functions for which something that they need has
-  changed. `mix sequent --fresh` does without all that.
-- Idle workers help with functions that need many questions.
-- The input with which a claim failed is tried first in the next run, so a repair is tried with the very call that was shown.
-- `.sequent.exs` lists claims that a project accepts without a proof, each with a reason. An entry that is not needed any more is
-  reported.
-- `models:` in `.sequent.exs` names a function that says what another one gives, such as one that is written in C. Proofs then read the
-  model, and say that they lean on it. Both are run on the same arguments where that is safe, and a wrong model takes back every answer
-  that needs it.
-- Protocols of the project are followed: `Shape.area(shape)` is read as a function with one clause for each implementation, and `Shape.t()` means
-  every value that has one. For protocols of others, a value that is known to be a certain struct is enough.
-- `x in low..high` and `Enum.count/1` are understood for ranges with any bounds, and so are the simple functions of `MapSet`.
-- `Enum.max(list, fn -> 0 end)` and its relatives, which say what an empty list gives, are read like the longer forms.
-- A call such as `Shop.price(x)` counts as a failure when `price/1` is private. The compiler only warns about it. `--against` finds
-  the callers of a function that became private.
-- Functions that a native library can replace are never read and never run.
-- Code that no VM can stop, such as the comparison of two huge values that share their parts, does not hold up a run. The second VM is
-  ended from outside, a new one takes over, and all other answers arrive.
-- Results of library functions with default arguments, such as `String.split/2`, and of functions on maps, such as `Map.keys/1`, are
-  known by their `@spec`s.
-- Sums with a zero and divisions by one follow what the compiler of Erlang makes of them, which is not always what the operator says.
-- `@raises SomeError` names the exceptions that a function raises on purpose. "Never raises" is then about all others.
-- `@example call(1, 2)` gives an input that is tried first. It helps where neither random input nor the solver finds one that passes `@requires`.
-- `Sequent.ExUnit` makes a test of each claim about a module, for projects that check everything with `mix test`.
-- `mix sequent --explain NAME` shows everything about one function, law or module: what the answer means, what is missing, a case on
-  which the proof is stuck, and what to do next.
-- `mix sequent --watch` checks again each time that a source file is saved, and says what is new. It works with `--sweep` too.
-- A module that was compiled without its code, for example with `debug_info: false`, is listed as `unknown`. The contracts in it are not
-  seen, and nobody would notice otherwise.
-- An answer that was not found because the prover ran out of time, failed or gave a wrong proof is `aborted` and says so. It is never kept
-  for the next run.
-- `--explain` lists the contracts that a proof uses, and each part of a result type that could not be checked.
-- With `--format json` the last object says what was asked, the exit code, the counts, and the versions of everything that took part. Standard
-  output has nothing but objects, also when a run is aborted.
-- `mix sequent.setup` installs the solver cvc5 1.5.0 and the proof checker Ethos 0.3.0, checked by digest, and lets both answer a small question.
+- Five [Livebooks](README.md#try-it-in-livebook) cover typespecs, contracts, laws,
+  empty input ranges and proof checking. The notebooks ship with the guides.
+- `mix bench` measures proof stages, allocations and cached and uncached sweeps.
+  It writes the [benchmark report](guides/benchmarks.md) for HexDocs.
+
+#### Checking a project
+
+- `mix sequent.setup` installs cvc5 1.5.0 and Ethos 0.3.0, verifies their digests
+  and tests them on a small proof.
+- `mix sequent --sweep` checks public functions with typespecs for unexpected
+  exceptions and return values outside the declared type.
+- The sweep flags missing clauses, such as a caller that overlooks `{:error, :late}`.
+  Add `--lost-errors` to find catch-all clauses that discard error details.
+  Both checks are experimental.
+- `mix sequent --against REVISION` compares edited functions with an earlier Git
+  revision. It reports `same`, `same_if`, `different` or `open`, and identifies
+  callers of functions that became private.
+- The comparison recognizes some equivalent list operations, including a map
+  followed by a sum rewritten with `Enum.sum_by/2`. It can also examine the
+  edited expression in isolation. For a proof limited to short lists, the
+  report gives the maximum length covered.
+- `mix sequent --watch` reports changes after each compile. It also works with
+  `--sweep`. Idle workers can help with expensive functions.
+- Sequent reuses answers when the code they depend on is unchanged. The sweep
+  tracks dependencies down to individual functions. A previous counterexample
+  is tried again if it still fits the input conditions. Use `--fresh` to bypass
+  the cache.
+
+#### Contracts and proofs
+
+- `use Sequent` supports `@requires`, `@ensures`, `@trusted`, `law` and `defghost`.
+  These declarations leave the executable code unchanged.
+- `@raises` lists expected exceptions. `@example` supplies an input to try
+  before random trials, which helps with narrow preconditions.
+- `mix sequent` checks contracts, laws, exceptions and return types.
+  `Sequent.ExUnit` turns each claim into an ExUnit test.
+- Random trials favor small numbers in a quarter of the inputs. Sequent
+  shrinks failures and can ask the solver for inputs that trials missed.
+  It confirms a proposed counterexample on the VM before reporting it.
+- A recursive proof can use a decreasing measure, such as the length of a list,
+  the size of a tree or the distance between two integers. Sequent also tries
+  to prove equations suggested by sample runs. A law can name supporting
+  laws in the same module with `uses:`.
+- Sequent checks that a claim has valid inputs and that the function can
+  return. Refuted assumptions cannot support another proof.
+- `models:` in `.sequent.exs` associates a function with an Elixir model.
+  Proofs list this assumption. When both functions can run in trials, a
+  disagreement invalidates answers that depended on the model.
+
+#### Reading Elixir
+
+- The reader supports improper lists, including `iodata()` and `iolist()`.
+  It specializes generic typespecs to the argument types at the call site.
+- For project protocols, Sequent considers the implementations available in
+  the project. It can also follow external protocols for known structs.
+- Models cover range membership and counting, common `MapSet` functions and
+  the empty-input callbacks of functions such as `Enum.max/2`.
+- The evaluator uses library typespecs for functions with default arguments
+  and for map operations. It accounts for compiler rewrites of addition by
+  zero and division by one. A remote call to a private function counts as a failure.
+- Sequent reads regular expression capture groups and checks for patterns
+  that may exceed the matching limit. It skips functions that a native
+  library can replace.
+- If a trial stalls in an operation the VM cannot interrupt, Sequent can
+  replace the worker VM and continue the other checks.
+
+#### Reports and CI
+
+- `--explain NAME` shows the assumptions behind one answer, unresolved parts of
+  a return type and, when available, an input where the proof stopped.
+- `.sequent.exs` accepts individual unresolved claims with a reason. The check
+  flags entries that no longer apply.
+- Modules compiled without debug information appear as `unknown`. Sequent
+  cannot see any contracts in those modules.
+- A stuck solver, a failed process or a rejected proof results in `aborted`.
+  Sequent discards that answer.
+- `--format json` reserves standard output for one JSON object per line. The
+  final object summarizes the run, including exit status and tool versions.

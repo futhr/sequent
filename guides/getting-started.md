@@ -1,51 +1,51 @@
 # Getting started
 
-This page takes you from nothing to a first proved contract. It takes about ten minutes.
+Start with a sweep of one file. Then add a contract and use the failing call to decide
+whether to change the function or narrow its typespec.
 
 > #### Checking runs your code {: .warning}
 >
-> Sequent calls your functions with random arguments, in a second VM. It does so only when it can see that a function does no
-> harm: no files, no messages, no database, no call that it cannot follow. Everything else is read and never run.
+> Sequent calls functions with random arguments in a second VM. It follows an allowlist
+> for pure functions. Only check projects you trust to compile.
 >
-> `--against` also compiles an earlier version of your project. Its macros and its configuration run then, as they do
-> whenever you compile that commit.
+> `--against` also compiles an earlier version of your project. Its macros and its configuration run
+> during compilation.
+
+You can also [try a sweep in Livebook](../notebooks/first-sweep.livemd).
+The [notebook setup instructions](../README.md#try-it-in-livebook) use a local checkout.
 
 ## Install
 
 You need Elixir 1.18 or later on OTP 27 or later, on macOS or Linux.
 
-> #### Before the first release {: .info}
->
-> There is no package on Hex yet. Until then, put this repository next to your project and use `path: "../sequent"` in place of
-> the version.
+Sequent hasn't been published to Hex yet. Put this checkout next to your project and
+add the following entry to the list returned by `deps/0` in your project's `mix.exs`.
 
 ```elixir
-def deps do
-  [{:sequent, "~> 0.1", only: [:dev, :test], runtime: false}]
-end
+{:sequent, path: "../sequent", runtime: false}
 ```
+
+A module that calls `use Sequent` needs the dependency wherever you compile it, including
+production. If you only compare revisions or run sweeps, you can add `only: [:dev, :test]`.
 
 ```console
 $ mix deps.get
 $ mix sequent.setup
 ```
 
-The second command downloads two programs, about 25 MB together: the solver [cvc5](https://github.com/cvc5/cvc5) and
-the proof checker [Ethos](https://github.com/cvc5/ethos). Their versions are fixed, and a file with another digest is never
-started. After this, no check needs the network.
+Setup downloads [cvc5](https://github.com/cvc5/cvc5) and
+[Ethos](https://github.com/cvc5/ethos), then checks the files against pinned digests.
+Later checks reuse the cached programs.
 
-## Start with nothing written
+## Start with existing code
 
-Two commands work on any project as it is.
+Run `mix sequent --sweep lib/depot.ex`, substituting a file in your project. For each
+public function with a `@spec`, Sequent checks whether an allowed input can make it raise
+and whether the result fits the declared return type.
 
-`mix sequent --against main` looks for edited functions that now give another result than before. Try it on any branch.
-[Comparing two versions](comparing-versions.md) says how to read the answers.
-
-`mix sequent --sweep lib/some_file.ex` looks at each public function with a `@spec`. Can it raise for arguments that
-the `@spec` allows? Does it return what the `@spec` says? Expect to see functions that raise for an empty list or for a
-zero. Whether that is a bug is for you to say. Sometimes it is the `@spec` that promises too much.
-
-The sweep also reads every `case` and every `with … else`, with or without a `@spec` around it, and lists what has no clause:
+The sweep also checks the clauses in `case` and `with … else`, even in functions with no
+typespec. For example, a caller might handle `:ok` and `:error` while the callee can
+also return `:gone`.
 
 ```text
 No clause takes this, and it can come back (experimental):
@@ -53,12 +53,17 @@ No clause takes this, and it can come back (experimental):
     :gone   Depot.fetch/1 returns it at lib/depot.ex:3
 ```
 
-So `Depot.fetch/1` can return `:gone`, and nobody told `Depot.show/1`. Perhaps you know that it never happens here. If not, this
-is the crash that you would have met later. Add `--lost-errors` to also see each `_ ->` that swallows the reason of an error.
+Check whether `:gone` can reach this call site. Add `--lost-errors` to look for catch-all
+clauses that discard an error reason.
+
+To review a branch, try [comparing it with main](comparing-versions.md).
 
 ## Write a first contract
 
-Take a function that has to be right, such as this discount:
+[Run this example in Livebook](../notebooks/discount-contract.livemd)
+
+Save this module as `lib/discount.ex`. The contract says a discount must leave the price
+between zero and its original value.
 
 <!-- some of these are refuted -->
 ```elixir
@@ -71,8 +76,8 @@ defmodule Discount do
 end
 ```
 
-`@ensures` is what the function promises, and `result` is what it returned. It is ordinary Elixir. It does not become part of the
-compiled module, so it costs nothing when your program runs. Now ask:
+Inside `@ensures`, `result` is the return value. The compiler leaves the contract out of
+the executable code. Run the check in your project directory.
 
 ```console
 $ mix sequent
@@ -87,8 +92,10 @@ refuted    Discount.apply_to/2 keeps its @ensures             lib/discount.ex:4
       returned -1
 ```
 
-A discount of 200 percent. This was a real call, made as small as possible, and you can paste it into IEx. Now it is up to you:
-is the code wrong, or do you never pass such a number? Here a discount is at most 100 percent, so the `@spec` should say so:
+Try `Discount.apply_to(1, 200)` in IEx. The function accepts a 200% discount because
+the typespec allows any non-negative integer. If callers already restrict discounts to
+100%, document that range in the typespec. If the percentage comes from a form or an API,
+validate it at the boundary too. A typespec alone won't reject an invalid request.
 
 ```elixir
 defmodule Discount do
@@ -100,7 +107,7 @@ defmodule Discount do
 end
 ```
 
-`mix sequent` is silent about what is proved. With `--all` you see it:
+Run `mix sequent --all` to include proved claims in the report.
 
 <!-- report -->
 ```text
@@ -109,20 +116,19 @@ proved     Discount.apply_to/2 never raises                   lib/discount.ex:6
 proved     Discount.apply_to/2 keeps its @spec                lib/discount.ex:6
 ```
 
-The first line is not the result of many tries. It says that there is no price and no percentage for which this goes wrong. The other two
-questions come without being asked, for every public function with a `@spec` in a module that says `use Sequent`.
+The first line covers every allowed price and percentage. By default, `use Sequent` also
+checks for unexpected exceptions and verifies return types on public functions with a `@spec`.
 
 ## Read the answer
 
-| Answer | What it means | What to do |
-|--------|---------------|------------|
-| `proved` | It holds for every input that is allowed. Not only for those that were tried | Nothing |
-| `refuted` | Here is a call for which it really failed | Fix the code, or the contract |
-| `unknown` | Sequent could not tell, and says what stood in the way | See [When the answer is unknown](when-it-says-unknown.md) |
-| `proved_if` | It holds if the things in the list hold | Read the list |
-| `proved_if_returns` | It holds whenever the call returns, but the call may raise or run forever | Read which place that is |
-
-`refuted` always comes from a real call. `unknown` never means that your code is wrong.
+| Answer | Next step |
+|:-------|:----------|
+| `proved` | Check that the input range and claim match your intent. |
+| `refuted` | Replay the call and decide whether the code or contract needs to change. |
+| `unknown` | [Find where the proof stopped](when-it-says-unknown.md). |
+| `proved_if` | Review the assumptions listed under the claim. |
+| `proved_if_returns` | Inspect each place where the call might raise or loop. |
+| `aborted` | Resolve the reported problem with the run and try again. |
 
 ## Leave it running
 
@@ -130,9 +136,8 @@ questions come without being asked, for every public function with a `@spec` in 
 $ mix sequent --watch
 ```
 
-stays open and checks again each time that you save a file. Break something on purpose, such as `price - div(...)` into `price + div(...)`,
-and you see the failing call. Undo it, and the same claim comes back as `proved`. Answers that did not change are only counted, so what you
-read is what your last edit did.
+Change the subtraction in `apply_to/2` to addition and save. Watch mode shows the
+failing call. Undo the edit and save again to see which verdict changed.
 
 ## Run it in CI
 
@@ -141,16 +146,14 @@ read is what your last edit did.
 - run: mix sequent
 ```
 
-The exit code is 0 when all is proved, 1 when something is refuted, 2 when something is not proved, and 3 when the check could
-not be done. `--allow unknown` and `--allow proved_if` turn a 2 into a 0. Nothing turns a 1 into a 0.
-To let single claims pass, [list them with a reason](when-it-says-unknown.md#leave-it).
-
-Limits are counted in steps and not in seconds. So what passes on your machine passes in CI, with the same versions of Elixir and
-Erlang/OTP. Only a machine that is busy far beyond its means can miss an answer. It then says `aborted`, and never something else.
+An exit code of 1 means a refutation, 2 means an unresolved claim or a stale acceptance,
+and 3 means the check couldn't finish. Use `--allow unknown` or `--allow proved_if` to
+permit a specific verdict across the project. To make an exception for one claim,
+[list it with a reason](when-it-says-unknown.md#accept-one-claim-in-ci). A refutation still fails the check.
 
 ## Or run it with your tests
 
-If your project checks everything with `mix test`, make a test of each claim:
+To run each claim as an ExUnit test, add a test module.
 
 ```elixir
 defmodule DiscountTest do
@@ -163,8 +166,9 @@ A failing test shows what `mix sequent` would show. `mix test --exclude sequent`
 
 ## What to use it for
 
-It pays off in a few modules: money, permissions, state machines, limits, parsers, merging and ordering. It does not help with
-what happens between processes, in a database or in a browser. In a survey of 192 real bug fixes, a contract could have caught about 7 in
-100. If those are the ones that wake you up at night, that is a good trade.
+Start with a calculation or a rule that has clear inputs and a costly failure, such as a
+spending limit. Database state, message ordering and browser behaviour are outside the model.
+In a [study of 192 bug fixes](../docs/research/R.08-where-it-helps.md), a contract could
+have caught about 7% of the bugs. About 78% were outside Sequent's scope.
 
-Next: [Writing contracts and laws](writing-contracts.md).
+[Write contracts and laws](writing-contracts.md)

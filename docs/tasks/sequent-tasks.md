@@ -160,10 +160,11 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
       costs.
 - [ ] Contracts for ten critical modules. No project depends on Sequent at run time.
 - [ ] Someone who did not write the prover attacks it again.
-- [ ] Guides: the first day without contracts, the first contract, reading an unknown, what a proof does
-      not say.
+- [x] [Guides](../../guides/getting-started.md) cover the first sweep, the first contract, unknowns and the limits of a proof.
 - [x] Five [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
 - [ ] The package is prepared. The maintainer publishes it.
+
+### Release criteria
 
 **Exit test:** the tool found at least one real defect or unintended change that tests had missed, and
 no soundness issue is open.

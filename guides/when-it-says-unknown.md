@@ -1,7 +1,10 @@
 # When the answer is unknown
 
-`unknown` says something about Sequent, not about your code. It tried and could not decide. Here is what you can do, starting with what helps
-most often.
+An `unknown` verdict leaves the claim unresolved. Even hundreds of passing examples can
+miss a single failing input.
+
+For a short example, [run the precondition Livebook](../notebooks/empty-range.livemd).
+It shows why a claim about an empty set of inputs stays unresolved.
 
 ## Ask about one function
 
@@ -9,41 +12,41 @@ most often.
 $ mix sequent --explain Knapsack.pick/2
 ```
 
-shows everything about it: all that is missing, not only the first three lines of it, a case on which the proof is stuck, and what to do next. The
-case is input for which Sequent could not show the claim. It has run your code with it, and nothing went wrong, so look at it with the question "how
-do I know that this is right?". The answer is often the missing step.
+Look for the case where the proof stopped. What do you know about those arguments that
+is missing from the contract? For example, you might know that the list is sorted, while
+the typespec allows any order. The case is a clue. A `refuted` verdict requires a real
+call that fails.
 
-## Read what it says first
-
-The first line tells you how many inputs passed. If some hundreds did, the claim is probably true, and what is missing is a proof.
-
-The next lines name what stood in the way:
+## Match the message to a next step
 
 | It says | What it means | What helps |
 |---------|---------------|------------|
-| *Proved as long as no list has more than 4 elements* | The claim holds for every short list. The proof for longer ones was not found | Often enough. For more, [say what the loop returns](#say-what-a-helper-returns) |
-| *The proof may need to know more about:* a list | A call that may return anything or raise, or a loop | Handle the result of the call with a last clause, or move it out of the function. For a loop, [say what it returns](#say-what-a-helper-returns) |
-| *No proof was found, although every part of the code is understood* | A step is missing | [Write the step down](#write-the-missing-step-down) |
-| *The proof was not found within its limits* | The question is too large | [Make the function smaller](#make-the-function-smaller) |
-| *It may not return, because* a list of places | Something there can raise, or run forever | Look at the first place. It may be a real mistake |
-| *No input can pass the condition*, or *No input was found* | `@requires` asks for too much | Look at the condition |
-| *The function never returns* | It raised or ran on for every input | A promise about its result says nothing. Look at the function |
-| *if Regex.run/2 returns*, or another function that takes a regular expression | The expression can need too many steps for some text | [Give the expression one way](#give-a-regular-expression-one-way-through-the-text) |
-| *Not understood:* a function that is written in C or Rust, or one of a package | There is no code that Sequent can follow | [Say what it gives](#say-what-a-function-gives-that-cannot-be-read) |
-| *It was not run and not proved, because it uses* a call | A contract may only read values | Pass the value in as an argument |
-| *This part of the result type cannot be checked* | The `@spec` promises a type that another module keeps to itself, such as `:queue.queue()` | Return something with a type that can be read, or accept the claim |
-| *The compiled module does not hold its code* | It was compiled without debug information, so there is nothing to read | Compile it with `debug_info: true` |
+| *Proved as long as no list has more than 4 elements* | The proof only covers lists up to that length. | Try a longer list and [check the recursive helper’s return type](#say-what-a-helper-returns). |
+| *The proof may need to know more about* | Sequent lacks information about the listed calls. | Check what each call returns and whether it can raise. |
+| *No proof was found, although every part of the code is understood* | Sequent could follow the code but couldn't establish the claim. | [Prove a smaller claim first](#write-the-missing-step-down). |
+| *The proof was not found within its limits* | The search ran out of steps. | [Split the question into smaller parts](#make-the-function-smaller). |
+| *It may not return, because* | A call might raise or loop forever. | Try to reach the first listed source location with a valid input. |
+| *No input can pass the condition* | The typespec and precondition rule out every input. | [Compare the two ranges](../notebooks/empty-range.livemd). Check for a reversed inequality. |
+| *No input was found that passes the condition* | Sequent couldn't find a valid input. One may still exist. | Give a valid call as an `@example`. |
+| *The function never returns* | There is no result to check. | Check the base case and look for calls that always raise. |
+| *if Regex.run/2 returns* | A match can exceed the regular expression engine’s step limit. | [Reduce backtracking](#reduce-backtracking-in-regular-expressions). |
+| *Not understood* | Sequent couldn't read an implementation, such as a native function. | [Model the result](#model-a-function-sequent-cannot-read). |
+| *It was not run and not proved, because it uses* | The contract calls a function that may have side effects. | Pass the value as an argument. |
+| *This part of the result type cannot be checked* | The `@spec` uses an opaque type owned by another module, such as `:queue.queue()`. | Check an observable property through the module’s public API. |
+| *The compiled module does not hold its code* | Sequent needs debug information to read the module. | Recompile with `debug_info: true`. |
 
-One line is easy to misread. *3 calls were stopped* means that they took more than a million steps or too much memory. That is not a failure. Often
-the random numbers were just very large. A smaller type in the `@spec`, such as `0..1000`, gives more useful runs.
+A line such as *3 calls were stopped* counts trials that exceeded the memory or work
+limit. They tell you nothing about the result. If your application really does restrict the
+input, a narrower type such as `0..1000` may lead to more useful trials.
 
-`aborted` is something else: the prover was stopped by the clock, or it failed. This says nothing about your code, and it is not kept. Run
-`mix sequent` again when the machine has less to do. If the same claim is aborted twice, please report it.
+An `aborted` check didn't finish. Check the reported cause. If a time guard fired, retry
+on an idle machine.
 
 ## Say what a helper returns
 
-Sequent reads your private functions too. But a loop is more than it can see at a glance, and a `@spec` tells it what comes out.
-Give a `@spec` to every helper that calls itself:
+Sequent reads private functions. A recursive helper may need a typespec that
+describes its accumulator and return value. Here the count starts at zero and
+each step adds a list length, so the helper can promise a non-negative result.
 
 ```elixir
 defmodule Tally do
@@ -59,12 +62,13 @@ defmodule Tally do
 end
 ```
 
-A `@spec` is never believed blindly. If the answer leans on it, it is checked, and if that fails the answer says so.
+When a proof relies on a helper’s `@spec`, Sequent checks that spec and reports any unresolved assumption.
 
 ## Use `Enum` instead of a loop
 
-Often no helper is needed. Sequent knows what the functions of `Enum` do with each element, so a pipeline is usually easier for it
-than a loop of your own. Nothing has to be added here:
+When a calculation processes each element independently, try a pipeline.
+In this example, a sweep can check both the return type and the absence of
+exceptions using just the typespec.
 
 ```elixir
 defmodule Cart do
@@ -80,17 +84,16 @@ defmodule Cart do
 end
 ```
 
-Both claims are proved: it never raises, and the total is never negative. It works because each step can be explained with a single
-element. A price times a count is not negative, and a sum of such numbers is not either.
+Each price and count is non-negative. Their product is non-negative, and so is
+the sum. Properties that relate elements to one another, such as sorted order
+or uniqueness, may need a law or an `@ensures` on a recursive helper.
 
-What only holds for the whole list is another matter. That the list is sorted, that its elements are all different, or that a
-total equals the sum of two other totals needs a law, or a loop with an `@ensures`.
+## Model a function Sequent cannot read
 
-## Say what a function gives that cannot be read
+Suppose `Tariff.price/1` is written in C. Sequent can read the summation in
+`Parcel.total/1`, but it needs to know what a parcel costs.
 
-Here the price comes from a function that is written in C:
-
-```text
+```elixir
 defmodule Parcel do
   @spec total([pos_integer()]) :: non_neg_integer()
   def total([]), do: 0
@@ -98,18 +101,19 @@ defmodule Parcel do
 end
 ```
 
-Is a total ever negative? Nobody can tell from this code. But you know what `Tariff.price/1` does, so write it down as an ordinary function:
+The first kilogram costs 450 cents. Each additional kilogram or part of
+one costs 120 cents. Write that rule in Elixir.
 
-```text
+```elixir
 defmodule TariffModel do
-  def price(grams) when grams <= 1000, do: 450
-  def price(grams), do: 450 + div(grams - 1, 1000) * 120
+  def price(grams) when grams <= 1_000, do: 450
+  def price(grams), do: 450 + div(grams - 1, 1_000) * 120
 end
 ```
 
-and name both in `.sequent.exs`:
+Register the two functions in `.sequent.exs`.
 
-```text
+```elixir
 [
   models: [
     {&Tariff.price/1, &TariffModel.price/1}
@@ -117,7 +121,9 @@ and name both in `.sequent.exs`:
 ]
 ```
 
-Your program still calls the real one. Only the proof reads the model, and it says so:
+The application still calls `Tariff.price/1`. Run
+`mix sequent --sweep --all lib/parcel.ex` to see which proofs depend on the
+model. Here’s the part of the report about exceptions.
 
 ```text
 proved_if  Parcel.total/1 never raises                        lib/parcel.ex:3
@@ -128,26 +134,31 @@ Models from .sequent.exs:
     They were not compared. Running Tariff.price/1 can do more than give a result.
 ```
 
-Take the last line seriously. Sequent never runs native code, so whether this model is right is up to you, and a test with some known
-prices is a good idea. A model of a function that is pure Elixir is compared with it on hundreds of inputs. If they ever differ, you see
-the input, and nothing that leans on the model counts.
+Check the model against the actual tariff on both sides of each price change.
+At 1,000 grams it should charge 450 cents. At 1,001 grams it should charge 570.
 
-A model does not have to say everything. It can call the real function for the cases that it leaves open. If it calls itself, it needs a
-`@spec`.
+Sequent can't compare the model with the native function. When both
+implementations are pure Elixir and eligible for trials, Sequent runs them
+on the same inputs. A disagreement invalidates any proof that used the model.
 
-## Give a regular expression one way through the text
+A partial model can call the original function for cases it leaves open.
+Give a recursive model its own `@spec`.
 
-This looks harmless:
+## Reduce backtracking in regular expressions
 
-```text
+Consider a pattern that captures the text between leading and trailing spaces.
+
+```elixir
 def trimmed(text), do: Regex.run(~r/^\s*(.*?)\s*$/, text)
 ```
 
-A space can belong to the middle or to the end, and PCRE tries both, for each space. With a thousand of them and a new line behind, it gives up.
-Since Elixir 1.20.5 that raises a `SystemLimitError`. Before, it counted as "no match", which is hardly better.
+All three parts can match a space. If the rest of the pattern fails, the engine
+can spend its step budget trying different ways to divide the spaces. This is
+why a proof may depend on `Regex.run/2` returning. If you only need the trimmed
+string, use `String.trim/1`.
 
-So Sequent proves that such a function returns only under the condition that the expression does. To get rid of the condition, let the
-next character decide which way to go:
+When you do need a pattern, give each separator a single role. In this example,
+a dot ends a domain label. It can never be part of the label itself.
 
 ```elixir
 defmodule Address do
@@ -162,14 +173,15 @@ defmodule Address do
 end
 ```
 
-The usual way to write the first one is `[^@\s]+\.[^@\s]+` behind the `@`. There each dot can be the last one, and a text of 10,000 characters is
-enough to make PCRE give up. For the most common tasks there is a function that needs no expression at all, such as `String.trim/1`.
+The distinction is the dot in `[^@\s.]`. If you omit it, the same dot could be
+part of a label or separate two labels. The typespec checks that `email?/1`
+returns a boolean. It says nothing about which addresses are valid.
 
 ## Write the missing step down
 
-Some proofs need a fact that nobody mentioned. Sequent looks for such facts itself: it runs your functions with small inputs, and what
-always comes out equal is proved and then used. When that is not enough, you may know the step. Write it as a
-law, and name it with `uses:`
+To show that the order of two days doesn't affect the balance, first show
+that appending two ledgers adds their balances. Name that law in `uses:`
+so Sequent can use it in the second proof.
 
 ```elixir
 defmodule Ledger do
@@ -192,37 +204,54 @@ defmodule Ledger do
 end
 ```
 
-The law that you name is checked first. If it has no proof, the answer of the other one is `proved_if` and says so.
+Sequent checks the supporting law first. If the second proof depends on an
+unresolved law, look for it in the list of assumptions.
 
 ## Make the function smaller
 
-A function with many branches one after the other has many ways through it, and all of them end up in one question. Split it where
-one part does not need to know how the other one works, and give the parts a `@spec`, or an `@ensures`. What a function ensures is used where it
-is called.
+Several independent branches can make one solver question expensive. Extract
+a helper where the caller only needs a property of the result. Give the
+helper a typespec or a postcondition that captures that property.
 
-## Say less
+## Check one property at a time
 
-Perhaps you do not need all of it. "The total is never more than the limit" is often easier than "the total is the
-largest one that is possible", and it may be the part that matters.
+If the requirement is to stay within a budget, check that the total never
+exceeds the limit. Proving that the selection spends as much as possible
+is a separate claim.
 
-## Leave it
+## Accept one claim in CI
 
-An `unknown` is still worth having. The claim is written down, it is tried with hundreds of inputs on each run, and one day it may be
-proved. To keep CI green, write it into `.sequent.exs` next to `mix.exs`, with a reason:
+Suppose your integration tests compare the model with the native tariff.
+You decide to accept the conditional proof that `Parcel.total/1` never raises.
+In `.sequent.exs` next to `mix.exs`, keep the model mapping and add your reason.
 
 ```elixir
 [
+  models: [{&Tariff.price/1, &TariffModel.price/1}],
   accept: [
-    {Knapsack, :pick, 2, :ensures, "needs a fact about sorted input"}
+    {Parcel, :total, 1, :never_raises, "We check the model against the tariff in integration tests."}
   ]
 ]
 ```
 
-The claim is `:law`, `:ensures`, `:never_raises` or `:keeps_spec`. Every report says how many claims are accepted. Once one of them is
-proved, or no longer exists, `mix sequent` fails and names the line, so the list does not outlive its reasons. A claim that is refuted
-fails in any case.
+```console
+$ mix sequent --sweep --strict --all lib/parcel.ex
+```
 
-`mix sequent --allow unknown` does the same for every unknown at once. New ones then go by without a word.
+This exits with code 2. Both claims depend on the model, and the entry only
+covers `:never_raises`. The return type claim (`:keeps_spec`) still needs a
+decision. The other claim names are `:law` and `:ensures`.
 
-If you know that it holds and want no proof, write `@trusted` with the reason above the function. It is then taken for granted, and each answer
-that leans on it says so.
+Add `--format json` to see the difference. Both records have
+`"verdict": "proved_if"`. For `never_raises`, the `accepted` field contains
+your reason. For `keeps_spec`, it holds `null`.
+
+When checking modules that use Sequent, `mix sequent` flags entries you can
+remove because the claim disappeared or gained an unconditional proof.
+You can't accept a refutation.
+
+`mix sequent --allow unknown` allows every `unknown`, including new ones.
+Review the report for changes if you use it.
+
+Use `@trusted` only when you can justify an assumption independently. Put the
+reason above the function. Any proof that relies on it becomes conditional.
