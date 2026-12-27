@@ -181,7 +181,7 @@ defmodule Sequent.CommandTest do
     File.write!(Path.join(folder, "lib/card.ex"), @card)
     File.write!(Path.join(folder, "lib/careless.ex"), @careless)
 
-    # The first run compiles both versions. The others only read them.
+    # These commands share a compiled fixture.
     calls = %{
       json: ["--against", "main", "--format", "json"],
       one_file: ["--against", "main", "lib/calm.ex"],
@@ -190,7 +190,6 @@ defmodule Sequent.CommandTest do
       sweep: ["--sweep", "--all", "--strict", "lib/calm.ex"],
       empty: ["--sweep", "lib/shop.ex"],
       check: [],
-      fresh: ["--fresh"],
       check_calm: ["lib/calm.ex"],
       check_json: ["--format", "json", "--all"],
       explain: ["--explain", "Card.share/2"],
@@ -213,6 +212,8 @@ defmodule Sequent.CommandTest do
       )
       |> Map.new(fn {:ok, result} -> result end)
 
+    # A fresh run replaces the BEAM files. Wait for all readers to finish.
+    results = Map.put(results, :fresh, mix(folder, ["--fresh"]))
     accepting = with_settings(folder)
     unhandled = with_depot(folder)
     models = with_models(folder)

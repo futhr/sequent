@@ -61,13 +61,17 @@ jobs:
       - run: mix compile --warnings-as-errors
       - run: mix sequent.setup
       # Without `--warnings-as-errors`: some tests compile code with a mistake in it, and that counts too.
-      - run: mix test
+      # Each project test starts several VMs. Bound contention on the macOS runners.
+      - run: mix test ${{ runner.os == 'macOS' && '--max-cases 2' || '' }}
 
   # A small image has none of the programs that a developer's machine has, such as `kill`.
   bare:
     name: Tests (a small Linux image)
     runs-on: ubuntu-latest
-    container: elixir:1.20-slim
+    container:
+      image: elixir:1.20-slim
+      # Reap orphaned engine processes after tests terminate a whole VM.
+      options: --init
     timeout-minutes: 30
 
     steps:
