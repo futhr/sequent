@@ -3,7 +3,7 @@ sequent:
   id: "SQ.09"
   title: "Developer interface"
   domain: tooling
-  status: draft
+  status: implemented
   priority: high
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -207,23 +207,23 @@ environment.
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ09-T1 | Exact output for one claim of each verdict and kind | R1 R3 R5 R7 |
-| SQ09-T2 | No internal name in any message for the reading set | R2 |
-| SQ09-T3 | Every printed call is parsed and run, and fails as the message says | R4 |
-| SQ09-T4 | A summary with three unknown parts, and a module without claims | R6 R8 |
-| SQ09-T5 | Output with and without a terminal; JSON that parses line by line | R9 R10 |
-| SQ09-T6 | One project for each exit code, and one with several | R11 R13 R18 |
-| SQ09-T7 | An umbrella, and a project in a folder of a larger repository | R12 |
-| SQ09-T8 | A function with one reachable and one unreachable site; `fetch!/2`, a `no_return()`, and a struct module | R14 R15 |
-| SQ09-T9 | Pairs of caller and callee: a missing answer, an impossible one, one that is only promised, and a last clause that hides an error. None is overlooked and none is invented | R16 R17 |
-| SQ09-T10 | The guide's first page contains the warning about running code | R19 |
-| SQ09-T11 | A stale entry, an entry with a wrong name, and a file that tries to run code | R20 R21 |
-| SQ09-T12 | A module with one false claim gives one failing test | R22 |
-| SQ09-T13 | A function, a law, a module, and a name that does not exist; an open claim shows a case that fits its `@spec` | R23 R24 |
-| SQ09-T14 | One project that is edited while it is watched: a failure, a comment elsewhere, code that does not compile, a repair, and a new `mix.lock` | R25 R26 R28 |
-| SQ09-T15 | New, changed, deleted and touched files, and two changes of the same length within one second | R27 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ09-T1 | Exact output for one claim of each verdict and kind | `answers_test.exs` | R1 R3 R5 R7 |
+| SQ09-T2 | No internal name in any message for the reading set | `message_test.exs` | R2 |
+| SQ09-T3 | Every printed call is parsed and run, and fails as the message says | `answers_test.exs` | R4 |
+| SQ09-T4 | A summary with three unknown parts, and a module without claims | `answer_test.exs` `command_test.exs` | R6 R8 |
+| SQ09-T5 | Output with and without a terminal; JSON that parses line by line | `surroundings_test.exs` `command_test.exs` | R9 R10 |
+| SQ09-T6 | One project for each exit code, and one with several | `command_test.exs` | R11 R13 R18 |
+| SQ09-T7 | An umbrella with two applications, where an edit in one matters for the other, and a project in a folder of a larger repository | `surroundings_test.exs` | R12 |
+| SQ09-T8 | A function with one reachable and one unreachable site; `fetch!/2`, a `no_return()`, and a struct module | `sweep_test.exs` | R14 R15 |
+| SQ09-T9 | Pairs of caller and callee: a missing answer, an impossible one, one that is only promised, and a last clause that hides an error. None is overlooked and none is invented | `unhandled_test.exs` | R16 R17 |
+| SQ09-T10 | The guide's first page contains the warning about running code | `guides_test.exs` | R19 |
+| SQ09-T11 | A stale entry, an entry with a wrong name, and a file that tries to run code | `settings_test.exs` `command_test.exs` | R20 R21 |
+| SQ09-T12 | A module with one false claim gives one failing test | `ex_unit_test.exs` | R22 |
+| SQ09-T13 | A function, a law, a module, and a name that does not exist; an open claim shows a case that fits its `@spec` | `command_test.exs` `candidate_test.exs` | R23 R24 |
+| SQ09-T14 | One project that is edited while it is watched: a failure, a comment elsewhere, code that does not compile, a repair, and a new `mix.lock` | `watch_command_test.exs` | R25 R26 R28 |
+| SQ09-T15 | New, changed, deleted and touched files, and two changes of the same length within one second | `watch_test.exs` | R27 |
 
 ## Sources
 

@@ -3,7 +3,7 @@ sequent:
   id: "SQ.06"
   title: "Soundness gates and trust"
   domain: prover
-  status: draft
+  status: accepted
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -166,22 +166,22 @@ to break it, and what they find joins the set.
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ06-T1 | Traps with loops: no measure, a wrong measure, a measure that holds for some inputs, two functions that call each other, a loop whose result is not used or is rescued | R1 R2 R3 R4 R5 R18 |
-| SQ06-T2 | Traps with hidden raises: unused values, arguments, inside a list, in a callee | R6 R7 |
-| SQ06-T3 | The true twin of every trap is still proved | R1 R3 R6 R7 |
-| SQ06-T4 | A caller without claims that breaks a `@requires` appears in the summary | R8 |
-| SQ06-T5 | `@requires` that nothing passes; assumptions that contradict; a function that always raises | R9 R10 R11 |
-| SQ06-T6 | A false law that holds only if two readings of the clock agree, or two closures do | R12 R13 |
-| SQ06-T7 | Every assertion in a problem has an origin on the allowed list | R14 R16 |
-| SQ06-T8 | `@trusted` and an unknown `@spec` give `proved_if`; a refuted `@spec` is not used | R15 |
-| SQ06-T9 | Planted bugs are refuted, or reported as not covered | R17 |
-| SQ06-T10 | All attack laws of R.07 | R4 R6 R7 R12 |
-| SQ06-T11 | Callers that break a `@requires`, one of them inside a `rescue`; contracts that call themselves or each other; claims about a function outside of its `@requires` | R7 R19 R20 |
-| SQ06-T12 | A claim that holds without the `@spec` of a callee does not name it; one that needs it does. A function that raises for a value outside of its own `@spec` can still raise | R21 R22 |
-| SQ06-T13 | A function that is called in two branches, where only one of them keeps its `@requires`; its result breaks its `@spec` in the other one. The twin that keeps it is proved | R23 R24 |
-| SQ06-T14 | 18 ways to hand on a function that breaks a `@requires`, and 11 twins that keep it; what library functions give to a function is compared with the real ones; random functions with conditions and their callers, without any runs | R7 R23 R24 R25 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ06-T1 | Traps with loops: no measure, a wrong measure, a measure that holds for some inputs, two functions that call each other, a loop whose result is not used or is rescued | `loops_test.exs` | R1 R2 R3 R4 R5 R18 |
+| SQ06-T2 | Traps with hidden raises: unused values, arguments, inside a list, in a callee | `laws_test.exs` | R6 R7 |
+| SQ06-T3 | The true twin of every trap is still proved | `laws_test.exs` `loops_test.exs` | R1 R3 R6 R7 |
+| SQ06-T4 | A caller that is not checked and calls a function with a `@requires` appears in the summary | `report_test.exs` | R8 |
+| SQ06-T5 | `@requires` that nothing passes; assumptions that contradict; a function that always raises | `required_test.exs` `silent_test.exs` | R9 R10 R11 |
+| SQ06-T6 | A false law that holds only if two readings of the clock agree, or two closures do | `laws_test.exs` `state_test.exs` | R12 R13 |
+| SQ06-T7 | What a problem says about the library is compared with the real functions, fact by fact. The last JSON object names all versions | `reading_test.exs` `command_test.exs` | R14 R16 |
+| SQ06-T8 | `@trusted` and an unknown `@spec` give `proved_if`; a refuted `@spec` is not used | `trusted_specs_test.exs` `native_test.exs` `facts_test.exs` | R15 |
+| SQ06-T9 | Planted bugs are refuted, or reported as not covered | not built, M7 | R17 |
+| SQ06-T10 | All attack laws of R.07 | `attack_test.exs` | R4 R6 R7 R12 |
+| SQ06-T11 | Callers that break a `@requires`, one of them inside a `rescue`; contracts that call themselves or each other; claims about a function outside of its `@requires` | `required_test.exs` | R7 R19 R20 |
+| SQ06-T12 | A claim that holds without the `@spec` of a callee does not name it; one that needs it does. A function that raises for a value outside of its own `@spec` can still raise | `trusted_specs_test.exs` | R21 R22 |
+| SQ06-T13 | A function that is called in two branches, where only one of them keeps its `@requires`; its result breaks its `@spec` in the other one. The twin that keeps it is proved | `required_test.exs` | R23 R24 |
+| SQ06-T14 | 18 ways to hand on a function that breaks a `@requires`, and 11 twins that keep it; what library functions give to a function is compared with the real ones; random functions with conditions and their callers, without any runs | `handed_test.exs` `primitives/walks_test.exs` `generated_test.exs` | R7 R23 R24 R25 |
 
 ## Sources
 

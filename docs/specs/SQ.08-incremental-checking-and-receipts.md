@@ -3,7 +3,7 @@ sequent:
   id: "SQ.08"
   title: "Incremental checking and receipts"
   domain: tooling
-  status: draft
+  status: accepted
   priority: high
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -165,22 +165,22 @@ on each other, and the notes do not cover that yet.
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ08-T1 | Another question, option, package or version of Sequent needs new answers; so does one letter or another limit | R1 |
-| SQ08-T2 | After each of a list of edits, the answers are those of a fresh run: a callee's callee, `&f/1`, a struct default, a type, a protocol | R2 R3 R6 R9 |
-| SQ08-T3 | Moved lines, a comment and a renamed variable ask nothing new | R4 |
-| SQ08-T4 | An `aborted` claim is tried again | R5 |
-| SQ08-T5 | A deleted, a cut and a foreign file; two runs at the same time; answers that nobody needs | R7 |
-| SQ08-T6 | `--fresh` gives the same report | R8 |
-| SQ08-T7 | A limit that was reached counts in the second run as it did in the first | R13 |
-| SQ08-T8 | A failing input from the last run is the first one that is tried | R14 |
-| SQ08-T9 | Two receipts, from two folders and two systems, are equal byte for byte | R10 R12 |
-| SQ08-T10 | `--check` accepts an honest receipt, and refuses one with a changed verdict | R11 |
-| SQ08-T11 | Speed targets, in the benchmark job | R9 |
-| SQ08-T12 | After each of a list of edits, exactly the functions that it touches are looked at again, and all answers are those of a fresh run: moved lines, joined lines, a callee, a `@spec` that is needed and one that is not, a type, a protocol, the text of an exception | R15 R16 R17 |
-| SQ08-T13 | A function has the same digest after it moved, and another one after each change of its code, `@spec`, type or visibility | R16 |
-| SQ08-T14 | A module that is only known at run time: a new function with the name that is called counts, and one with another name does not | R18 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ08-T1 | Another question, option, package or version of Sequent needs new answers; so does one letter or another limit | `kept_test.exs` `store_test.exs` | R1 |
+| SQ08-T2 | After each of a list of edits, the answers are those of a fresh run: a callee's callee, `&f/1`, a struct default, a type, a protocol | `kept_test.exs` | R2 R3 R6 R9 |
+| SQ08-T3 | Moved lines, a comment and a renamed variable ask nothing new | `store_test.exs` | R4 |
+| SQ08-T4 | An `aborted` claim is tried again | `kept_test.exs` | R5 |
+| SQ08-T5 | A deleted, a cut and a foreign file; two runs at the same time; answers that nobody needs | `store_test.exs` | R7 |
+| SQ08-T6 | `--fresh` gives the same report | `command_test.exs` | R8 |
+| SQ08-T7 | A limit that was reached counts in the second run as it did in the first | `store_test.exs` | R13 |
+| SQ08-T8 | A failing input from the last run is the first one that is tried | `earlier_test.exs` | R14 |
+| SQ08-T9 | Two receipts, from two folders and two systems, are equal byte for byte | not built, M7 | R10 R12 |
+| SQ08-T10 | `--check` accepts an honest receipt, and refuses one with a changed verdict | not built, M7 | R11 |
+| SQ08-T11 | Times of the watch mode for real libraries. This is run by hand. The target of 200 ms is not reached yet ([SQ.08](#speed)) | `bench/watch.exs` | R9 |
+| SQ08-T12 | After each of a list of edits, exactly the functions that it touches are looked at again, and all answers are those of a fresh run: moved lines, joined lines, a callee, a `@spec` that is needed and one that is not, a type, a protocol, the text of an exception | `kept_each_test.exs` | R15 R16 R17 |
+| SQ08-T13 | A function has the same digest after it moved, and another one after each change of its code, `@spec`, type or visibility | `rows_test.exs` | R16 |
+| SQ08-T14 | A module that is only known at run time: a new function with the name that is called counts, and one with another name does not | `kept_each_test.exs` `kept_test.exs` | R18 |
 
 ## Sources
 

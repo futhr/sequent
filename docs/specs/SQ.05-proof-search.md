@@ -3,7 +3,7 @@ sequent:
   id: "SQ.05"
   title: "Proof search"
   domain: prover
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -198,25 +198,25 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ05-T1 | Same inputs from the same claim in two VMs; a literal in a guard is drawn | R1 |
-| SQ05-T2 | Calls that loop, fill memory, and end just over the limit, on a quiet and on a busy machine | R2 R3 |
-| SQ05-T3 | A function with an effect is never run | R4 |
-| SQ05-T4 | A planted bug is shown with a small input; the counts in the report are right | R5 R6 |
-| SQ05-T5 | Rare failures are found; an engine that makes things up never causes `refuted` | R7 |
-| SQ05-T6 | A tiny budget gives `budget`; a fake engine that hangs gives `guard`; the simpler question never proves what the full one does not | R8 R9 |
-| SQ05-T7 | A function that calls itself with the same arguments does not hang the search | R10 R11 |
-| SQ05-T8 | A verdict that used a contract lists it, and falls when the contract does | R12 |
-| SQ05-T9 | One claim for each kind of induction, and one for each that must not be offered | R13 R14 |
-| SQ05-T10 | A false law whose smaller instance does not return is not proved | R15 |
-| SQ05-T11 | A false fact on the list is never used; two laws that name each other are refused | R16 R17 R18 |
-| SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved`; one that fails for a short list is refuted with it | R19 |
-| SQ05-T13 | `renamed_test.exs`: the claims, the laws about loops and the edits have the same verdicts with other names and in another order | R20 |
-| SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | R21 |
-| SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | R22 |
-| SQ05-T16 | A value of each kind comes back from the engine; one that contains itself is left out; every one fits its type | R23 |
-| SQ05-T17 | A result that only looks small; a comparison that never ends while three other checks are running: they get their answers, and the old VM is gone | R24 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ05-T1 | Same inputs from the same claim in two VMs; a literal in a guard is drawn | `repeat_test.exs` `generate_test.exs` | R1 |
+| SQ05-T2 | Calls that loop, fill memory, and end just over the limit, on a quiet and on a busy machine | `runner_test.exs` | R2 R3 |
+| SQ05-T3 | A function with an effect is never run | `trial_test.exs` | R4 |
+| SQ05-T4 | A planted bug is shown with a small input; the counts in the report are right | `trial_test.exs` `report_test.exs` | R5 R6 |
+| SQ05-T5 | Rare failures are found; an engine that makes things up never causes `refuted` | `candidate_test.exs` | R7 |
+| SQ05-T6 | A tiny budget gives `budget`; a fake engine that hangs gives `guard`; the simpler question never proves what the full one does not | `trouble_test.exs` `problem_test.exs` | R8 R9 |
+| SQ05-T7 | A function that calls itself with the same arguments does not hang the search | `parts_test.exs` `loops_test.exs` | R10 R11 |
+| SQ05-T8 | A verdict that used a contract lists it. When the contract is broken, the law that needs it is not proved | `promises_test.exs` `report_test.exs` | R12 |
+| SQ05-T9 | One claim for each kind of induction, and one for each that must not be offered | `induction_test.exs` | R13 R14 |
+| SQ05-T10 | A false law whose smaller instance does not return is not proved | `loops_test.exs` `induction_test.exs` | R15 |
+| SQ05-T11 | A false fact on the list is never used; two laws that name each other are refused | `facts_test.exs` `lemmas_test.exs` | R16 R17 R18 |
+| SQ05-T12 | A claim that fails first at length 5 is `unknown`, never `proved`; one that fails for a short list is refuted with it | `short_test.exs` | R19 |
+| SQ05-T13 | The claims, the laws about loops and the edits have the same verdicts with other names and in another order | `renamed_test.exs` | R20 |
+| SQ05-T14 | `==` with floats is not taken for `===`; a law that ends in `==` is proved by induction | `facts_test.exs` `laws_test.exs` | R21 |
+| SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | `candidate_test.exs` | R22 |
+| SQ05-T16 | A value of each kind comes back from the engine; one that contains itself is left out; every one fits its type | `candidate_test.exs` | R23 |
+| SQ05-T17 | A result that only looks small; a comparison that never ends while three other checks are running: they get their answers, and the old VM is gone | `peer_test.exs` | R24 |
 
 ## Sources
 

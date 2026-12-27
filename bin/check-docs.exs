@@ -3,7 +3,8 @@
 #   * every relative link leads to a file, and every anchor to a heading;
 #   * requirements and tests are defined once, in order, in the spec that owns them;
 #   * every requirement or test that is mentioned anywhere exists;
-#   * every requirement is covered by at least one test in its spec.
+#   * every requirement is covered by at least one test in its spec;
+#   * every row of a test table names a file that exists, or a milestone. A spec with the status "implemented" has no such milestone.
 #
 # If the file named in FORBIDDEN_NAMES exists, none of the words in it may occur. The list is kept outside
 # of the repository, because it would itself break the rule.
@@ -23,7 +24,9 @@ defmodule CheckDocs do
       Enum.flat_map(files, fn {file, text} ->
         links(root, file, text) ++ unknown(file, text, ids)
       end) ++
-        order(defined) ++ Enum.flat_map(specs, &uncovered/1) ++ forbidden(root)
+        order(defined) ++
+        Enum.flat_map(specs, &uncovered/1) ++
+        Enum.flat_map(specs, &places(root, &1)) ++ forbidden(root)
 
     Enum.each(problems, &IO.puts(:stderr, &1))
     requirements = Enum.count(ids, &(&1 =~ "-R"))
@@ -81,6 +84,33 @@ defmodule CheckDocs do
 
     for [_, number] <- Regex.scan(~r/^- \*\*SQ\d\d-(R\d+)\*\*/m, text), number not in covered do
       "#{file}: no test covers #{number}"
+    end
+  end
+
+  # A file without a folder is one of the tests, and one without its folder below `.github` is a workflow.
+  @folders ["", "test/sequent", ".github/workflows"]
+
+  defp places(root, {file, text}) do
+    implemented? = text =~ ~r/^  status: implemented$/m
+
+    for [_, id, where] <- Regex.scan(~r/^\| (SQ\d\d-T\d+) \|.*\|([^|]*)\|[^|]*\|\s*$/m, text),
+        problem <- place(root, where, implemented?),
+        do: "#{file}: #{id} #{problem}"
+  end
+
+  defp place(root, where, implemented?) do
+    names = for [_, name] <- Regex.scan(~r/`([^`]+)`/, where), do: name
+
+    missing =
+      Enum.reject(names, fn name ->
+        Enum.any?(@folders, &File.regular?(Path.join([root, &1, name])))
+      end)
+
+    cond do
+      missing != [] -> ["names #{Enum.join(missing, ", ")}, and there is no such file"]
+      names != [] -> []
+      where =~ ~r/^ not built, M\d $/ and not implemented? -> []
+      true -> ["names no file"]
     end
   end
 

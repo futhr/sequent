@@ -66,13 +66,13 @@ statistician reviews it before any release. That is part of the exit test of M9.
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ11-T1 | An estimate that is `met` never appears among the assumptions of a proof | R1 R2 |
-| SQ11-T2 | A plan with a missing field, a repeated input and a lost run | R3 R4 R5 |
-| SQ11-T3 | Simulated systems at the target rate pass in fewer than 5% of trials, checked after every run, also with several claims | R6 R7 R8 |
-| SQ11-T4 | The numbers above, for both plans | R7 R9 |
-| SQ11-T5 | A removed or edited ledger entry is detected; an old fingerprint, an ended estimate and an earlier attempt | R10 R11 R12 R13 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ11-T1 | An estimate that is `met` never appears among the assumptions of a proof | not built, M9 | R1 R2 |
+| SQ11-T2 | A plan with a missing field, a repeated input and a lost run | not built, M9 | R3 R4 R5 |
+| SQ11-T3 | Simulated systems at the target rate pass in fewer than 5% of trials, checked after every run, also with several claims | not built, M9 | R6 R7 R8 |
+| SQ11-T4 | The numbers above, for both plans | not built, M9 | R7 R9 |
+| SQ11-T5 | A removed or edited ledger entry is detected; an old fingerprint, an ended estimate and an earlier attempt | not built, M9 | R10 R11 R12 R13 |
 
 ## Sources
 

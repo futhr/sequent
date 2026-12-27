@@ -3,7 +3,7 @@ sequent:
   id: "SQ.07"
   title: "Engines and confirmation"
   domain: prover
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -177,25 +177,25 @@ change `proved`. The requirements are written when M7 starts. In the first proto
 Most of these tests use a **fake engine**: a small script that speaks the same protocol and
 misbehaves on command.
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ07-T1 | A formula nested 200,000 deep leaves the VM running | R1 |
-| SQ07-T2 | Every supported machine has two digests; a changed byte in an archive is refused before unpacking | R2 R3 |
-| SQ07-T3 | A local copy with another digest is refused, and so is a path where nothing is | R4 |
-| SQ07-T4 | The proof rules in the package have the recorded digest | R5 |
-| SQ07-T5 | Missing program, program that exits at once, program that answers wrongly | R6 |
-| SQ07-T6 | The fake engine prints its environment, folder and arguments | R7 |
-| SQ07-T7 | Same verdicts for one, two and eight sessions, in any order of claims, and with sessions that are new each time | R8 R13 R14 |
-| SQ07-T8 | The fake engine crashes, hangs, lies, answers late, answers twice, and answers with an old token | R9 R10 R11 |
-| SQ07-T9 | A question that waited too long in the queue never reaches the engine | R12 |
-| SQ07-T10 | No engine is left after stop, `System.halt/1`, a crash of the owner, and `kill -9` of the VM | R15 |
-| SQ07-T11 | An engine that says "closed" for a false case never causes `proved` | R16 R17 R21 |
-| SQ07-T12 | Changed goal, removed assertion, extra assumption, proof of another problem, a proof with `include` or a declaration, one with a `trust` step, one marked `incomplete` | R18 R19 R20 |
-| SQ07-T13 | Values that do not fail when the code is run, values of all kinds, values from an engine that hangs, dies or says something else: none of them causes `refuted` | R22 |
-| SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | R9 R11 R13 |
-| SQ07-T15 | A claim with a place that can fail asks for no certificate; one that is proved has one for each place that was left out; an engine that lies about a place proves nothing | R16 R23 |
-| SQ07-T16 | The same answers and counts with and without helpers, also when most questions run out of steps; nobody helps while everybody is busy | R13 R24 |
-| SQ07-T17 | Two questions that are too long for the session: the second attempt closes one and finds the other one open | R25 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ07-T1 | A formula nested 200,000 deep leaves the VM running | `engine/session_test.exs` | R1 |
+| SQ07-T2 | Every supported machine has two digests; a changed byte in an archive is refused before unpacking | `engine/setup_test.exs` | R2 R3 |
+| SQ07-T3 | A local copy with another digest is refused, and so is a path where nothing is | `engine/setup_test.exs` | R4 |
+| SQ07-T4 | The proof rules in the package have the recorded digest | `engine/setup_test.exs` | R5 |
+| SQ07-T5 | Missing program, program that exits at once, program that answers wrongly | `engine_test.exs` `engine/session_test.exs` | R6 |
+| SQ07-T6 | The fake engine prints its environment, folder and arguments | `engine/life_test.exs` | R7 |
+| SQ07-T7 | Same verdicts for one, two and eight sessions, in any order of claims, and with sessions that are new each time | `engine_test.exs` `engine/life_test.exs` | R8 R13 R14 |
+| SQ07-T8 | The fake engine crashes, hangs, lies, answers late, answers twice, and answers with an old token | `engine/session_test.exs` `engine/life_test.exs` | R9 R10 R11 |
+| SQ07-T9 | A question that waited too long in the queue never reaches the engine | `engine/session_test.exs` | R12 |
+| SQ07-T10 | No engine is left after stop, `System.halt/1`, a crash of the owner, and `kill -9` of the VM | `engine/life_test.exs` `engine/session_test.exs` | R15 |
+| SQ07-T11 | An engine that says "closed" for a false case never causes `proved` | `engine/certificate_test.exs` `claim_test.exs` | R16 R17 R21 |
+| SQ07-T12 | Changed goal, removed assertion, extra assumption, proof of another problem, a proof with `include` or a declaration, one with a `trust` step, one marked `incomplete` | `engine/certificate_test.exs` | R18 R19 R20 |
+| SQ07-T13 | Values that do not fail when the code is run, values of all kinds, values from an engine that hangs, dies or says something else: none of them causes `refuted` | `candidate_test.exs` `engine/session_test.exs` | R22 |
+| SQ07-T14 | Stress: thousands of questions on eight sessions while engines are killed at random; every answer belongs to its question | `engine/life_test.exs` | R9 R11 R13 |
+| SQ07-T15 | A claim with a place that can fail asks for no certificate; one that is proved has one for each place that was left out; an engine that lies about a place proves nothing | `claim_test.exs` | R16 R23 |
+| SQ07-T16 | The same answers and counts with and without helpers, also when most questions run out of steps; nobody helps while everybody is busy | `engine/crew_test.exs` | R13 R24 |
+| SQ07-T17 | Two questions that are too long for the session: the second attempt closes one and finds the other one open | `engine_test.exs` | R25 |
 
 ## Sources
 

@@ -3,7 +3,7 @@ sequent:
   id: "SQ.12"
   title: "Benchmarks and conformance"
   domain: quality
-  status: draft
+  status: implemented
   priority: high
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -36,7 +36,7 @@ repeat them.
 | Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
 | Generator | Random claims about expressions, about loops, and about functions with a `@requires`: `bench/generated.exs`, new seeds each night ([R.19](../research/R.19-random-claims.md)) | 0 false ones proved, 0 read differently from the VM |
 | Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds each night ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
-| Reading | Every public function of `elixir`, `ex_unit`, `mix`, `decimal`, `jason` and `plug` | 99% read. No answer contradicted by a run |
+| Reading | About 580 functions of the standard library that touch nothing, with random arguments. Then a sweep of Elixir, whose proofs are all run again: `bench/reading.exs`, new seeds each night | Nothing that was read or proved is contradicted by a run |
 | History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 56 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured once: 574 of 845, but 4 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
@@ -101,15 +101,15 @@ share of all functions together is given too, but nothing is decided by it. One 
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ12-T1 | `test/bench/score_test.exs`: something false that was proved is a failure, and so is a score below its floor. The floors in the code are the ones in this document | R10 |
-| SQ12-T2 | `bench/tip.exs` divides by the number of files, so a problem that cannot be written down or compiled lowers the score. One of the 86 in `isaplanner` is such a problem | R3 |
-| SQ12-T3 | Both scripts compare the commit before they use anything | R4 |
-| SQ12-T4 | `test/bench/score_test.exs`: a score begins with the set, its commit, all versions, the limits and the machine. The history set ends with times and with the number of functions that returned | R2 R7 R9 |
-| SQ12-T5 | The nightly job compares two runs of TIP. `test/sequent/renamed_test.exs` has the copy with other names. Its false laws run at night, because they take a minute | R5 R6 |
-| SQ12-T6 | The nightly job for TIP, on both systems | R8 |
-| SQ12-T7 | `bench/history.exs` compares the digest of what it selected. No test can show that nobody looked at a held-out problem, so this stays a rule for people | R1 R11 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ12-T1 | Something false that was proved is a failure, and so is a score below its floor. The floors in the code are the ones in this document | `test/bench/score_test.exs` | R10 |
+| SQ12-T2 | The score is divided by the number of files, so a problem that cannot be written down or compiled lowers it. One of the 86 in `isaplanner` is such a problem | `bench/tip.exs` | R3 |
+| SQ12-T3 | Both scripts compare the commit before they use anything | `bench/tip.exs` `bench/history.exs` | R4 |
+| SQ12-T4 | A score begins with the set, its commit, all versions, the limits and the machine. The history set ends with times and with the number of functions that returned | `test/bench/score_test.exs` | R2 R7 R9 |
+| SQ12-T5 | The nightly job compares two runs of TIP. A copy of the claims has other names. Its false laws run at night, because they take a minute | `renamed_test.exs` `nightly.yml` | R5 R6 |
+| SQ12-T6 | The nightly job for TIP, on both systems | `nightly.yml` | R8 |
+| SQ12-T7 | The digest of what was selected is compared. No test can show that nobody looked at a held-out problem, so this stays a rule for people | `bench/history.exs` | R1 R11 |
 
 ## Sources
 

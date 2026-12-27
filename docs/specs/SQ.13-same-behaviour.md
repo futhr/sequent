@@ -3,7 +3,7 @@ sequent:
   id: "SQ.13"
   title: "Same behaviour as before"
   domain: core
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-26"
   updated: "2026-12-26"
@@ -182,28 +182,28 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ13-T1 | A branch that is behind `main`, with and without `--exact` | R1 |
-| SQ13-T2 | `git status` and the list of worktrees are the same before and after, also after Ctrl-C | R2 |
-| SQ13-T3 | A changed `mix.lock`, an old version that does not compile, and a machine without network | R3 R4 |
-| SQ13-T4 | The second run compiles nothing; a sixth version removes the oldest | R5 |
-| SQ13-T5 | The guide has the warning; no old module is loaded after a run | R6 R7 |
-| SQ13-T6 | A commit without edits lists nothing; moving lines lists nothing; an edit deep down lists one function | R8 R9 |
-| SQ13-T7 | A changed attribute, struct default and `@spec`; an added and a removed function | R10 R11 |
-| SQ13-T8 | The 76 edits: no wrong `same`, all 33 harmless ones found, the 2 that are out of reach say so | R9 R12 R15 R16 R19 |
-| SQ13-T9 | A chain of assumptions with one false link gives no `same`, in any order | R13 R14 |
-| SQ13-T10 | An edit that is harmless only if a `@spec` holds: with a provable one, an unproved one and a false one | R17 R18 |
-| SQ13-T11 | The history set: `same` functions agree when both versions run | R13 R20 |
-| SQ13-T12 | Each long form next to the real function, on random and on strange input | R19 |
-| SQ13-T13 | A wrong example from a fake engine gives `open` | R21 |
-| SQ13-T14 | Order and exit code for a project with one of each answer | R22 R23 |
-| SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | R24 |
-| SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | R25 |
-| SQ13-T17 | A changed `compare/2`, reached in seven ways; a changed, a new and an unchanged implementation of `String.Chars`; changed defaults of a struct; a log entry | R26 |
-| SQ13-T18 | Nine harmless and eleven harmful edits of one place, most of them between effects | R27 |
-| SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | R28 R29 |
-| SQ13-T20 | Random edits of random pipelines, compared without a run and then run | R19 R27 R28 R29 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ13-T1 | A branch that is behind `main`, with and without `--exact` | `revision_test.exs` | R1 |
+| SQ13-T2 | `git status`, the worktrees and the stash are the same before and after, also when the run is ended halfway | `revision_test.exs` `surroundings_test.exs` | R2 |
+| SQ13-T3 | A changed `mix.lock`, and an old version that does not compile. No test takes away the network, since nothing asks for it | `revision_test.exs` | R3 R4 |
+| SQ13-T4 | The second run compiles nothing; a sixth version removes the oldest | `revision_test.exs` | R5 |
+| SQ13-T5 | The guide has the warning; no old module is loaded after a run | `guides_test.exs` `revision_test.exs` | R6 R7 |
+| SQ13-T6 | A commit without edits lists nothing; moving lines lists nothing; an edit deep down lists one function | `against_test.exs` | R8 R9 |
+| SQ13-T7 | A changed attribute, struct default and `@spec`; an added and a removed function | `against_test.exs` `against/conditions_test.exs` | R10 R11 |
+| SQ13-T8 | The 76 edits: no wrong `same`, all 33 harmless ones found, the 2 that are out of reach say so | `against_test.exs` | R9 R12 R15 R16 R19 |
+| SQ13-T9 | A chain of assumptions with one false link gives no `same`, in any order | `against/conditions_test.exs` | R13 R14 |
+| SQ13-T10 | An edit that is harmless only if a `@spec` holds: with a provable one, an unproved one and a false one | `against/conditions_test.exs` | R17 R18 |
+| SQ13-T11 | The history set: the 400 runs come first, and a function that differs in one is never `same` | `bench/history.exs` | R13 R20 |
+| SQ13-T12 | Each long form next to the real function, on random and on strange input | `longhand_test.exs` | R19 |
+| SQ13-T13 | A wrong example from a fake engine gives `open` | `against/conditions_test.exs` | R21 |
+| SQ13-T14 | Order and exit code for a project with one of each answer | `command_test.exs` | R22 R23 |
+| SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | `against_test.exs` | R24 |
+| SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | `against/conditions_test.exs` `against_test.exs` | R25 |
+| SQ13-T17 | A changed `compare/2`, reached in seven ways; a changed, a new and an unchanged implementation of `String.Chars`; changed defaults of a struct; a log entry | `against/late_test.exs` | R26 |
+| SQ13-T18 | Nine harmless and eleven harmful edits of one place, most of them between effects | `against/edits_test.exs` | R27 |
+| SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | `against/loops_test.exs` | R28 R29 |
+| SQ13-T20 | Random edits of random pipelines, compared without a run and then run | `generated_test.exs` `bench/generated.exs` | R19 R27 R28 R29 |
 
 ## Sources
 

@@ -3,7 +3,7 @@ sequent:
   id: "SQ.04"
   title: "Values, types and problems"
   domain: semantics
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -172,30 +172,30 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ04-T1 | A value of each kind, round trip: the model of a literal says true to its own type tests and false to all others | R1 R5 |
-| SQ04-T2 | Maps built in another order are equal; a struct and a map with the same fields are not | R2 |
-| SQ04-T3 | Literals that are `==` but not `===` | R3 |
-| SQ04-T4 | "The atom is `:a` or `:b`" is not provable for `atom()` | R4 |
-| SQ04-T5 | Claims about known values are answered with no engine installed | R6 |
-| SQ04-T6 | Each form of type as an assumption: every generated value of the type satisfies it | R7 R11 R13 R14 R15 |
-| SQ04-T7 | Each form of type as a goal: a function that breaks it slightly is never proved to keep it | R8 R9 R10 R12 R14 R15 |
-| SQ04-T8 | Functions on lists and trees that break their type at one place, some of them far inside, and twins that do not | R10 R14 |
-| SQ04-T9 | A second source of types, written for the test, gives the same answers | R16 |
-| SQ04-T10 | A closed problem stays closed when all facts are kept | R17 |
-| SQ04-T11 | Atoms, strings, function and variable names made of engine syntax | R18 |
-| SQ04-T12 | Equal text from two processes and two VMs | R19 |
-| SQ04-T13 | No generated symbol appears in any message | R20 |
-| SQ04-T14 | Every library function on odd arguments that fit its `@spec`: improper lists, `-0.0`, broken texts and structs, functions that return any of these. About 160,000 calls that return | R21 R22 |
-| SQ04-T15 | From a project that uses the library: what is true about 18 results is proved, and what is not about 8 others never is | R21 R22 R23 |
-| SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | R24 |
-| SQ04-T17 | Ordinary functions on lists: what is true about 45 of them is proved, and nothing false about 42 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | R25 |
-| SQ04-T18 | Random pipelines of such functions, asked without any runs and then run: the same seeds on each change, new ones each night | R25 |
-| SQ04-T19 | Functions as an argument, in a field, as a result and in a law: what is true about 20 of them is proved, and 17 twins that differ in one place are not | R28 |
-| SQ04-T20 | Laws that only fail for a date, time, range or set that no program has: never refuted with one. Laws about sets with a true and a false twin, and each function of `MapSet` that is read, compared with the real one | R29 |
-| SQ04-T21 | Random expressions on ordinary and broken texts, compared with what is said about them. Nine callers are proved, and five that overlook a case are refuted | R26 |
-| SQ04-T22 | Ten functions that handle the end of such a list, ten that forget it or return something else, and the values that the VM takes as `iodata()` | R27 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ04-T1 | A value of each kind, round trip: the model of a literal says true to its own type tests and false to all others | `types_test.exs` `state_test.exs` | R1 R5 |
+| SQ04-T2 | Maps built in another order are equal; a struct and a map with the same fields are not | `laws_test.exs` `state_test.exs` | R2 |
+| SQ04-T3 | Literals that are `==` but not `===` | `laws_test.exs` | R3 |
+| SQ04-T4 | "The atom is `:a` or `:b`" is not provable for `atom()` | `types_test.exs` | R4 |
+| SQ04-T5 | Claims about known values are proved without one question to the engine | `claim_test.exs` | R6 |
+| SQ04-T6 | Each form of type as an assumption: every value that is made up for the type satisfies it | `types_test.exs` | R7 R11 R13 R14 R15 |
+| SQ04-T7 | Each form of type as a goal: a function that breaks it slightly is never proved to keep it | `types_test.exs` | R8 R9 R10 R12 R14 R15 |
+| SQ04-T8 | Functions on lists and trees that break their type at one place, some of them far inside, and twins that do not | `shapes_test.exs` | R10 R14 |
+| SQ04-T9 | Five types, once from a `@spec` and once as a form: the same questions, letter by letter, and the same answers | `types_test.exs` | R16 |
+| SQ04-T10 | A question holds each definition and fact that the claim can reach, and none of the others | `problem_test.exs` | R17 |
+| SQ04-T11 | Atoms, strings, function and variable names made of engine syntax | `laws_test.exs` `state_test.exs` | R18 |
+| SQ04-T12 | Equal text from two processes and two VMs | `repeat_test.exs` | R19 |
+| SQ04-T13 | No generated symbol appears in any message | `answers_test.exs` `message_test.exs` | R20 |
+| SQ04-T14 | Every library function on odd arguments that fit its `@spec`: improper lists, `-0.0`, broken texts and structs, functions that return any of these. About 160,000 calls that return | `stdlib_specs_test.exs` | R21 R22 |
+| SQ04-T15 | From a project that uses the library: what is true about 18 results is proved, and what is not about 8 others never is | `library_specs_test.exs` | R21 R22 R23 |
+| SQ04-T16 | Every function on that list with random arguments and with odd ones: numbers beyond the range of a float, broken texts, texts that nearly are a date or an address. About 60,000 calls, and all of them return. Ten callers are proved without a condition, and eight whose arguments may not fit are not | `returning_test.exs` | R24 |
+| SQ04-T17 | Ordinary functions on lists: what is true about 45 of them is proved, and nothing false about 42 twins is. Runs show that each twin breaks its claim. What the library gives to a function, and when it fails, is compared with the real calls | `primitives/walks_test.exs` | R25 |
+| SQ04-T18 | Random pipelines of such functions, asked without any runs and then run: the same seeds on each change, new ones each night | `generated_test.exs` `bench/generated.exs` | R25 |
+| SQ04-T19 | Functions as an argument, in a field, as a result and in a law: what is true about 20 of them is proved, and 17 twins that differ in one place are not | `function_types_test.exs` | R28 |
+| SQ04-T20 | Laws that only fail for a date, time, range or set that no program has: never refuted with one. Laws about sets with a true and a false twin, and each function of `MapSet` that is read, compared with the real one | `candidate_test.exs` `primitives/members_test.exs` | R29 |
+| SQ04-T21 | Random expressions on ordinary and broken texts, compared with what is said about them. Nine callers are proved, and five that overlook a case are refuted | `primitives/patterns_test.exs` | R26 |
+| SQ04-T22 | Ten functions that handle the end of such a list, ten that forget it or return something else, and the values that the VM takes as `iodata()` | `improper_test.exs` | R27 |
 
 ## Sources
 

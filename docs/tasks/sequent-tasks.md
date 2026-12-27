@@ -11,10 +11,10 @@ A box is ticked when the work is done and its tests pass, not before.
 |---|-----------|------------------|--------|
 | E | Evaluation | Evidence that this can work | Done |
 | M0 | Foundation | A repository that checks itself | In progress |
-| M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | In progress |
+| M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | Works. One number of its exit test is just missed |
 | M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
-| M3 | Contracts, laws and induction | Claims about money, permissions, state | Under way: the exit test is passed |
-| M4 | Daily use | Fast, cached, clear messages | Planned |
+| M3 | Contracts, laws and induction | Claims about money, permissions, state | Done |
+| M4 | Daily use | Fast, cached, clear messages | Works. Too slow for its exit test, and people have not tried it |
 | M5 | Use on real projects, then 0.1 | The first release | Planned |
 | M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
 | M7 | Coverage, Lean and receipts | Harder claims, results that others can check | After 0.1 |
@@ -70,6 +70,14 @@ or from 100,000 generated ones. No sweep answer is contradicted by a run. Every 
 name and a position. Linux and macOS agree.
 
 **Stop if** a new kind of false proof is still found in the last two weeks of the milestone.
+
+**Result:** 98.8% of the 3,526 public functions of `elixir`, `ex_unit` and `mix` are read. The other 44 are longer than the 6,000 steps that
+one question has, and get `unknown` with that reason. So this number is just missed. The sweep of `elixir` proves 653 claims without a
+condition. Each was run again with 1,000 other inputs, and none was contradicted. The rest of the test is passed, on macOS and on Linux.
+
+**About the stop rule:** the last new kind of false proof was found late, by the comparison of the whole library with the real
+functions ([SQ03-R44](../specs/SQ.03-program-meaning.md)). That comparison now runs with every change, and with other inputs each night. An attack
+by somebody else is part of M5, and 0.1 does not come before it.
 
 ## M2 - Same behaviour as before
 
@@ -173,6 +181,9 @@ confirmed by a run, and a full search agrees on small sets.
 > Specs: SQ.05, SQ.06, SQ.07, SQ.08.
 
 - [ ] Running totals, slices and the bytes of a binary, integers of several bytes.
+- [ ] Measures for functions that call each other, for pairs of arguments, and for one element of a tuple. Until then such a function
+      gets no better answer than "holds whenever it returns".
+- [ ] The functions for two sets, such as `MapSet.union/2`, and facts about more list functions of the library.
 - [ ] Ready claims for money and for state machines.
 - [ ] A report of code changes that no claim notices.
 - [ ] A report of `<<x::n>>` where the value may not fit in `n` bits.

@@ -81,14 +81,14 @@ end
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ14-T1 | Each question with a known answer, on 5 to 200 rules, twice | R1 R2 R7 |
-| SQ14-T2 | Answers agree with a full search on small sets | R4 R5 |
-| SQ14-T3 | An engine that invents a request never causes `refuted` or a yes | R4 R5 |
-| SQ14-T4 | An interpreter with a regular expression: a question that depends on it, and one that does not | R6 |
-| SQ14-T5 | Hostile rules: deep nesting, huge lists, odd strings, engine syntax. No new atoms afterwards | R3 R8 R9 |
-| SQ14-T6 | An application that does not ask for it starts no process | R10 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ14-T1 | Each question with a known answer, on 5 to 200 rules, twice | not built, M6 | R1 R2 R7 |
+| SQ14-T2 | Answers agree with a full search on small sets | not built, M6 | R4 R5 |
+| SQ14-T3 | An engine that invents a request never causes `refuted` or a yes | not built, M6 | R4 R5 |
+| SQ14-T4 | An interpreter with a regular expression: a question that depends on it, and one that does not | not built, M6 | R6 |
+| SQ14-T5 | Hostile rules: deep nesting, huge lists, odd strings, engine syntax. No new atoms afterwards | not built, M6 | R3 R8 R9 |
+| SQ14-T6 | An application that does not ask for it starts no process | not built, M6 | R10 |
 
 ## Sources
 

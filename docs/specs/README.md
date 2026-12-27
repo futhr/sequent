@@ -48,10 +48,12 @@ flowchart TD
 
 ## Conventions
 
-- Requirements are `SQnn-Rn` and tests are `SQnn-Tn`. Every requirement is covered by at least one
-  test, named in the last column of the test table. A test in the code carries the same ID.
-- The status is `draft`, `accepted` or `implemented`. `implemented` means that the named tests exist
-  and pass.
+- Requirements are `SQnn-Rn` and rows of the test tables are `SQnn-Tn`. Every requirement is covered by at least one row, which
+  names it in the last column.
+- The column "Where" has the file with the test. Names without a folder are below `test/sequent`. A row that is not built
+  yet names the milestone that it belongs to.
+- The status is `draft`, `accepted` or `implemented`. `accepted` means that a part is built and the rest is decided. `implemented`
+  means that every row has a test.
 - A requirement that turns out wrong is changed here first, then in the code. A number is never used
   again for something else.
 - Evidence and rejected options belong in the [research notes](../research/README.md).

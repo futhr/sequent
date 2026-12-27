@@ -72,13 +72,13 @@ package is not released.
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ10-T1 | A provider that returns each trick above never causes `proved` | R1 R2 R3 R5 |
-| SQ10-T2 | Candidates with a call to `System.cmd/2`, an unknown name, and engine syntax | R4 |
-| SQ10-T3 | A run without network gives the same verdicts, and no draft changes one | R6 R8 R9 |
-| SQ10-T4 | An edited function turns its hint stale | R7 R8 |
-| SQ10-T5 | A recorded request holds what was shown to the user, and nothing more | R10 R11 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ10-T1 | A provider that returns each trick above never causes `proved` | not built, M8 | R1 R2 R3 R5 |
+| SQ10-T2 | Candidates with a call to `System.cmd/2`, an unknown name, and engine syntax | not built, M8 | R4 |
+| SQ10-T3 | A run without network gives the same verdicts, and no draft changes one | not built, M8 | R6 R8 R9 |
+| SQ10-T4 | An edited function turns its hint stale | not built, M8 | R7 R8 |
+| SQ10-T5 | A recorded request holds what was shown to the user, and nothing more | not built, M8 | R10 R11 |
 
 ## Sources
 

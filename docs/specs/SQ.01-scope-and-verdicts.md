@@ -3,7 +3,7 @@ sequent:
   id: "SQ.01"
   title: "Scope and verdicts"
   domain: core
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -264,17 +264,17 @@ flowchart LR
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ01-T1 | An engine that invents an example never causes `refuted` | R1 |
-| SQ01-T2 | One claim for each kind of `unknown` and `aborted` | R2 |
-| SQ01-T3 | Every pair of verdicts combines to the weaker one, and keeps the assumptions | R3 R4 |
-| SQ01-T4 | The forbidden words appear in no message | R5 |
-| SQ01-T5 | No engine, a wrong version, and a cached answer with `--fresh` | R6 |
-| SQ01-T6 | A function with several unknown parts names each, those with the most places first | R7 |
-| SQ01-T7 | A function that calls one that loops is never `proved` | R8 |
-| SQ01-T8 | The built package lists no runtime dependency and no application module | R9 |
-| SQ01-T9 | The version check refuses an old Elixir, an old OTP and an unknown system | R10 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ01-T1 | An engine that invents an example never causes `refuted` | `candidate_test.exs` `against/conditions_test.exs` | R1 |
+| SQ01-T2 | One claim for each kind of `unknown` and `aborted` | `answers_test.exs` | R2 |
+| SQ01-T3 | Every pair of verdicts combines to the weaker one, and keeps the assumptions | `answer_test.exs` `report_test.exs` | R3 R4 |
+| SQ01-T4 | The forbidden words appear in no message | `answers_test.exs` | R5 |
+| SQ01-T5 | Each command without a solver, also after a run that had one: nothing is claimed. An answer that was kept does not count with `--fresh` | `surroundings_test.exs` `command_test.exs` | R6 |
+| SQ01-T6 | A function with several unknown parts names each, those with the most places first | `answer_test.exs` `parts_test.exs` | R7 |
+| SQ01-T7 | A function that calls one that loops is never `proved` | `loops_test.exs` | R8 |
+| SQ01-T8 | The built package lists no runtime dependency and no application module | `package_test.exs` | R9 |
+| SQ01-T9 | The version check refuses an old Elixir, an old OTP and an unknown system | `command_test.exs` `engine/setup_test.exs` | R10 |
 
 ## Sources
 

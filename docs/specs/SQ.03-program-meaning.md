@@ -3,7 +3,7 @@ sequent:
   id: "SQ.03"
   title: "Program meaning"
   domain: semantics
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -196,6 +196,22 @@ The compiler turns a protocol into code that looks for a module while the progra
 - **SQ03-R43** A `MapSet` is a map from each element to `[]`. Asking for an element, adding one, taking one away and counting are one step on
   that map. The functions for two sets, such as `MapSet.union/2`, are only known by their `@spec`s.
 
+### Things that are new each time
+
+Some functions touch nothing, and still no two of their results are equal. Since Erlang/OTP 28 a compiled expression is a reference, so
+`~r/a/ == ~r/a/` is false, and so is `Regex.compile("a") == Regex.compile("a")`.
+
+- **SQ03-R44** `Sequent.Library` names these functions: those that compile an expression or a search pattern, and `String.splitter/3`,
+  which does so inside. Whether such a call returns depends on its arguments. Its result is a new value at each call, and two of them are
+  never known to be equal. An expression in the code is made in the same way each time that it is reached. The first one that the old
+  version makes and the first one that the new version makes count as the same, because nobody could tell if they were swapped.
+- **SQ03-R45** Functions such as `Regex.run/2` and `String.replace/3` look only at what an expression matches. Their results are the same for two
+  expressions with the same text and options.
+- **SQ03-R46** Every other function that is called pure gives equal results for equal arguments. A test runs each of them twice.
+
+Found by comparing what is read with what is run, for the whole library. Before, Sequent proved that a function returns `:ok` which in
+fact compared two expressions and returned `:error`.
+
 ## Always unknown in 0.1
 
 Floats and `/`, processes, time, randomness, module or function names that are only known at run time,
@@ -219,32 +235,33 @@ given, and when they fail. Both are compared with the real functions on awkward 
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ03-T1 | One true and one false law for each row of the construct table, without random runs | R7 R8 R9 R10 |
-| SQ03-T2 | Each unknown part is named with file and line | R1 R23 |
-| SQ03-T3 | For each unknown part: a claim that would hold only if it were harmless is not proved | R1 R4 R6 R27 |
-| SQ03-T4 | The same effect twice, in another order, in one branch only, and before or after a line that can raise | R2 R3 R11 |
-| SQ03-T5 | `Enum.each/2` with a function that sends a message is not pure | R3 R20 |
-| SQ03-T6 | A project function with a false `@spec` never helps a proof | R5 R16 |
-| SQ03-T7 | `parts_test.exs`: a loop of 100 steps over known data is proved, one of 1,000 is over the budget and says so. `laws.ex`: one over an open list is not followed | R12 |
-| SQ03-T8 | A function over the budget leaves no trace in the problem | R13 |
-| SQ03-T9 | Two variables, two closures, and an atom and a function with the same text | R14 R15 |
-| SQ03-T10 | Library functions give the answers of the installed version; one read from a BEAM file without debug information is unknown | R17 |
-| SQ03-T11 | Each primitive against the real one: empty, negative, out of range, duplicate, first, last, wrong kind | R18 R19 |
-| SQ03-T12 | Purity of two functions that call each other, asked in both orders | R21 |
-| SQ03-T13 | `Enum.map/2` on a value of unknown origin names the assumption | R22 |
-| SQ03-T14 | Two sites in one function are reported apart, and only the reachable one | R24 |
-| SQ03-T15 | `1` and `1.0`, `0.0` and `-0.0`, alone and inside lists and maps | R25 R26 |
-| SQ03-T16 | Model equals VM for every function of the reading set that can be run | R28 |
-| SQ03-T17 | A primitive that is wrong on purpose stops the run | R29 |
-| SQ03-T18 | The generator: the same seeds on each change, new ones each night. No false claim is proved, no claim is read differently from the VM, and a third of all claims is proved | R28 R30 |
-| SQ03-T19 | The 234 attack laws of R.07, without random runs and with them | R1 R7 R8 R10 R15 R19 R26 |
-| SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | R31 R32 R33 R34 R35 |
-| SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | R36 |
-| SQ03-T22 | A private function called by its short name, by its full name, through `&` and through `apply`, compared with the VM. Two versions, of which the second makes a function private: every caller from outside is found | R37 |
-| SQ03-T23 | Two protocols of the project, with and without `Any`, called with 27 kinds of values: maps with an odd `__struct__`, structs without an implementation, derived ones. Fourteen laws about them, six of them false. The same protocol as part of a package, and in two versions | R38 R39 R40 R41 |
-| SQ03-T24 | Ranges with every pair of small bounds and every small step, and sets, of which only the kind is known: the answers are those of the real ones. Twenty laws, seven of them false | R42 R43 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ03-T1 | One true and one false law for each row of the construct table, without random runs | `laws_test.exs` | R7 R8 R9 R10 |
+| SQ03-T2 | Each unknown part is named with file and line | `parts_test.exs` | R1 R23 |
+| SQ03-T3 | For each unknown part: a claim that would hold only if it were harmless is not proved | `parts_test.exs` | R1 R4 R6 R27 |
+| SQ03-T4 | The same effect twice, in another order, in one branch only, and before or after a line that can raise | `laws_test.exs` `eval_test.exs` | R2 R3 R11 |
+| SQ03-T5 | `Enum.each/2` with a function that sends a message is not pure | `purity_test.exs` `eval_test.exs` | R3 R20 |
+| SQ03-T6 | A project function with a false `@spec` never helps a proof | `trusted_specs_test.exs` `facts_test.exs` | R5 R16 |
+| SQ03-T7 | A loop of 100 steps over known data is proved, one of 1,000 is over the budget and says so. One over an open list is not followed | `parts_test.exs` `laws_test.exs` | R12 |
+| SQ03-T8 | A function over the budget leaves no trace in the problem | `parts_test.exs` | R13 |
+| SQ03-T9 | Two variables, two closures, and an atom and a function with the same text | `state_test.exs` `parts_test.exs` | R14 R15 |
+| SQ03-T10 | The exceptions on the list are derived again from the installed library. A function of a module without its code is an unknown part, and named | `library_test.exs` `parts_test.exs` | R17 |
+| SQ03-T11 | Each primitive against the real one: empty, negative, out of range, duplicate, first, last, wrong kind | `primitives_test.exs` `models_test.exs` | R18 R19 |
+| SQ03-T12 | Purity of two functions that call each other, asked in both orders | `purity_test.exs` | R21 |
+| SQ03-T13 | `Enum.map/2` on a value of unknown origin names the assumption | `parts_test.exs` | R22 |
+| SQ03-T14 | Two sites in one function are reported apart, and only the reachable one | `sweep_test.exs` `report_test.exs` | R24 |
+| SQ03-T15 | `1` and `1.0`, `0.0` and `-0.0`, alone and inside lists and maps | `laws_test.exs` | R25 R26 |
+| SQ03-T16 | Every function of the standard library that touches nothing, about 580 of them: the real result is put in place of the unknown one, and nothing that was read contradicts it. A result that is wrong on purpose would be noticed in more than half of the calls | `reading_test.exs` `bench/reading.exs` | R28 |
+| SQ03-T17 | The tests that compare fail with the call and with both results. The generator prints the code and the seed | `generated_test.exs` `reading_test.exs` | R29 |
+| SQ03-T18 | The generator: the same seeds on each change, new ones each night. No false claim is proved, no claim is read differently from the VM, and a third of all claims is proved | `generated_test.exs` `bench/generated.exs` | R28 R30 |
+| SQ03-T19 | The 234 attack laws of R.07, without random runs and with them | `attack_test.exs` | R1 R7 R8 R10 R15 R19 R26 |
+| SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | `eval_test.exs` | R31 R32 R33 R34 R35 |
+| SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | `laws_test.exs` `generated_test.exs` | R36 |
+| SQ03-T22 | A private function called by its short name, by its full name, through `&` and through `apply`, compared with the VM. Two versions, of which the second makes a function private: every caller from outside is found | `eval_test.exs` `against_test.exs` | R37 |
+| SQ03-T23 | Two protocols of the project, with and without `Any`, called with 27 kinds of values: maps with an odd `__struct__`, structs without an implementation, derived ones. Fourteen laws about them, six of them false. The same protocol as part of a package, and in two versions | `protocols_test.exs` | R38 R39 R40 R41 |
+| SQ03-T24 | Ranges with every pair of small bounds and every small step, and sets, of which only the kind is known: the answers are those of the real ones. Twenty laws, seven of them false | `primitives/members_test.exs` | R42 R43 |
+| SQ03-T25 | Each function that is called pure, twice with the same arguments. Those that look only at matches, with two expressions for one text. Eleven false claims that two expressions are equal, and six true ones about what they match, also in two versions | `new_things_test.exs` | R44 R45 R46 |
 
 ## Sources
 

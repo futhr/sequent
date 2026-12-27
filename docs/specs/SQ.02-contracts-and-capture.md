@@ -3,7 +3,7 @@ sequent:
   id: "SQ.02"
   title: "Contracts and capture"
   domain: language
-  status: draft
+  status: implemented
   priority: critical
   created: "2026-12-25"
   updated: "2026-12-26"
@@ -209,26 +209,26 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 
 ## Testing strategy
 
-| Test | Verifies | Covers |
-|------|----------|--------|
-| SQ02-T1 | BEAM files with no debug information, with Erlang code, and with a future version number | R1 |
-| SQ02-T2 | Modules with a native library, with and without `@nifs`, one with a parse transform, and one that has only the name `load_nif`: no replaced function has code, or is run | R2 |
-| SQ02-T3 | Reading a module that is not loaded leaves it unloaded | R3 |
-| SQ02-T4 | A pure function next to a GenServer callback is answered | R4 |
-| SQ02-T5 | Equal bytecode for a sample module on every supported Elixir version | R5 R14 R24 |
-| SQ02-T6 | Moving a contract down ten lines changes no identity; a valid one gives no compiler warning | R6 |
-| SQ02-T7 | Position and text of the error for each mistake above | R7 R8 R9 R10 R13 |
-| SQ02-T8 | Compiling next to a library that replaces `@` | R11 |
-| SQ02-T9 | A law in the module and one outside it, calling a private function | R12 |
-| SQ02-T10 | The twin and the original agree on every public function | R15 |
-| SQ02-T11 | A contract that raises, loops or returns `4` does not hold | R16 |
-| SQ02-T12 | A contract that reads the clock is named as unsupported | R17 |
-| SQ02-T13 | A right model gives `proved_if`, for a loop, a law and an `@ensures` too. One that hands everything to an impure function gives nothing | R18 |
-| SQ02-T14 | A wrong model is found and takes back what leans on it, also after an edit of the model alone. A function with an effect is not run | R19 |
-| SQ02-T15 | Laws about any function: the same twice, its declared result, an input that it does not take | R20 |
-| SQ02-T16 | Of two `@ensures`, one is wrong, first or last: each gets its own answer, and nothing leans on the function | R21 |
-| SQ02-T17 | Functions that raise what they say, and others that raise something else: earlier, in place of it, in the library, or by `throw`. The table of exceptions is compared with the VM | R22 |
-| SQ02-T18 | Conditions that random inputs do not pass, with an example and without; examples of the wrong type, outside the condition, that raise, and that have an effect | R23 |
+| Test | Verifies | Where | Covers |
+|------|----------|-------|--------|
+| SQ02-T1 | BEAM files with no debug information, with Erlang code, and with a future version number | `reader_test.exs` | R1 |
+| SQ02-T2 | Modules with a native library, with and without `@nifs`, one with a parse transform, and one that has only the name `load_nif`: no replaced function has code, or is run | `native_test.exs` | R2 |
+| SQ02-T3 | Reading a module that is not loaded leaves it unloaded | `revision_test.exs` | R3 |
+| SQ02-T4 | A pure function next to a GenServer callback is answered | `written_test.exs` | R4 |
+| SQ02-T5 | Equal bytecode for a sample module on every supported Elixir version | `contract_test.exs` | R5 R14 R24 |
+| SQ02-T6 | Moving a contract down ten lines changes no identity; a valid one gives no compiler warning | `contract_test.exs` `written_test.exs` | R6 |
+| SQ02-T7 | Position and text of the error for each mistake above | `contract_test.exs` | R7 R8 R9 R10 R13 |
+| SQ02-T8 | Compiling next to a library that replaces `@` | `written_test.exs` | R11 |
+| SQ02-T9 | A law in the module and one outside it, calling a private function | `written_test.exs` | R12 |
+| SQ02-T10 | The twin and the original agree about every public function of eight modules, for random arguments | `twin_test.exs` | R15 |
+| SQ02-T11 | A contract that raises, loops or returns `4` does not hold | `written_test.exs` | R16 |
+| SQ02-T12 | A contract that reads the clock is named as unsupported | `written_test.exs` | R17 |
+| SQ02-T13 | A right model gives `proved_if`, for a loop, a law and an `@ensures` too. One that hands everything to an impure function gives nothing | `modelled_test.exs` | R18 |
+| SQ02-T14 | A wrong model is found and takes back what leans on it, also after an edit of the model alone. A function with an effect is not run | `modelled_test.exs` `command_test.exs` | R19 |
+| SQ02-T15 | Laws about any function: the same twice, its declared result, an input that it does not take | `function_types_test.exs` | R20 |
+| SQ02-T16 | Of two `@ensures`, one is wrong, first or last: each gets its own answer, and nothing leans on the function | `promises_test.exs` | R21 |
+| SQ02-T17 | Functions that raise what they say, and others that raise something else: earlier, in place of it, in the library, or by `throw`. The table of exceptions is compared with the VM | `errors_test.exs` | R22 |
+| SQ02-T18 | Conditions that random inputs do not pass, with an example and without; examples of the wrong type, outside the condition, that raise, and that have an effect | `examples_written_test.exs` | R23 |
 
 ## Not planned
 
