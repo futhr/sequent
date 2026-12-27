@@ -41,7 +41,7 @@ defmodule Sequent.PackageTest do
     files = for pattern <- patterns, file <- Path.wildcard(pattern, match_dot: true), do: file
     assert length(files) == length(patterns)
 
-    for needed <- ~w[lib priv/cpc guides README.md LICENSE NOTICE CHANGELOG.md mix.exs],
+    for needed <- ~w[lib priv/cpc guides notebooks README.md LICENSE NOTICE CHANGELOG.md mix.exs],
         do: assert(needed in files)
 
     for private <- ~w[test bench docs .github .agents], do: refute(private in files)

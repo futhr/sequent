@@ -4,6 +4,7 @@ defmodule Sequent.MixProject do
   @version "0.1.0-dev"
   # In the order in which they are read.
   @guides ~w(getting-started writing-contracts when-it-says-unknown comparing-versions)
+  @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof)
 
   @spec project() :: keyword()
   def project do
@@ -60,7 +61,7 @@ defmodule Sequent.MixProject do
     [
       licenses: ["Apache-2.0"],
       links: %{},
-      files: ~w[lib priv/cpc guides .formatter.exs mix.exs README.md CHANGELOG.md
+      files: ~w[lib priv/cpc guides notebooks .formatter.exs mix.exs README.md CHANGELOG.md
                 LICENSE NOTICE SECURITY.md]
     ]
   end
@@ -72,12 +73,14 @@ defmodule Sequent.MixProject do
       extras:
         ["README.md": [title: "Overview"]] ++
           Enum.map(@guides, &"guides/#{&1}.md") ++
+          Enum.map(@notebooks, &"notebooks/#{&1}.livemd") ++
           documents("docs/specs", "Specs") ++
           documents("docs/research", "Research notes") ++
           ["docs/tasks/sequent-tasks.md": [title: "Tasks"]] ++
           ["CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", LICENSE: [title: "License"]],
       groups_for_extras: [
         Guides: ~r/guides/,
+        Livebooks: ~r"^notebooks/",
         Specs: ~r"docs/specs",
         Research: ~r"docs/research"
       ]

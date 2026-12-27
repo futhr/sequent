@@ -12,7 +12,13 @@
 defmodule CheckDocs do
   def run(root) do
     files =
-      for pattern <- ["*.md", "docs/**/*.md", "guides/*.md", ".agents/**/*.md"],
+      for pattern <- [
+            "*.md",
+            "docs/**/*.md",
+            "guides/*.md",
+            "notebooks/*.livemd",
+            ".agents/**/*.md"
+          ],
           file <- Path.wildcard(Path.join(root, pattern), match_dot: true),
           do: {Path.relative_to(file, root), File.read!(file)}
 

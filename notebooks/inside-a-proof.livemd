@@ -1,0 +1,99 @@
+# Follow a proof from Elixir to Ethos
+
+```elixir
+# Run mix setup in the Sequent checkout before evaluating this notebook.
+root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+
+unless File.regular?(Path.join(root, "lib/sequent.ex")) do
+  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+end
+
+Mix.install([{:sequent, path: root}])
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## Is a balance ever negative?
+
+Run `mix setup` in the checkout first. This lesson runs a small function,
+then sends two questions about it to cvc5. It uses Sequent's internal API
+so you can see the same stages as the benchmark.
+
+```elixir
+{:module, Balance, beam, _} =
+  defmodule Balance do
+    @compile :debug_info
+    @spec available(integer()) :: non_neg_integer()
+    def available(cents) when cents < 0, do: 0
+    def available(cents), do: cents
+  end
+
+for cents <- [-1, 0, 1], do: {cents, Balance.available(cents)}
+```
+
+## Replace the examples with a symbolic integer
+
+A single symbol stands for any integer. Read the compiled clauses with
+that symbol as the argument. The resulting term describes both branches.
+
+```elixir
+program = Sequent.Program.new(new: [beam], own: [Balance])
+{x, state} = Sequent.State.fresh(Sequent.State.new(program), :Int)
+argument = Sequent.Value.new({:I, [x]})
+function = {:new, Balance, :available, 1}
+
+{value, evaluated} = Sequent.Eval.Call.read(state, function, [argument])
+false = evaluated.raised
+result = Sequent.Term.field(:i, value.term)
+```
+
+## Compare two bounds
+
+Does the result have to be at least zero? Does it have to be strictly
+positive? Sequent writes the negation of each claim. If no input can
+satisfy that negation, the claim holds under the stated assumptions.
+
+```elixir
+bounds = [{:>=, [result, 0]}, {:>, [result, 0]}]
+questions = for bound <- bounds, do: Sequent.Problem.holds(evaluated, bound).text
+
+questions |> hd() |> IO.iodata_to_binary() |> String.split("\n") |> Enum.take(-5)
+```
+
+## Ask for checked proofs
+
+`Sequent.Engine.prove/3` requests a proof from cvc5 for a closed question.
+Ethos checks it against the question. A rejected certificate stops the proof.
+
+```elixir
+{:ok, answers} =
+  Sequent.Engine.map(questions, [jobs: 1], fn question, session ->
+    Sequent.Engine.prove(session, question)
+  end)
+
+Enum.zip([:non_negative, :positive], answers)
+```
+
+The first bound holds. The solver leaves the second open. An open answer
+alone doesn't establish a counterexample. Try zero on the VM.
+
+```elixir
+{Balance.available(0), Balance.available(0) > 0}
+```
+
+## What did Ethos check?
+
+```elixir
+answers
+```
+
+Ethos checked the proof for the first solver question. Translating Elixir,
+checking termination and justifying induction are separate responsibilities
+of Sequent. This exercise looks at one integer expression. Use the full
+contract checker when you want a verdict about a function.
+
+Try changing the first clause to return `1`. Does this make the second
+bound hold? Look at the clause that handles zero.

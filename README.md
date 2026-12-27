@@ -82,6 +82,23 @@ For processes and GenServers, use [Lynx](https://github.com/josevalim/lynx), whe
 in Lean. To explore a design before there is code, use [Maude](https://maude.cs.illinois.edu). To check
 contracts while the program runs, use [Bond](https://hex.pm/packages/bond).
 
+## Try it in Livebook
+
+Run `mix setup` in the Sequent checkout. In [Livebook](https://livebook.dev/), open
+a file from `notebooks/` and choose **Evaluate all**. The cells run the examples
+on your machine. Each lesson stands on its own.
+
+| Lesson | What to try |
+|:-------|:------------|
+| [Catch an overdraft](notebooks/first-sweep.livemd) | Replay a call that breaks a typespec. |
+| [Put a ceiling on a discount](notebooks/discount-contract.livemd) | Change the permitted percentage and check the price again. |
+| [Split a payment](notebooks/split-cents.livemd) | Find the cent that rounding drops, then prove the total adds up. |
+| [Find an impossible precondition](notebooks/empty-range.livemd) | See why Sequent refuses to prove a claim with no valid inputs. |
+| [Follow a proof to Ethos](notebooks/inside-a-proof.livemd) | Compare two bounds and inspect the question sent to cvc5. |
+
+If you opened a copy from HexDocs, set `SEQUENT_PATH` to the absolute path of your
+checkout before starting Livebook, or set `root` in the setup cell.
+
 ## Guides
 
 1. [Getting started](guides/getting-started.md): install it, write a contract, read the answer.

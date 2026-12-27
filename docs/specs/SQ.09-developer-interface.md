@@ -207,6 +207,17 @@ environment.
   only the time and the size of a file.
 - **SQ09-R28** A change of `mix.exs`, `mix.lock` or a file in `config` ends it with exit code 3, because this VM has read them already.
 
+## Livebooks
+
+- **SQ09-R29** Each notebook must run from a fresh Elixir process using the local project.
+  A reader can also point a copy at a checkout with `SEQUENT_PATH`. If the project is missing,
+  setup must explain how to find it. Checks use the pinned solver and checker. A missing engine
+  must stop the exercise before any verdict is shown.
+- **SQ09-R30** The README links to each notebook. HexDocs groups the lessons in reading order
+  and includes the original Live Markdown. The Hex archive includes the same notebooks.
+  Tests must run the cells in order and check the verdicts, including a real counterexample,
+  an unresolved claim and a checked proof. Building documentation alone runs no cells.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -226,6 +237,7 @@ environment.
 | SQ09-T13 | A function, a law, a module, and a name that does not exist; an open claim shows a case that fits its `@spec` | `command_test.exs` `candidate_test.exs` | R23 R24 |
 | SQ09-T14 | One project that is edited while it is watched: a failure, a comment elsewhere, code that does not compile, a repair, and a new `mix.lock` | `watch_command_test.exs` | R25 R26 R28 |
 | SQ09-T15 | New, changed, deleted and touched files, and two changes of the same length within one second | `watch_test.exs` | R27 |
+| SQ09-T16 | Run the notebook cells in isolated runtimes and check their results. Check setup with a missing project and inspect the list of packaged and rendered lessons | `livebooks_test.exs` `package_test.exs` | R29 R30 |
 
 ## Sources
 

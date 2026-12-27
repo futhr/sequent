@@ -1,0 +1,97 @@
+# Catch an overdraft with a typespec
+
+```elixir
+# Run mix setup in the Sequent checkout before evaluating this notebook.
+root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+
+unless File.regular?(Path.join(root, "lib/sequent.ex")) do
+  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+end
+
+Mix.install([{:sequent, path: root}])
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## What can a caller spend?
+
+A gift card holds 500 cents. A customer spends 625. What should the register
+print on the receipt?
+
+Run `mix setup` in the checkout before starting. The cells below compile and
+run the example on your machine. Only run code you trust.
+
+```elixir
+card =
+  defmodule GiftCard do
+    @compile :debug_info
+    @spec balance(non_neg_integer(), non_neg_integer()) :: non_neg_integer()
+    def balance(credit, cost), do: credit - cost
+  end
+
+GiftCard.balance(500, 625)
+```
+
+The result is −125. Both arguments fit the typespec. The return value doesn't.
+
+## Ask two questions
+
+A sweep asks whether the call can raise and whether its result fits the
+declared type. In a project you'd run `mix sequent --sweep`. Here we can
+pass the compiled module straight to the sweep.
+
+```elixir
+sweep = fn {:module, name, beam, _} ->
+  program = Sequent.Program.new(new: [beam], own: [name])
+  functions = Sequent.Sweep.functions(program, [name])
+  {:ok, answers} = Sequent.Sweep.run(program, functions, jobs: 1)
+  for answer <- answers, do: IO.puts(Sequent.Report.claim(program, answer))
+  Map.new(answers, fn answer -> {elem(answer.claim, 0), answer} end)
+end
+```
+
+```elixir
+before = sweep.(card)
+{before.never_raises.verdict, before.keeps_spec.verdict}
+```
+
+One answer is `:proved` and the other is `:refuted`. Replay the failing call
+with the arguments Sequent found.
+
+```elixir
+[credit, cost] = before.keeps_spec.example.arguments
+{credit, cost, GiftCard.balance(credit, cost)}
+```
+
+## Give the cashier a choice
+
+A negative balance is ambiguous. A separate result lets the register ask the
+customer for another payment method.
+
+```elixir
+revised =
+  defmodule PrepaidCard do
+    @compile :debug_info
+    @spec balance(non_neg_integer(), non_neg_integer()) :: non_neg_integer() | :declined
+    def balance(credit, cost) when cost > credit, do: :declined
+    def balance(credit, cost), do: credit - cost
+  end
+
+for cost <- [499, 500, 501], do: {cost, PrepaidCard.balance(500, cost)}
+```
+
+```elixir
+checked = sweep.(revised)
+
+for answers <- [before, checked], claim <- [:never_raises, :keeps_spec] do
+  Map.fetch!(answers, claim).verdict
+end
+```
+
+Try replacing `>` with `>=`. The card now declines an exact payment. Both
+checks can still pass because the typespec allows `:declined` for any purchase.
+The next lesson [adds a contract](discount-contract.livemd) that relates the
+result to the inputs.

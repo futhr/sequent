@@ -37,6 +37,16 @@ mix test --only soundness
 They run without random inputs, on purpose. Random inputs would find a wrong claim before the prover
 is asked, and so hide a mistake in the prover.
 
+## Test the Livebooks
+
+Run `mix test test/sequent/livebooks_test.exs` after editing a lesson. Each notebook
+starts in a fresh Elixir process. Its setup cell loads the local checkout and checks
+that the pinned programs are available. Run `mix setup` once before the tests.
+
+Keep the first code cell immediately below the title. Use ordinary Elixir cells
+so the tests can evaluate them in order. When adding a lesson, link it from the
+README, put it in reading order in `mix.exs` and add its expected result to the test.
+
 ## How the work is organised
 
 The [specs](docs/specs/README.md) say what the code must do. If you want to change behaviour, change the

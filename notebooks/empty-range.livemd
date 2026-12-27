@@ -1,0 +1,89 @@
+# Find a precondition that rules out every input
+
+```elixir
+# Run mix setup in the Sequent checkout before evaluating this notebook.
+root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+
+unless File.regular?(Path.join(root, "lib/sequent.ex")) do
+  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+end
+
+Mix.install([{:sequent, path: root}])
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## Can a customer place an order?
+
+Run `mix setup` in the checkout first. This lesson runs the functions below.
+A warehouse accepts orders of at least ten units. Someone reversed the
+comparison in `@requires`.
+
+```elixir
+order =
+  defmodule Order do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @requires units < 10
+    @ensures result > 0
+    @spec total(10..100) :: pos_integer()
+    def total(units), do: units * 5
+  end
+
+for units <- 10..100, units < 10, do: units
+```
+
+The list is empty. The typespec starts at ten and the precondition stops
+at nine. A proof about these orders would tell us nothing.
+
+## Inspect an unresolved claim
+
+```elixir
+check = fn {:module, name, beam, _} ->
+  program = Sequent.Program.new(new: [beam], own: [name])
+  {:ok, [answer]} = Sequent.Check.run(program, [name], jobs: 1)
+  IO.puts(Sequent.Report.claim(program, answer))
+  answer
+end
+```
+
+```elixir
+unresolved = check.(order)
+{unresolved.verdict, unresolved.kind}
+```
+
+The `:empty_requires` reason identifies a problem with the allowed inputs.
+Calling the function directly still works. Elixir doesn't check the
+precondition when the customer submits an order.
+
+```elixir
+Order.total(10)
+```
+
+## State the limit once
+
+The range already expresses both limits. Remove the extra condition and
+keep the promise about the price.
+
+```elixir
+revised =
+  defmodule WholesaleOrder do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @ensures result > 0
+    @spec total(10..100) :: pos_integer()
+    def total(units), do: units * 5
+  end
+
+resolved = check.(revised)
+{unresolved.verdict, unresolved.kind, resolved.verdict}
+```
+
+Try changing the range to `0..100`. Which input now breaks the promise?
+
+Next, [follow a proof from Elixir to the checker](inside-a-proof.livemd).

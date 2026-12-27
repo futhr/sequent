@@ -162,6 +162,7 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 - [ ] Someone who did not write the prover attacks it again.
 - [ ] Guides: the first day without contracts, the first contract, reading an unknown, what a proof does
       not say.
+- [x] Five [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
 - [ ] The package is prepared. The maintainer publishes it.
 
 **Exit test:** the tool found at least one real defect or unintended change that tests had missed, and

@@ -1,0 +1,95 @@
+# Put a ceiling on a discount
+
+```elixir
+# Run mix setup in the Sequent checkout before evaluating this notebook.
+root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+
+unless File.regular?(Path.join(root, "lib/sequent.ex")) do
+  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+end
+
+Mix.install([{:sequent, path: root}])
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## What does 200% off mean?
+
+Run `mix setup` in the checkout first. This lesson runs the functions below
+with sample inputs. Each module asks for one explicit contract so you can
+follow its verdict as the input range changes.
+
+```elixir
+offer =
+  defmodule Offer do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @ensures result >= 0 and result <= price
+    @spec charge(non_neg_integer(), non_neg_integer()) :: integer()
+    def charge(price, percent), do: price - div(price * percent, 100)
+  end
+
+for percent <- [0, 25, 100, 200], do: {percent, Offer.charge(500, percent)}
+```
+
+## Find a failing order
+
+The `defmodule` expression returns the compiled code. Pass it to Sequent and
+print the same claim you'd see with `mix sequent --all`.
+
+```elixir
+check = fn {:module, name, beam, _} ->
+  program = Sequent.Program.new(new: [beam], own: [name])
+  {:ok, [answer]} = Sequent.Check.run(program, [name], jobs: 1)
+  IO.puts(Sequent.Report.claim(program, answer))
+  answer
+end
+```
+
+```elixir
+failure = check.(offer)
+[price, percent] = failure.example.arguments
+{price, percent, Offer.charge(price, percent)}
+```
+
+A coupon above 100% can make the shop owe the customer money. Suppose the
+checkout already validates coupons before calling this function.
+
+## Record the input range
+
+```elixir
+bounded =
+  defmodule ValidatedOffer do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @ensures result >= 0 and result <= price
+    @spec charge(non_neg_integer(), 0..100) :: integer()
+    def charge(price, percent), do: price - div(price * percent, 100)
+  end
+
+success = check.(bounded)
+success.verdict
+```
+
+## Replay the original call
+
+```elixir
+ValidatedOffer.charge(price, percent)
+```
+
+The negative result is still possible at runtime. The proof covers only the
+declared inputs. If the percentage comes straight from a form, validate it
+before calling `charge/2`.
+
+```elixir
+{failure.verdict, success.verdict}
+```
+
+Try widening the range to `0..101`. Find a price for which the extra one
+percent matters. Then [split a payment](split-cents.livemd) without losing
+a cent.

@@ -1,0 +1,96 @@
+# Split a payment without losing a cent
+
+```elixir
+# Run mix setup in the Sequent checkout before evaluating this notebook.
+root = System.get_env("SEQUENT_PATH", Path.expand("..", __DIR__))
+
+unless File.regular?(Path.join(root, "lib/sequent.ex")) do
+  raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+end
+
+Mix.install([{:sequent, path: root}])
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## Who gets the odd cent?
+
+Run `mix setup` in the checkout first. This lesson runs the functions below.
+Two people agree to split a refund. The accounting rule is that the two
+transfers must add up to the original amount, even when it’s odd.
+
+```elixir
+rounded =
+  defmodule EqualShares do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    def split(cents), do: {div(cents, 2), div(cents, 2)}
+
+    law keeps_total(cents :: non_neg_integer()) do
+      {left, right} = split(cents)
+      left + right == cents
+    end
+  end
+
+for cents <- [100, 101], do: {cents, EqualShares.split(cents)}
+```
+
+## Check the law
+
+Sequent tries amounts on the VM. If it finds a failure, it tries to shrink
+the input while preserving the failure.
+
+```elixir
+check = fn {:module, name, beam, _} ->
+  program = Sequent.Program.new(new: [beam], own: [name])
+  {:ok, [answer]} = Sequent.Check.run(program, [name], jobs: 1)
+  IO.puts(Sequent.Report.claim(program, answer))
+  answer
+end
+```
+
+```elixir
+lost = check.(rounded)
+[amount] = lost.example.arguments
+{amount, EqualShares.split(amount)}
+```
+
+## Give the remainder to the second person
+
+Calculate one transfer. The balance belongs to the other person. Keep the
+same law so a change in rounding can't silently change the requirement.
+
+```elixir
+remainder =
+  defmodule Shares do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    def split(cents) do
+      left = div(cents, 2)
+      {left, cents - left}
+    end
+
+    law keeps_total(cents :: non_neg_integer()) do
+      {left, right} = split(cents)
+      left + right == cents
+    end
+  end
+
+for cents <- [amount, 100, 101], do: {cents, Shares.split(cents)}
+```
+
+```elixir
+kept = check.(remainder)
+{lost.verdict, kept.verdict}
+```
+
+Try `{0, cents}` as the entire body of `Shares.split/1`. The total still
+adds up. What extra condition would make the split fair? Try adding
+`and abs(left - right) <= 1` to the last line of the law.
+
+Next, see [what happens when no input qualifies](empty-range.livemd).
