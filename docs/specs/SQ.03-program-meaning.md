@@ -220,6 +220,21 @@ Some functions touch nothing, and still no two of their results are equal. Since
   bounded, that can take 30 characters. A bounded one needs at most 100 steps for each character
   ([R.21](../research/R.21-regular-expressions.md)).
 
+- **SQ03-R49** When a nonempty list is appended to a tail that may be
+  improper, leave the result open on that path. This applies to `++` and
+  `:lists.append/2`, including constant arguments. Keep the original error
+  conditions. An empty prefix still returns the tail. A proper tail still
+  allows normal evaluation. OTP can optimise a comparison involving an
+  improper append differently from a comparison of the constructed cells
+  ([R.19](../research/R.19-random-claims.md)). A generated claim contradicted
+  by the running VM counts as wrong even if disabling optimisation changes
+  the result.
+  For a recursive equation from the project, a normal return is a proper
+  list if every clause can only return `[]`, a cell with such a tail or a
+  direct call to itself. For a `case`, check every arm. This follows by
+  induction on a finite evaluation. It says nothing about termination or
+  the elements of the list.
+
 The first of these was found by comparing what is read with what is run, for the whole library. Before, Sequent proved that a function returns `:ok` which in
 fact compared two expressions and returned `:error`.
 
@@ -283,6 +298,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T26 | One module with names of different length in an expression, compiled ten times: nothing is edited | `new_things_test.exs` `primitives/patterns_test.exs` | R47 |
 | SQ03-T27 | 6,000 random expressions with hard texts, where PCRE is told to stop after 100 steps for each character: no bounded one is stopped. Ten expressions that are known to be bad are not bounded, and a text shows it. A function that uses one is proved only under the condition that the call returns | `primitives/steps_test.exs` `bench/expressions.exs` | R48 |
 | SQ03-T28 | A call with a known result, a VM error, a symbolic argument, a call outside the allowlist and compiler-sensitive arithmetic | `eval/constant_folding_test.exs` | R12 R13 R20 R36 |
+| SQ03-T29 | Compare an improper append with explicit cells without sampling. Keep the proper and empty-prefix twins. Count optimiser-dependent false proofs as failures. | `eval/append_test.exs` | R49 |
 
 ## Sources
 

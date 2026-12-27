@@ -34,7 +34,7 @@ defmodule Sequent.GeneratedTest do
     results = GeneratedLoops.run([2, 7, 8, 10, 20], 12)
 
     assert for(
-             %{wrong: true, compiler: false} = result <- results,
+             %{wrong: true} = result <- results,
              do: inspect(result, limit: 8) <> "\n" <> GeneratedLoops.source(result, 12)
            ) == []
 

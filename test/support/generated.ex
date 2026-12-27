@@ -5,8 +5,8 @@ defmodule Sequent.Test.Generated do
   Each claim is looked at in two ways. The VM runs it, and the evaluator has to say the same about the same arguments. Then
   the prover gets it without any runs. If it proves a claim that the VM can break, the prover is wrong.
 
-  Or the compiler is. That happens: see `docs/research/R.19-random-claims.md`. So whatever stands out is compiled once more without
-  the optimiser. If the claim holds then, it is reported as `compiler`.
+  Recompiling without optimisation can help explain a discrepancy. The
+  `compiler` flag records that difference. The failure still counts.
   """
 
   # The modules are made here, so their names are new.
@@ -106,14 +106,11 @@ defmodule Sequent.Test.Generated do
 
   @doc "A claim that was proved and that the VM can break."
   @spec wrong?(result()) :: boolean()
-  def wrong?(result),
-    do:
-      stands_out?(result) and not result.compiler and result.answer == :proved and
-        result.breaks != nil
+  def wrong?(result), do: result.answer == :proved and result.breaks != nil
 
   @doc "The evaluator and the VM do not agree about a call."
   @spec misread?(result()) :: boolean()
-  def misread?(result), do: result.misread != [] and not result.compiler
+  def misread?(result), do: result.misread != []
 
   defp stands_out?(result),
     do: (result.answer == :proved and result.breaks != nil) or result.misread != []

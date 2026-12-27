@@ -13,6 +13,11 @@ and the kind of claim to check again.
 
 ### Soundness
 
+- In `0.1.0-dev`, Sequent could prove an equality involving an improper
+  append that the optimised BEAM evaluated as false. Recheck claims
+  involving `++` or `:lists.append/2` with `--fresh`. When the tail may be
+  improper, the result can now stay open. The generated checks also count
+  failures that disappear when compiler optimisation is disabled.
 - In `0.1.0-dev`, Mix could reuse old bytecode after a same-size edit with
   the same timestamp. A check could then report `proved` or `same` for the
   previous code. Rerun affected checks with `--fresh`. It now recompiles

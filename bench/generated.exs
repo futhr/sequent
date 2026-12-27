@@ -9,7 +9,7 @@
 #     MIX_ENV=test mix run bench/generated.exs --rewrites --seeds 1-40  such functions before and after an edit
 #
 # Ends with an error if a claim was proved that the VM can break, or if the evaluator and the VM disagree. A claim that holds as
-# soon as the optimiser of the compiler is off is shown and counted, and is not an error. A seed always gives the same code, so what
+# soon as the optimiser of the compiler is off still fails the check. A seed always gives the same code, so what
 # was found can be looked at again.
 
 defmodule Sequent.Bench.Generated do
@@ -99,7 +99,7 @@ defmodule Sequent.Bench.Generated do
       laws: length(results),
       false: Enum.count(results, &(&1.example != nil)),
       proved: Enum.count(results, &(&1.verdict in [:proved, :proved_if])),
-      wrong: Enum.count(results, &(&1.wrong and not &1.compiler)),
+      wrong: Enum.count(results, & &1.wrong),
       compiler: Enum.count(results, & &1.compiler)
     }
 

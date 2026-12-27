@@ -12,6 +12,9 @@ defmodule Sequent.Eval.Call do
 
   Unknown calls may fail to return. For a pure call, equal inputs give equal
   results. Otherwise the evaluator also records the order of external calls.
+
+  OTP can optimise a comparison of an improper append differently from a
+  comparison of the same cells built by hand. Keep that result open.
   """
 
   alias Sequent.Calls
@@ -24,6 +27,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Longhand
   alias Sequent.Models
   alias Sequent.Primitives
+  alias Sequent.Primitives.Lists
   alias Sequent.Primitives.Patterns
   alias Sequent.Primitives.Ranges
   alias Sequent.Primitives.Walks
@@ -138,7 +142,25 @@ defmodule Sequent.Eval.Call do
     end
   end
 
-  defp call(state, function, arguments) do
+  # Apply this after dispatch so that folded calls and equations get the same
+  # treatment, and a bad left operand still raises. See SQ03-R49.
+  defp call(state, {_, module, name, 2} = function, [left, right] = arguments)
+       when {module, name} in [{:erlang, :++}, {:lists, :append}] do
+    {result, state} = dispatch(state, function, arguments)
+    {improper, state} = Lists.improper(state, right)
+    unsafe = Term.all([improper, Value.is(:C, left)])
+
+    if unsafe == false or state.raised == true do
+      {result, state}
+    else
+      {unknown, state} = State.unknown(state, "append with a possibly improper tail")
+      State.choose(state, unsafe, unknown, result)
+    end
+  end
+
+  defp call(state, function, arguments), do: dispatch(state, function, arguments)
+
+  defp dispatch(state, function, arguments) do
     with :no <- longhand(state, function, arguments),
          :no <- assumed(state, function, arguments),
          :no <- ConstantFolding.call(state, function, arguments),
@@ -520,6 +542,7 @@ defmodule Sequent.Eval.Call do
 
       _ ->
         {value, raises, state} = pure_unknown(state, function, arguments)
+        value = list_result(state.program, function, definition, value)
         decisive = decisive(state, definition, arguments)
         lists = for at <- Shapes.lists(state.program, definition), do: Enum.at(arguments, at)
 
@@ -541,6 +564,38 @@ defmodule Sequent.Eval.Call do
         {value, raise_unknown(state, function, raises)}
     end
   end
+
+  # Induct on a completed call. Every return path must build a proper list
+  # or get one from a smaller evaluation of this same definition. SQ03-R49.
+  defp list_result(program, {_, module, name, arity} = id, id, %Value{known: nil} = value) do
+    if Program.own?(program, module) and not Macro.special_form?(name, arity) and
+         list_builder?(program, id) do
+      %{value | known: {:list_of, {:form, :any}}}
+    else
+      value
+    end
+  end
+
+  defp list_result(_, _, _, value), do: value
+
+  defp list_builder?(program, {_, _, name, arity} = id) do
+    Program.remember(program, {:list_result, id}, fn ->
+      clauses = Program.clauses(program, id)
+
+      match?([_ | _], clauses) and
+        Enum.all?(clauses, fn {_, _, _, body} -> builds_list?(body, name, arity) end)
+    end)
+  end
+
+  defp builds_list?([], _, _), do: true
+  defp builds_list?([{:|, _, [_, tail]}], name, arity), do: builds_list?(tail, name, arity)
+
+  defp builds_list?({:case, _, [_, [do: arms]]}, name, arity) do
+    Enum.all?(arms, fn {:->, _, [_, body]} -> builds_list?(body, name, arity) end)
+  end
+
+  defp builds_list?({name, _, args}, name, arity) when is_list(args), do: length(args) == arity
+  defp builds_list?(_, _, _), do: false
 
   defp raise_unknown(state, {_, module, name, arity}, raises),
     do: State.raise_if(state, raises, {:unknown_call, {module, name, arity}})
