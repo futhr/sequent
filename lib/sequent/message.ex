@@ -212,6 +212,9 @@ defmodule Sequent.Message do
     "`#{name}` gets something that is not #{kind}, or divides by zero"
   end
 
+  def site({:arithmetic, name}) when name in [:band, :bor],
+    do: "`Bitwise.#{name}/2` requires two integers"
+
   def site({:arithmetic, name}), do: "`#{name}` gets something that is not a number"
   def site({:no_key, {:known, key}}), do: "the key #{inspect(key)} is missing"
   def site({:no_key, _}), do: "a key is missing"

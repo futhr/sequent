@@ -82,6 +82,10 @@ safe, but left 81% of the pure functions unread
   use the head as the starting value in `Enum.reduce/3` on the tail. Preserve
   argument order and failures. Delegate all other inputs to `Enum.reduce/2`.
   In particular, do not introduce a starting value for the empty list.
+  For integer bitwise AND and OR, evaluate masks −1, 0 and 1 on either side.
+  The low bit of a negative odd integer is 1. Equal operands give the operand.
+  Both arguments must still be integers, even when a mask fixes the answer.
+  Leave other symbolic masks open.
 - **SQ03-R19** A model belongs to one module, name and arity, and that function must exist. It
   accepts only the kinds of values that the real function accepts. For any other argument the
   result is not known.
@@ -267,7 +271,7 @@ functions. Below them are 472 primitives, in Erlang's library and in the VM:
 | 120 | 90.7% |
 | 200 | 97.8% |
 
-112 functions have a model written by hand. For 86 that go through a list or a map, a table says what they hand on to a function that they are
+114 functions have a model written by hand. For 86 that go through a list or a map, a table says what they hand on to a function that they are
 given, and when they fail. Both are compared with the real functions on awkward values. So we are above the second row.
 
 ## Testing strategy
@@ -304,6 +308,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T28 | A call with a known result, a VM error, a symbolic argument, a call outside the allowlist and compiler-sensitive arithmetic | `eval/constant_folding_test.exs` | R12 R13 R20 R36 |
 | SQ03-T29 | Compare an improper append with explicit cells without sampling. Keep the proper and empty-prefix twins. Count optimiser-dependent false proofs as failures. | `eval/append_test.exs` | R49 |
 | SQ03-T30 | Start a fold with the first element. Compare calls, failures and empty inputs with the library. Keep an absorbing value and catch a reducer that loses it. | `models_test.exs` `eval/reduce_test.exs` | R18 R19 |
+| SQ03-T31 | Compare masks with the VM on negative and large integers. Reject a signed remainder for odd negatives and an absorbing mask on a float. | `eval/masks_test.exs` | R18 R19 |
 
 ## Sources
 

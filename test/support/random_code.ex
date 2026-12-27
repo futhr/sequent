@@ -551,7 +551,7 @@ defmodule Sequent.Test.RandomCode do
   end
 
   defp made(:int, d, env) do
-    case uniform(20) do
+    case uniform(22) do
       n when n <= 3 -> quote do: unquote(expr(:int, d, env)) + unquote(expr(:int, d, env))
       n when n <= 5 -> quote do: unquote(expr(:int, d, env)) - unquote(expr(:int, d, env))
       6 -> quote do: unquote(expr(:int, d, env)) * unquote(expr(:int, d, env))
@@ -568,6 +568,8 @@ defmodule Sequent.Test.RandomCode do
       18 -> quote do: byte_size(unquote(expr(:text, d, env)))
       19 -> quote do: tuple_size(unquote(expr(:tuple, d, env)))
       20 -> quote do: hd(unquote(expr(:list, d, env)))
+      21 -> quote do: Bitwise.band(unquote(expr(:int, d, env)), unquote(pick([minus(1), 0, 1])))
+      22 -> quote do: Bitwise.bor(unquote(pick([minus(1), 0, 1])), unquote(expr(:int, d, env)))
     end
   end
 

@@ -31,7 +31,7 @@ defmodule Sequent.Errors do
   def of(%{reason: {:absent, _}}), do: UndefinedFunctionError
   def of(%{reason: {:no_key, _}}), do: KeyError
 
-  def of(%{reason: {:arithmetic, name}}) when name in [:+, :-, :*, :/, :div, :rem],
+  def of(%{reason: {:arithmetic, name}}) when name in [:+, :-, :*, :/, :div, :rem, :band, :bor],
     do: ArithmeticError
 
   def of(%{reason: {:raise, %Value{known: {:map, fields}}}}), do: exception(fields)

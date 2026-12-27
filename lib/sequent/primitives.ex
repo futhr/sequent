@@ -110,6 +110,18 @@ defmodule Sequent.Primitives do
     end
   end
 
+  defp erlang(state, name, 2, [x, y]) when name in [:band, :bor] do
+    case mask(name, int(x), int(y)) do
+      nil ->
+        nil
+
+      result ->
+        integers = Term.all([Value.is(:I, x), Value.is(:I, y)])
+        {value, state} = named(state, {:I, [result]})
+        {value, State.raise_if(state, Term.negate(integers), {:arithmetic, name})}
+    end
+  end
+
   defp erlang(state, name, 2, [x, y]) when name in [:div, :rem] do
     quotient = {:quot, [int(x), int(y)]}
     result = if name == :div, do: quotient, else: {:-, [int(x), {:*, [int(y), quotient]}]}
@@ -361,6 +373,19 @@ defmodule Sequent.Primitives do
   defp erlang(_, _, _, _), do: nil
 
   # -- Parts -------------------------------------------------------------------------------------
+
+  defp mask(_, x, x), do: x
+  defp mask(:band, _, 0), do: 0
+  defp mask(:band, x, -1), do: x
+  defp mask(:band, x, 1), do: low_bit(x)
+  defp mask(:bor, x, 0), do: x
+  defp mask(:bor, _, -1), do: -1
+  defp mask(:bor, x, 1), do: {:-, [{:+, [x, 1]}, low_bit(x)]}
+  defp mask(name, x, y) when x in [-1, 0, 1], do: mask(name, y, x)
+  defp mask(_, _, _), do: nil
+
+  # Division truncates towards zero. An odd negative has remainder -1 and low bit 1.
+  defp low_bit(x), do: {:abs, [{:-, [x, {:*, [2, {:quot, [x, 2]}]}]}]}
 
   defp named(state, term), do: State.name_value(state, Value.new(term))
   defp never(state, reason), do: {State.nothing(), State.raise_if(state, true, reason)}
