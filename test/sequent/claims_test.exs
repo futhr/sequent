@@ -46,14 +46,16 @@ defmodule Sequent.ClaimsTest do
           do: Atom.to_string(name)
 
     {claims, twins} = Enum.split_with(names, &String.starts_with?(&1, "true_"))
-    assert length(claims) >= 30
+    assert length(claims) >= 32
     assert length(twins) >= length(claims)
-    assert length(claims) - map_size(@open) >= 25
+    assert length(claims) - map_size(@open) >= 32
   end
 
   defp answers(module, opts) do
     program = Program.new(own: [module])
-    {:ok, %{answers: answers}} = Laws.run(program, Laws.goals(program, [module]), opts)
+    goals = Laws.goals(program, [module])
+    {:ok, %{answers: answers}} = Laws.run(program, goals, opts)
+    assert Enum.sort(Enum.map(answers, & &1.claim)) == Enum.sort(Enum.map(goals, &hd(&1).claim))
     for %{claim: {:law, {_, name, _}}} = answer <- answers, do: {Atom.to_string(name), answer}
   end
 end

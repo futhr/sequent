@@ -125,6 +125,15 @@ defmodule Sequent.RenamedTest do
 
     assert map_size(before) == length(edits)
     assert now == before
+
+    # SQ12-R6: equality alone lets the same mistake pass twice.
+    harmful = for {"harmful_" <> _ = name, answers} <- before, do: {name, answers}
+    assert length(harmful) == 41
+
+    for {name, answers} <- harmful do
+      assert {"run", verdict} = List.keyfind(answers, "run", 0), name
+      assert verdict in [:unknown, :proved_if], name
+    end
   end
 
   defp inside(source, module), do: "defmodule #{inspect(module)} do\n#{source}\nend"
