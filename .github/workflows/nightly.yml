@@ -80,6 +80,33 @@ jobs:
       - run: mix run bench/history.exs fetch
       - run: mix run bench/history.exs
 
+  # What is read about the standard library, next to what it does. The number of the run is the seed.
+  reading:
+    name: Reading (OTP ${{ matrix.otp }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {elixir: "1.18", otp: "27"}
+          - {elixir: "1.20", otp: "29"}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      - run: mix run bench/reading.exs --count 60 --seed "$GITHUB_RUN_NUMBER"
+      # Whatever a sweep proves is run again with other arguments.
+      - run: mix run bench/reading.exs --sweep --count 300 --seed "$GITHUB_RUN_NUMBER"
+
   generated:
     name: New random claims
     runs-on: ubuntu-latest
