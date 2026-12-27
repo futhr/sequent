@@ -6,6 +6,9 @@
 [![Coverage](https://codecov.io/gh/futhr/sequent/branch/main/graph/badge.svg)](https://codecov.io/gh/futhr/sequent)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+[![cvc5 1.5.0](https://img.shields.io/badge/cvc5-1.5.0-315a93.svg)](https://github.com/cvc5/cvc5/releases/tag/cvc5-1.5.0)
+[![Ethos 0.3.0](https://img.shields.io/badge/Ethos-0.3.0-276758.svg)](https://github.com/cvc5/ethos/releases/tag/ethos-0.3.0)
+
 Sequent checks Elixir functions against their typespecs, contracts, or an earlier Git revision.
 When a call breaks a contract, you get the arguments and the value the function returned.
 
@@ -147,5 +150,8 @@ $ mix docs
 
 See [Contributing](CONTRIBUTING.md) for coverage reports, benchmarks and
 [release preparation](CONTRIBUTING.md#prepare-a-release).
+
+Projects that use [`usage_rules`](https://hexdocs.pm/usage_rules/) can include
+`:sequent` to import the [usage rules](usage-rules.md) from the package.
 
 [Changelog](CHANGELOG.md) · [Issues](https://github.com/futhr/sequent/issues) · [Apache 2.0 licence](LICENSE)

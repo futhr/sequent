@@ -35,6 +35,7 @@ Doctor, audits dependencies, builds the docs and runs the tests with coverage.
 | `mix test.soundness` | Runs the soundness cases without random trials. |
 | `mix test.slow` | Runs the additional false laws with renamed functions. |
 | `mix docs --warnings-as-errors` | Builds the HexDocs site in `doc/`. |
+| `mix usage_rules.validate usage-rules.md` | Checks references in the [usage rules](usage-rules.md) that ship on Hex. |
 
 Run `mix test.soundness` after changing the reader, evaluator, gates, models or
 facts. A random trial could refute a claim before the prover sees it.

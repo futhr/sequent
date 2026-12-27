@@ -2,6 +2,25 @@ defmodule Sequent.PackageTest do
   @moduledoc "What a project gets when it adds Sequent: no other package, no process, and files that belong there."
   use ExUnit.Case, async: true
 
+  alias Sequent.Engine.Pinned
+
+  test "SQ01-R16 the README links to the builds that setup verifies" do
+    readme = File.read!("README.md")
+
+    for {tool, name} <- [cvc5: "cvc5", ethos: "Ethos"] do
+      version = Pinned.version(tool)
+      release = "https://github.com/cvc5/#{tool}/releases/tag/#{tool}-#{version}"
+      assert readme =~ "https://img.shields.io/badge/#{name}-#{version}-"
+      assert readme =~ "](#{release})"
+    end
+  end
+
+  test "SQ01-R17 the same usage rules ship on Hex and HexDocs" do
+    config = Mix.Project.config()
+    assert "usage-rules.md" in config[:package][:files]
+    assert {:"usage-rules.md", [title: "Usage rules"]} in config[:docs].()[:extras]
+  end
+
   test "it brings no other package and starts nothing" do
     config = Mix.Project.config()
 

@@ -140,6 +140,10 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
 - **SQ01-R15** The publish workflow accepts only a version tag matching the stable Mix version.
   Run the release checks before publishing the archive and docs. Only the publish step needs
   the Hex API key.
+- **SQ01-R16** The README badges for cvc5 and Ethos must show the versions that setup
+  verifies and link to those releases.
+- **SQ01-R17** The Hex archive must include `usage-rules.md` at its root. HexDocs must
+  publish the same file. The examples must run with the pinned tools.
 
 ## Scope
 
@@ -319,6 +323,8 @@ The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.
 | SQ01-T12 | Preview a release, reject a dirty checkout and check the first release and a later patch in a temporary Git repository | `release_test.exs` | R13 |
 | SQ01-T13 | Check the Hex links, the source revision and which modules ExDoc includes | `package_test.exs` | R14 |
 | SQ01-T14 | Reject development versions and mismatched tags before the publication step | `release_test.exs` `publish.yml` | R15 |
+| SQ01-T15 | Compare the badges and release links with the pinned tool versions | `package_test.exs` | R16 |
+| SQ01-T16 | Check the packaged usage rules and run their examples | `package_test.exs` `guides_test.exs` | R17 |
 
 ## Sources
 

@@ -1,6 +1,6 @@
 defmodule Sequent.GuidesTest do
   @moduledoc """
-  Checks every example in the README and in the guides that says `use Sequent`.
+  Checks every example in the README, guides and usage rules that says `use Sequent`.
 
   All of its claims have to be proved without any assumption. A comment before an example says when that is not so:
   `<!-- some of these are refuted -->`. With `<!-- needs Window -->` it is compiled together with the earlier example that defines this
@@ -16,7 +16,7 @@ defmodule Sequent.GuidesTest do
 
   @moduletag :engine
 
-  @files ["README.md" | Path.wildcard("guides/*.md")]
+  @files ["README.md", "usage-rules.md" | Path.wildcard("guides/*.md")]
   @block ~r/(?:^<!-- ([^\n]*) -->\n)?^```(elixir|text)\n(.*?)^```/ms
 
   setup_all do
@@ -36,6 +36,8 @@ defmodule Sequent.GuidesTest do
   end
 
   test "there are examples" do
+    assert example?(File.read!("usage-rules.md"))
+
     count =
       for file <- @files,
           [_, _, "elixir", text] <- Regex.scan(@block, File.read!(file)),

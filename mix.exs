@@ -72,7 +72,9 @@ defmodule Sequent.MixProject do
       {:excoveralls, "~> 0.18.5", only: :test, runtime: false},
       # Prepare local version commits and tags, including in the release rehearsal.
       {:git_ops, "~> 2.13.0", only: [:dev, :test], runtime: false},
-      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      # Validate the rules that downstream projects import from the Hex package.
+      {:usage_rules, "~> 1.3", only: :dev, runtime: false}
     ]
   end
 
@@ -92,8 +94,8 @@ defmodule Sequent.MixProject do
         "Benchmarks" => @docs_url <> "/benchmarks.html",
         "Livebooks" => @source_url <> "/tree/#{@source_ref}/notebooks"
       },
-      files: ~w[lib priv/cpc guides notebooks .formatter.exs mix.exs README.md CHANGELOG.md
-                LICENSE NOTICE SECURITY.md]
+      files: ~w[lib priv/cpc guides notebooks .formatter.exs mix.exs README.md usage-rules.md
+                CHANGELOG.md LICENSE NOTICE SECURITY.md]
     ]
   end
 
@@ -115,6 +117,7 @@ defmodule Sequent.MixProject do
           documents("docs/specs", "Specs") ++
           documents("docs/research", "Research notes") ++
           ["docs/tasks/sequent-tasks.md": [title: "Tasks"]] ++
+          ["usage-rules.md": [title: "Usage rules"]] ++
           ["CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", LICENSE: [title: "License"]],
       groups_for_modules: [
         "Writing checks": [Sequent, Sequent.ExUnit],

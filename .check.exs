@@ -4,6 +4,9 @@
   tools: [
     {:compiler, command: "mix compile --warnings-as-errors --force"},
     {:formatter, command: "mix format --check-formatted"},
+    # Check the rules we publish. Downstream projects handle the sync.
+    {:usage_rules,
+     command: "mix usage_rules.validate usage-rules.md", env: %{"MIX_ENV" => "dev"}},
     {:credo, command: "mix credo --strict"},
     {:mix_audit, command: "mix deps.audit"},
     {:hex_audit, command: "mix hex.audit"},
