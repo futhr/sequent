@@ -1,12 +1,12 @@
 defmodule Sequent.Against.Comparison do
   @moduledoc """
-  Compares one function of the new version with one of the old version.
+  Compares a pair of functions on the same symbolic arguments.
 
   Both are read for the same unknown arguments. The question is then whether they return the same value, or both do not
   return, and whether they ask the outside world for the same things in the same order.
   """
 
-  alias Sequent.Against.Late
+  alias Sequent.Against.IndirectCalls
   alias Sequent.Answer
   alias Sequent.Candidate
   alias Sequent.Engine
@@ -108,7 +108,7 @@ defmodule Sequent.Against.Comparison do
     end
 
     leads_to = if look_below?, do: below.(state.assumed), else: state.assumed
-    late = Late.changed(state.program, function)
+    late = IndirectCalls.changed(state.program, function)
 
     same =
       for other <- Enum.uniq(Enum.concat(leads_to, late)), other != function, do: {:same, other}

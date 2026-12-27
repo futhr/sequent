@@ -15,7 +15,7 @@ defmodule Sequent.Against do
   alias Sequent.Against.Callers
   alias Sequent.Against.Comparison
   alias Sequent.Against.Helpers
-  alias Sequent.Against.Late
+  alias Sequent.Against.IndirectCalls
   alias Sequent.Against.Loops
   alias Sequent.Against.Trials
   alias Sequent.Answer
@@ -149,7 +149,7 @@ defmodule Sequent.Against do
   end
 
   defp short(program, function, session) do
-    if Loops.rewritten?(program, function) and Late.changed(program, function) == [],
+    if Loops.rewritten?(program, function) and IndirectCalls.changed(program, function) == [],
       do: Loops.short(program, function, session),
       else: {%{up_to: nil, inputs: []}, session}
   end

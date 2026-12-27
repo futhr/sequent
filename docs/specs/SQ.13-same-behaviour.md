@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-26"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["equivalence", "refactoring", "diff"]
   depends_on: ["SQ.03", "SQ.06", "R.10", "R.14", "R.20"]
 ---
@@ -202,7 +202,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T14 | Order and exit code for a project with one of each answer | `command_test.exs` | R22 R23 |
 | SQ13-T15 | A private function: the changed input is out of reach, in reach, reached through another private one, or the function is handed out as a value | `against_test.exs` | R24 |
 | SQ13-T16 | A function with many hard questions ends after two of them; an unedited helper is read when needed | `against/conditions_test.exs` `against_test.exs` | R25 |
-| SQ13-T17 | A changed `compare/2`, reached in seven ways; a changed, a new and an unchanged implementation of `String.Chars`; changed defaults of a struct; a log entry | `against/late_test.exs` | R26 |
+| SQ13-T17 | A changed `compare/2`, reached in seven ways; a changed, a new and an unchanged implementation of `String.Chars`; changed defaults of a struct; a log entry | `against/indirect_calls_test.exs` | R26 |
 | SQ13-T18 | Nine harmless and eleven harmful edits of one place, most of them between effects | `against/edits_test.exs` | R27 |
 | SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | `against/loops_test.exs` | R28 R29 |
 | SQ13-T20 | Random edits of random pipelines, compared without a run and then run | `generated_test.exs` `bench/generated.exs` | R19 R27 R28 R29 |

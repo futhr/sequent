@@ -1,6 +1,6 @@
 defmodule Sequent.Against.Callers do
   @moduledoc """
-  Judges edited private functions by those that call them.
+  Checks whether callers can observe a change to a private function.
 
   A private function may change for inputs that nobody gives it. All its callers are in the same module, so they can be
   looked at. Each is compared with the code of both versions of the private function read in place. If every caller

@@ -3,7 +3,7 @@ defmodule Sequent.Protocols do
   # credo:disable-for-this-file Credo.Check.Warning.UnsafeToAtom
 
   @moduledoc """
-  Reads a function of a protocol as one that has a clause for each implementation.
+  Expands protocol dispatch into a clause for each known implementation.
 
       defprotocol Shape do
         def area(shape)
@@ -157,7 +157,7 @@ defmodule Sequent.Protocols do
 
   defp field(name, type), do: {:type, 0, :map_field_exact, [{:atom, 0, name}, type]}
 
-  # Are all implementations known? While two versions are compared, `Sequent.Against.Late` follows such calls.
+  # Are all implementations known? While two versions are compared, `Sequent.Against.IndirectCalls` follows such calls.
   defp closed?(program, protocol) do
     program.own != nil and Program.modules(program, :old) == [] and
       Program.own?(program, protocol)

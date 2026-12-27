@@ -1,16 +1,15 @@
-defmodule Sequent.Against.Late do
+defmodule Sequent.Against.IndirectCalls do
   @moduledoc """
-  Finds changed functions that are called without being named.
+  Finds edits that affect callbacks, protocol dispatch and dynamic calls.
 
-  `Enum.sort(dates, Date)` calls `Date.compare/2`, `"\#{user}"` calls the implementation of `String.Chars` for that user, and
-  `handler.run(event)` calls `run/1` in a module that only the caller knows. The text of such a function stays the same when the function
-  that it ends up in was changed. So an answer about it has to say that it depends on the change.
+  `Enum.sort(dates, Date)` depends on `Date.compare/2`. Interpolating `"\#{user}"`
+  depends on the user's `String.Chars` implementation. A change to either callee
+  can affect the result even if the caller's source is unchanged.
 
-  Which module it will be is not known, so each one counts that has a public function of this name. A call inside of a protocol only
-  leads to implementations of that protocol.
-
-  A module that only one of the versions has is no argument that both could be given, and does not count. An implementation for a type that
-  both have does count, because it gives a value that was there before a new meaning.
+  For `handler.run(event)` the module may be unknown, so every matching public
+  function counts. Protocol calls only need the implementations of that protocol.
+  A new implementation for an existing type matters because it changes how an old
+  value behaves. A module found in only one revision cannot itself be a shared input.
   """
 
   alias Sequent.Against.Comparison

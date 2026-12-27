@@ -1,9 +1,9 @@
-defmodule Sequent.Against.LateTest do
+defmodule Sequent.Against.IndirectCallsTest do
   use ExUnit.Case, async: true
 
   alias Sequent.Against
   alias Sequent.Against.Changes
-  alias Sequent.Against.Late
+  alias Sequent.Against.IndirectCalls
   alias Sequent.Identity
   alias Sequent.Test.Versions
 
@@ -119,7 +119,7 @@ defmodule Sequent.Against.LateTest do
     test "do not count where the library makes a struct of its own" do
       program = versions("def f(x), do: inspect(x)", "def f(x), do: inspect(x)", @defaults)
       Identity.index(program)
-      assert Late.changed(program, {Lately, :f, 1}) == []
+      assert IndirectCalls.changed(program, {Lately, :f, 1}) == []
     end
   end
 
@@ -159,6 +159,6 @@ defmodule Sequent.Against.LateTest do
       )
 
     Identity.index(program)
-    assert Late.changed(program, {Lately, :f, 2}) == []
+    assert IndirectCalls.changed(program, {Lately, :f, 2}) == []
   end
 end

@@ -1,6 +1,6 @@
 defmodule Sequent.Against.Loops do
   @moduledoc """
-  Compares two versions of a loop that was written in another way.
+  Compares two implementations of a loop.
 
   Reading both versions once is not enough when one of them calls itself and the other calls `Enum.map/2`. But "both do the same for
   this list" follows from "both do the same for its tail", so it can be proved by induction, as a law would be. See

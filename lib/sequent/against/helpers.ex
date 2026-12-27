@@ -1,13 +1,13 @@
 defmodule Sequent.Against.Helpers do
   @moduledoc """
-  Finds helpers that took the place of others.
+  Pairs extracted or renamed helpers across revisions.
 
   An edited function can stop calling one helper and start calling another. If the two do the same, they count as one
   function from then on.
   """
 
   alias Sequent.Against.Comparison
-  alias Sequent.Against.Late
+  alias Sequent.Against.IndirectCalls
   alias Sequent.Calls
   alias Sequent.Engine
   alias Sequent.Engine.Session
@@ -43,7 +43,7 @@ defmodule Sequent.Against.Helpers do
   defp late?(program, {_, module, name, arity}, {_, new_module, new_name, _}) do
     Enum.any?(
       [{module, name, arity}, {new_module, new_name, arity}],
-      &(Late.changed(program, &1) != [])
+      &(IndirectCalls.changed(program, &1) != [])
     )
   end
 
