@@ -205,6 +205,7 @@ Some functions touch nothing, and still no two of their results are equal. Since
   which does so inside. Whether such a call returns depends on its arguments. Its result is a new value at each call, and two of them are
   never known to be equal. An expression in the code is made in the same way each time that it is reached. The first one that the old
   version makes and the first one that the new version makes count as the same, because nobody could tell if they were swapped.
+  This is so for every version of Erlang/OTP, also for those where two expressions can be equal. So a proof stays true after an upgrade.
 - **SQ03-R45** Functions such as `Regex.run/2` and `String.replace/3` look only at what an expression matches. Their results are the same for two
   expressions with the same text and options.
 - **SQ03-R46** Every other function that is called pure gives equal results for equal arguments. A test runs each of them twice.

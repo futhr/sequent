@@ -16,6 +16,7 @@ defmodule Sequent.Identity do
   Everything else counts: `1` and `1.0` differ, and so do `x::binary` and `x::bitstring`.
   """
 
+  alias Sequent.Primitives.Patterns
   alias Sequent.Program
   alias Sequent.Reader
 
@@ -283,6 +284,13 @@ defmodule Sequent.Identity do
     {function, reading} = walk(function, reading)
     {arguments, reading} = walk(arguments, reading)
     {{:apply, function, arguments}, reading}
+  end
+
+  # An expression, before Erlang/OTP 28. Some of its bytes are left to chance.
+  defp walk({:{}, _, [:re_pattern, a, b, c, bytes]}, reading) when is_binary(bytes) do
+    {:re_pattern, _, _, _, cleared} = Patterns.cleared({:re_pattern, a, b, c, bytes})
+    {arguments, reading} = walk([:re_pattern, a, b, c, cleared], reading)
+    local(reading, :{}, arguments)
   end
 
   # Quoted code, written out as the tuple that it is. The lines in it are positions too.

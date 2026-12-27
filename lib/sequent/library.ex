@@ -249,12 +249,14 @@ defmodule Sequent.Library do
   ]
   # The second argument of `:lists.reverse/2` can be anything, and then the result is not a proper list. Before Elixir 1.20,
   # `Integer.extended_gcd(-10, 0)` returns -10, although the `@spec` promises a number that is not negative.
-  # `List.myers_difference/3` returns pairs with a `:diff` that is no list.
+  # `List.myers_difference/3` returns pairs with a `:diff` that is no list. Before Elixir 1.19, `Regex.opts/1` promises a list, while
+  # `t:Regex.t/0` allows a binary there.
   @wrong_specs [
     {:lists, :reverse, 2},
     {:binary, :compile_pattern, 1},
     {Integer, :extended_gcd, 2},
-    {List, :myers_difference, 3}
+    {List, :myers_difference, 3},
+    {Regex, :opts, 1}
   ]
   # Right, unless the argument at this position has this value: `String.replace("", "", <<255>>, [])` gives an error.
   @except %{{String, :replace, 4} => {1, ""}}

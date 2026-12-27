@@ -16,6 +16,7 @@ defmodule Sequent.Eval do
   alias Sequent.Eval.Pattern
   alias Sequent.Eval.Try
   alias Sequent.Identity
+  alias Sequent.Primitives.Patterns
   alias Sequent.Purity
   alias Sequent.Reader
   alias Sequent.State
@@ -153,6 +154,10 @@ defmodule Sequent.Eval do
   end
 
   # -- Building values ---------------------------------------------------------------------------
+
+  defp read(state, {:{}, _, [:re_pattern, a, b, c, bytes] = codes})
+       when is_integer(a) and is_integer(b) and is_integer(c) and is_binary(bytes),
+       do: Patterns.in_code(state, List.to_tuple(codes)) || tuple(state, codes)
 
   defp read(state, {:{}, _, codes}), do: tuple(state, codes)
   defp read(state, {left, right}), do: tuple(state, [left, right])

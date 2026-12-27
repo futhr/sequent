@@ -72,8 +72,59 @@ defmodule Sequent.Primitives.Patterns do
     end
   end
 
+  # The first bytes of what PCRE makes out of an expression.
+  @magic 0x50435245
+
   @doc """
-  A `@spec` that holds for this call, or `nil`. If the text is a binary, the function also returns.
+  Reads an expression in code that was compiled before Erlang/OTP 28. There it is a tuple with the bytes of PCRE.
+
+  It is taken for something new each time, as if it were read by a later version. So what is proved stays true after an upgrade.
+  """
+  @spec in_code(State.t(), tuple()) :: {Value.t(), State.t()} | nil
+  def in_code(state, {:re_pattern, _, _, _, <<@magic::native-32, _::binary>>} = found) do
+    cleared = cleared(found)
+    {value, state} = State.literal(state, cleared)
+    {term, state} = State.new_literal(state, cleared, value.term)
+    {Value.new(term), put_in(state.equations.patterns[term], found)}
+  end
+
+  def in_code(_, _), do: nil
+
+  @doc """
+  The same expression with zeros in the places that PCRE leaves as they were.
+
+  Before Erlang/OTP 28 each name of a group has a place of the same size. What comes after a shorter name is whatever was in the memory
+  before, so these bytes differ from one time to the next.
+  """
+  @spec cleared(term()) :: term()
+  def cleared(
+        {:re_pattern, groups, unicode, newline,
+         <<@magic::native-32, _::binary-size(30), from::native-16, size::native-16,
+           count::native-16, _::binary>> = bytes}
+      )
+      when count > 0 and size > 2 and from + size * count <= byte_size(bytes) do
+    names =
+      for index <- 0..(count - 1) do
+        <<number::binary-size(2), name::binary>> = binary_part(bytes, from + index * size, size)
+        [name | _] = :binary.split(name, <<0>>)
+        [number, name, :binary.copy(<<0>>, size - 2 - byte_size(name))]
+      end
+
+    behind = from + size * count
+
+    parts = [
+      binary_part(bytes, 0, from),
+      names,
+      binary_part(bytes, behind, byte_size(bytes) - behind)
+    ]
+
+    {:re_pattern, groups, unicode, newline, IO.iodata_to_binary(parts)}
+  end
+
+  def cleared(pattern), do: pattern
+
+  @doc """
+  A `@spec` that holds for this call, or `nil`.
   """
   @spec signature(State.t(), mfa(), [Value.t()]) :: Sequent.Reader.signature() | nil
   def signature(state, function, arguments) do
@@ -170,12 +221,15 @@ defmodule Sequent.Primitives.Patterns do
   defp pattern(state, %Value{known: {:map, %{__struct__: name, re_pattern: found} = fields}}) do
     case {Value.literal(name), Value.literal(found)} do
       {{:ok, Regex}, {:ok, compiled}} -> written(fields, compiled)
-      {{:ok, Regex}, :error} -> state.equations.patterns[found.term]
+      {{:ok, Regex}, :error} -> imported(fields, state.equations.patterns[found.term])
       _ -> nil
     end
   end
 
   defp pattern(_, _), do: nil
+
+  defp imported(fields, found) when is_tuple(found), do: written(fields, found)
+  defp imported(_, pattern), do: pattern
 
   defp written(%{source: source, opts: options}, found) do
     with {:ok, source} <- Value.literal(source),
@@ -187,7 +241,8 @@ defmodule Sequent.Primitives.Patterns do
   defp written(_, _), do: nil
 
   defp compiled(source, options, found) when is_binary(source) and is_list(options) do
-    with {:ok, ^found} <- :re.compile(source, options),
+    with {:ok, again} <- :re.compile(source, options),
+         true <- cleared(again) == cleared(found),
          {:ok, {:re_pattern, groups, unicode, _, _} = pattern} <-
            :re.compile(source, List.delete(options, :export)),
          {:namelist, names} <- :re.inspect(pattern, :namelist) do

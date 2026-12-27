@@ -202,6 +202,23 @@ defmodule Sequent.NewThingsTest do
     end
   end
 
+  # Before Erlang/OTP 28 some of the bytes of such an expression are left to chance, whenever two names have a different length.
+  test "code that was compiled again is not edited" do
+    source = ~S'''
+    defmodule Sequent.Test.Named do
+      def word, do: ~r/(?<x1>a)(?<much_longer_name>b)(?<mid_name>c)(?<y>d)/
+      def word?(text), do: text =~ ~r/(?<x1>a)(?<much_longer_name>b)(?<mid_name>c)(?<y>d)/
+    end
+    '''
+
+    for _ <- 1..10 do
+      for _ <- 1..50,
+          do: Regex.compile!(Enum.random(["zzzzz(?<qq>a)", "(?<p>a)(?<ooooooooooo>b)"]))
+
+      assert Changes.list(Versions.program(source, source)).edited == []
+    end
+  end
+
   test "of two results, what is around an expression is compared" do
     differ? = fn a, b -> Peer.differ?({{:returned, a}, {:returned, b}}) end
     [a, b, longer] = Enum.map(["a", "a", "aa"], &Regex.compile!/1)
