@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["values", "types", "smt"]
   depends_on: ["SQ.03", "R.09", "R.13"]
 ---
@@ -183,7 +183,7 @@ A small claim, `abs(n) >= 0` for an integer `n`, becomes roughly this:
 | SQ04-T7 | Each form of type as a goal: a function that breaks it slightly is never proved to keep it | `types_test.exs` | R8 R9 R10 R12 R14 R15 |
 | SQ04-T8 | Functions on lists and trees that break their type at one place, some of them far inside, and twins that do not | `shapes_test.exs` | R10 R14 |
 | SQ04-T9 | Five types, once from a `@spec` and once as a form: the same questions, letter by letter, and the same answers | `types_test.exs` | R16 |
-| SQ04-T10 | A question holds each definition and fact that the claim can reach, and none of the others | `problem_test.exs` | R17 |
+| SQ04-T10 | A question keeps reachable definitions and facts in order, including facts linked through a named condition. Unreachable arithmetic cannot trigger a second question | `problem_test.exs` | R17 |
 | SQ04-T11 | Atoms, strings, function and variable names made of engine syntax | `laws_test.exs` `state_test.exs` | R18 |
 | SQ04-T12 | Equal text from two processes and two VMs | `repeat_test.exs` | R19 |
 | SQ04-T13 | No generated symbol appears in any message | `answers_test.exs` `message_test.exs` | R20 |

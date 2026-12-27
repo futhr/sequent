@@ -66,6 +66,29 @@ defmodule Sequent.ProblemTest do
     refute both =~ " 30)"
   end
 
+  test "SQ04-R17 follows a named condition but skips unrelated arithmetic", context do
+    [a, b, c] = context.names
+    condition = Term.all([{:>=, [a, 0]}, {:=, [b, {:+, [a, 1]}]}])
+    {name, state} = State.name(context.state, condition, :Bool)
+    assert name == {:x, 3}
+    state = state |> State.fact(name) |> State.fact({:>=, [{:*, [c, c]}, 0]})
+
+    problem = Problem.holds(state, {:>, [b, 0]})
+    assert problem.simpler == nil
+    assert problem.reference == problem.text
+    text = IO.iodata_to_binary(problem.text)
+    refute text =~ "x2"
+
+    assert String.ends_with?(text, """
+           (declare-fun x0 () Int)
+           (declare-fun x1 () Int)
+           (define-fun x3 () Bool (and (>= x0 0) (= x1 (+ x0 1))))
+           (assert x3)
+           (assert (not (> x1 0)))
+           (check-sat)
+           """)
+  end
+
   @tag :engine
   @tag :soundness
   test "the simpler question can lose a proof and never makes one", %{state: state} = context do

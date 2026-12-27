@@ -1,20 +1,17 @@
 defmodule Sequent.Problem do
   @moduledoc """
-  Writes a question for the engine.
+  Builds an SMT-LIB question from a claim and its reachable assumptions.
 
-  A question is a claim about everything that was read. It is written as its opposite: if the engine shows
-  that the opposite has no model, the claim holds.
-
-  Only what the claim can reach is written down. A fact that is left out can lose a proof but never
-  create one, so this needs no trust. Most questions become small enough to answer in a few
-  milliseconds.
+  Sequent asks whether the negated claim has a model. A checked proof that no
+  model exists establishes the claim under those assumptions. Omitting an
+  unrelated fact keeps the question small.
 
   ## Products and divisions
 
-  With `a * b` or `div(a, b)`, for two unknown numbers, the engine can lose its way even when the proof does not depend on
-  what comes out. So there is a second, simpler question, in which each of these is just some number that is the same
-  for the same operands. What holds for any such number holds for the right one, so this can lose a proof too, but never
-  create one.
+  For a product or quotient with unknown operands, Sequent can also ask a weaker
+  question. It replaces the operation with a function that always gives the same
+  answer for the same operands. A proof that works for every such function also
+  works for the real operation.
   """
 
   alias Sequent.State
@@ -149,19 +146,29 @@ defmodule Sequent.Problem do
     for {:define, symbol, _, term} <- items, into: %{}, do: {symbol, Term.symbols(term)}
   end
 
-  defp about({symbol, arguments} = term, defined) when is_map_key(defined, term),
-    do: [{symbol, arguments} | defined[term]]
+  defp about(symbol, defined) when is_map_key(defined, symbol),
+    do: [symbol | Map.fetch!(defined, symbol)]
 
   defp about(term, _), do: Term.symbols(term)
 
   # For each symbol, the symbols that come with it: those in its definition and in its facts.
   defp index(items, defined) do
     Enum.reduce(items, %{}, fn
-      {:declare, _, _, _}, index -> index
-      {:define, symbol, _, term}, index -> link(index, [symbol], Term.symbols(term))
-      {:fact, :maps, _}, index -> index
-      {:fact, nil, term}, index -> link(index, about(term, defined), about(term, defined))
-      {:fact, owner, term}, index -> link(index, [owner], Term.symbols(term))
+      {:declare, _, _, _}, index ->
+        index
+
+      {:define, symbol, _, _}, index ->
+        link(index, [symbol], Map.fetch!(defined, symbol))
+
+      {:fact, :maps, _}, index ->
+        index
+
+      {:fact, nil, term}, index ->
+        symbols = about(term, defined)
+        link(index, symbols, symbols)
+
+      {:fact, owner, term}, index ->
+        link(index, [owner], Term.symbols(term))
     end)
   end
 
@@ -177,8 +184,9 @@ defmodule Sequent.Problem do
     if is_map_key(reached, symbol) do
       reach(rest, index, reached)
     else
-      more = index |> Map.get(symbol, []) |> Enum.concat()
-      reach(more ++ rest, index, Map.put(reached, symbol, true))
+      # Only membership matters here. The final filter preserves declaration order.
+      pending = Enum.reduce(Map.get(index, symbol, []), rest, &++/2)
+      reach(pending, index, Map.put(reached, symbol, true))
     end
   end
 
