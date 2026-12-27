@@ -6,7 +6,8 @@ defmodule Sequent.PackageTest do
     config = Mix.Project.config()
 
     for {name, _, options} <- config[:deps] do
-      assert {name, [:dev, :test], false} == {name, options[:only], options[:runtime]}
+      assert options[:only] in [:dev, :test, [:dev, :test]], inspect(name)
+      assert options[:runtime] == false, inspect(name)
     end
 
     assert Application.spec(:sequent, :mod) == []
@@ -15,6 +16,13 @@ defmodule Sequent.PackageTest do
     # Everything that it needs comes with Elixir and Erlang/OTP.
     own = [:kernel, :stdlib, :elixir, :mix, :crypto, :inets, :ssl, :public_key]
     assert Application.spec(:sequent, :applications) -- own == []
+  end
+
+  test "SQ01-R12 the CI coverage report enforces the project minimum" do
+    settings = File.read!("coveralls.json") |> JSON.decode!()
+    assert settings["coverage_options"]["minimum_coverage"] == 90
+    assert Mix.Project.config()[:test_coverage][:tool] == ExCoveralls
+    assert Mix.Project.config()[:aliases][:"test.cover"] == ["coveralls.cobertura"]
   end
 
   @tag :tmp_dir

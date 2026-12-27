@@ -11,7 +11,7 @@
     {:doctor, command: "mix doctor"},
     {:docs_check, command: "elixir bin/check-docs.exs"},
     {:ex_doc, command: "mix docs --warnings-as-errors"},
-    {:ex_unit, command: "mix test --cover"},
+    {:ex_unit, command: "mix test.cover"},
     {:dialyzer, command: "mix dialyzer"}
   ]
 ]

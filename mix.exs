@@ -22,11 +22,7 @@ defmodule Sequent.MixProject do
       dialyzer: dialyzer(),
       # Code that a test compiles by itself.
       test_ignore_filters: [~r{^test/fixtures/}],
-      # The command is tested as a program of its own, and what happens there is not counted here.
-      test_coverage: [
-        summary: [threshold: 90],
-        ignore_modules: [~r/^Sequent\.Test/, ~r/^Mix\.Tasks\./, Sequent.Command]
-      ],
+      test_coverage: [tool: ExCoveralls],
       aliases: aliases()
     ]
   end
@@ -37,7 +33,18 @@ defmodule Sequent.MixProject do
   end
 
   @spec cli() :: keyword()
-  def cli, do: [preferred_envs: [check: :test]]
+  def cli do
+    [
+      preferred_envs: [
+        check: :test,
+        "test.cover": :test,
+        coveralls: :test,
+        "coveralls.html": :test,
+        "coveralls.json": :test,
+        "coveralls.cobertura": :test
+      ]
+    ]
+  end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
@@ -51,6 +58,8 @@ defmodule Sequent.MixProject do
       {:doctor, "~> 0.23", only: [:dev, :test], runtime: false},
       {:ex_check, "~> 0.17", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
+      # Produce local HTML and a Cobertura report for Codecov with the same exclusions.
+      {:excoveralls, "~> 0.18.5", only: :test, runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
@@ -131,6 +140,7 @@ defmodule Sequent.MixProject do
   defp aliases do
     [
       bench: ["run -r bench/performance.exs -e Sequent.Bench.Performance.run()"],
+      "test.cover": ["coveralls.cobertura"],
       setup: ["deps.get", "compile", "sequent.setup"],
       lint: ["format --check-formatted", "credo --strict", "dialyzer"]
     ]
