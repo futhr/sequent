@@ -102,7 +102,7 @@ jobs:
 
       - run: mix deps.get --check-locked
       - run: mix sequent.setup
-      - run: mix check
+      - run: mix ci
       - name: Upload the coverage report to Codecov
         if: github.event_name == 'push' && github.repository == 'futhr/sequent'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5

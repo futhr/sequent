@@ -134,6 +134,9 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   and only create a local commit and an annotated `vVERSION` tag. The maintainer controls publication.
 - **SQ01-R14** Hex and HexDocs link to the project's source, issues and changelog. Source links
   use `main` for development builds and the matching version tag for releases.
+- **SQ01-R15** The publish workflow accepts only a version tag matching the stable Mix version.
+  Run the release checks before publishing the archive and docs. Only the publish step needs
+  the Hex API key.
 
 ## Scope
 
@@ -312,6 +315,7 @@ The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.
 | SQ01-T11 | Check the coverage threshold and produce a Cobertura report in CI | `package_test.exs` `ci.yml` | R12 |
 | SQ01-T12 | Preview a release, reject a dirty checkout and check the first release and a later patch in a temporary Git repository | `release_test.exs` | R13 |
 | SQ01-T13 | Check the Hex links and the source revision used by ExDoc | `package_test.exs` | R14 |
+| SQ01-T14 | Reject development versions and mismatched tags before the publication step | `release_test.exs` `publish.yml` | R15 |
 
 ## Sources
 

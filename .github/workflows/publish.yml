@@ -1,0 +1,38 @@
+name: Publish to Hex
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hex-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'futhr/sequent' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment: hex
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20"
+          otp-version: "29"
+      - run: mix release.verify "$GITHUB_REF_NAME"
+      - run: mix deps.get --check-locked
+      - run: mix sequent.setup
+      - run: mix release.check
+      - name: Publish the package and HexDocs
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+        run: |
+          : "${HEX_API_KEY:?Set HEX_API_KEY in the hex environment}"
+          mix hex.publish --yes

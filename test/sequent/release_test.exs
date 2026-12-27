@@ -74,6 +74,21 @@ defmodule Sequent.ReleaseTest do
     assert git(dir, ~w(status --porcelain)) == ""
   end
 
+  test "SQ01-R15 only a matching stable release tag can be published", %{tmp_dir: dir} do
+    assert {_, 1} = verify(dir, "v0.1.0-dev")
+    assert {_, 0} = release(dir, ["--initial", "--yes"])
+    assert {_, 1} = verify(dir, "v0.1.1")
+    assert {_, 0} = verify(dir, "v0.1.0")
+  end
+
+  defp verify(dir, tag) do
+    System.cmd("mix", ["release.verify", tag],
+      cd: dir,
+      env: [{"MIX_ENV", "test"}, {"ERL_FLAGS", "+S 2:2"}],
+      stderr_to_stdout: true
+    )
+  end
+
   defp release(dir, flags) do
     # Reuse the compiled tools. The fixture has its own mix.exs and Git history.
     System.cmd("mix", ~w(run --no-start --no-compile --no-deps-check bin/release.exs) ++ flags,

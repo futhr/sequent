@@ -167,11 +167,18 @@ defmodule Sequent.MixProject do
       release: ["run --no-start bin/release.exs"],
       "release.check": ["ci", "cmd mix test --only slow"],
       "release.dry_run": ["release --dry-run"],
+      "release.verify": &verify_release/1,
       "test.cover": ["coveralls.cobertura"],
       "test.soundness": ["test --only soundness"],
       "test.slow": ["test --only slow"],
       setup: ["deps.get", "compile", "sequent.setup"],
       lint: ["format --check-formatted", "credo --strict", "dialyzer"]
     ]
+  end
+
+  defp verify_release(args) do
+    unless args == ["v" <> @version] and Version.parse!(@version).pre == [] do
+      Mix.raise("Expected one stable release tag matching mix.exs (v#{@version}).")
+    end
   end
 end

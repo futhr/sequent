@@ -89,6 +89,19 @@ Pass the same option when preparing the release.
 Review the result with `git show --stat` and `git tag --points-at HEAD`.
 Run `mix release.check` again on the tagged commit before publishing.
 
+### Publish to Hex
+
+Before the first release, configure the GitHub environment `hex` with a
+`HEX_API_KEY` allowed to publish the package. Configure required reviewers there
+if publication needs approval. The [publish workflow](https://github.com/futhr/sequent/actions/workflows/publish.yml)
+runs when the maintainer pushes a version tag. It accepts a stable tag matching
+`mix.exs`, repeats the release checks and publishes the package and HexDocs
+together. The API key is available only in the final step.
+
+After publication, check the [Hex package](https://hex.pm/packages/sequent),
+the [rendered guides](https://hexdocs.pm/sequent) and a notebook opened outside
+the checkout. Its setup cell installs the version that shipped with the notebook.
+
 ## How the work is organised
 
 The [specs](docs/specs/README.md) say what the code must do. If you want to change behaviour, change the
