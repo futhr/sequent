@@ -167,6 +167,8 @@ same_if    Card.normalize/1                                   lib/card.ex:91
   loop, is used in such a proof without being named in the answer.
 - **SQ13-R29** What stays open after this is tried for short lists, as [SQ.05](SQ.05-proof-search.md) says. The answer is still `open`. A list
   for which the engine sees a difference is run in both versions, like every other example.
+- **SQ13-R30** Functions, processes, references and regular expressions cannot be compared after a run: two of them are different even if they do the
+  same. In a result they are left out, and everything around them is compared.
 
 ## Limits
 
@@ -204,6 +206,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T18 | Nine harmless and eleven harmful edits of one place, most of them between effects | `against/edits_test.exs` | R27 |
 | SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | `against/loops_test.exs` | R28 R29 |
 | SQ13-T20 | Random edits of random pipelines, compared without a run and then run | `generated_test.exs` `bench/generated.exs` | R19 R27 R28 R29 |
+| SQ13-T21 | Results with an expression in them, that differ only there, and that differ elsewhere too | `new_things_test.exs` | R30 |
 
 ## Sources
 
