@@ -162,7 +162,8 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 - [ ] Someone who did not write the prover attacks it again.
 - [x] [Guides](../../guides/getting-started.md) cover the first sweep, the first contract, unknowns and the limits of a proof.
 - [x] Five [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
-- [ ] The package is prepared. The maintainer publishes it.
+- [x] [Release tooling](../../CONTRIBUTING.md#prepare-a-release) prepares the Hex archive, version commit and local tag.
+- [ ] The maintainer publishes the first release after the exit test.
 
 ### Release criteria
 

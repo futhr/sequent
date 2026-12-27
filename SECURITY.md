@@ -14,7 +14,7 @@ you think that someone could rely on it to get dangerous code accepted.
 
 ## Supported versions
 
-Nothing is released yet. After 0.1, the latest release gets fixes.
+Before the first release, fixes go to `main`. After that, we support the latest stable release.
 
 ## What Sequent does on your machine
 

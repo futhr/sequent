@@ -1,5 +1,11 @@
 # Sequent
 
+[![Hex.pm](https://img.shields.io/hexpm/v/sequent.svg)](https://hex.pm/packages/sequent)
+[![Docs](https://img.shields.io/badge/HexDocs-Sequent-68487f.svg)](https://hexdocs.pm/sequent)
+[![CI](https://github.com/futhr/sequent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/futhr/sequent/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/futhr/sequent/branch/main/graph/badge.svg)](https://codecov.io/gh/futhr/sequent)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 Sequent checks Elixir functions against their typespecs, contracts, or an earlier Git revision.
 When a call breaks a contract, you get the arguments and the value the function returned.
 
@@ -16,7 +22,7 @@ The function promised a price between zero and the original price. Its typespec 
 or [follow the guide](guides/getting-started.md#write-a-first-contract) to see how
 changing the input range changes the answer.
 
-> **Pre-release** · Sequent is available from a local checkout. There is no Hex release yet.
+> **Pre-release** · [Install from source](#install-from-source) until the first Hex release.
 > See the [release criteria](docs/tasks/sequent-tasks.md#release-criteria).
 
 ## Choose a check
@@ -28,16 +34,26 @@ changing the input range changes the answer.
 | Check contracts and laws | `mix sequent --all` | [Write contracts](guides/writing-contracts.md) |
 | Understand an unfinished proof | `mix sequent --explain Knapsack.pick/2` | [Investigate an unknown](guides/when-it-says-unknown.md) |
 
-## Install from source
+## Installation
 
 Use Elixir 1.18 or later and Erlang/OTP 27 or later on Linux or macOS.
-With this checkout next to your project, add Sequent to your project's dependencies.
+For a [published release](https://hex.pm/packages/sequent), add Sequent to `deps/0` in `mix.exs`.
+
+```elixir
+{:sequent, "~> 0.1.0", runtime: false}
+```
+
+### Install from source
+
+With the checkout next to your project, use this entry instead.
 
 ```elixir
 {:sequent, path: "../sequent", runtime: false}
 ```
 
-Keep it available at compile time in every environment that compiles a module with
+### Run the first check
+
+Keep Sequent available at compile time in every environment that compiles a module with
 `use Sequent`. If you only run the sweep or compare revisions, you can add `only: [:dev, :test]`.
 
 ```console
@@ -55,9 +71,10 @@ Comparing revisions also runs the earlier revision's build configuration and mac
 
 ## Try it in Livebook
 
-Run `mix setup` in the Sequent checkout. In [Livebook](https://livebook.dev/), open
-a file from `notebooks/` and choose **Evaluate all**. The cells run the examples
-on your machine. Each lesson stands on its own.
+[![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https%3A%2F%2Fgithub.com%2Ffuthr%2Fsequent%2Fblob%2Fmain%2Fnotebooks%2Ffirst-sweep.livemd)
+
+In a checkout, run `mix setup`, open a file from `notebooks/` and choose
+**Evaluate all**. Each lesson runs on your machine and stands on its own.
 
 | Lesson | What to try |
 |:-------|:------------|
@@ -67,8 +84,9 @@ on your machine. Each lesson stands on its own.
 | [Find an impossible precondition](notebooks/empty-range.livemd) | See why Sequent refuses to prove a claim with no valid inputs. |
 | [Follow a proof to Ethos](notebooks/inside-a-proof.livemd) | Compare two bounds and inspect the question sent to cvc5. |
 
-If you opened a copy from HexDocs, set `SEQUENT_PATH` to the absolute path of your
-checkout before starting Livebook, or set `root` in the setup cell.
+For a development notebook opened outside the checkout, set `SEQUENT_PATH` to
+the checkout's absolute path before starting Livebook. A released notebook
+can install its matching Hex package and the pinned tools in the setup cell.
 
 ## Put a limit in a contract
 
@@ -117,6 +135,17 @@ Sequent proved only 2 of 115 edited functions `same` in commits with at most twe
 
 - [Proof checks and trusted code](docs/specs/SQ.06-soundness-gates-and-trust.md#trusted-parts) explain what Ethos checks and where a modelling error could affect an answer.
 - [Benchmarks](guides/benchmarks.md) show timings for each stage, including proof generation and checking. Run `mix bench` in this checkout to regenerate the page.
-- [Contributing](CONTRIBUTING.md) covers local setup, tests and how to report a wrong verdict.
 
-[Changelog](CHANGELOG.md) · [Apache 2.0 licence](LICENSE)
+## Development
+
+```console
+$ mix setup
+$ mix test
+$ mix check
+$ mix docs
+```
+
+See [Contributing](CONTRIBUTING.md) for coverage reports, benchmarks and
+[release preparation](CONTRIBUTING.md#prepare-a-release).
+
+[Changelog](CHANGELOG.md) · [Issues](https://github.com/futhr/sequent/issues) · [Apache 2.0 licence](LICENSE)

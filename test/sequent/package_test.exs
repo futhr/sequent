@@ -25,6 +25,22 @@ defmodule Sequent.PackageTest do
     assert Mix.Project.config()[:aliases][:"test.cover"] == ["coveralls.cobertura"]
   end
 
+  test "SQ01-R14 the package and docs point to the source for this version" do
+    config = Mix.Project.config()
+    repo = "https://github.com/futhr/sequent"
+
+    ref =
+      if String.ends_with?(config[:version], "-dev"), do: "main", else: "v" <> config[:version]
+
+    assert config[:source_url] == repo
+    assert config[:homepage_url] == repo
+    assert config[:docs].()[:source_ref] == ref
+    assert config[:package][:links]["GitHub"] == repo
+    assert config[:package][:links]["Issues"] == repo <> "/issues"
+    assert config[:package][:links]["Changelog"] == repo <> "/blob/#{ref}/CHANGELOG.md"
+    assert config[:package][:links]["Documentation"] == "https://hexdocs.pm/sequent"
+  end
+
   @tag :tmp_dir
   test "SQ01-R11 compiles in production with only the packaged files", %{tmp_dir: folder} do
     for pattern <- Mix.Project.config()[:package][:files],

@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 A wrong `proved` or a wrong `same` gets an entry under **Soundness**, with the versions it affects
 and the kind of claim to check again.
 
+<!-- changelog -->
+
 ## Unreleased
 
 ### Fixed
@@ -30,6 +32,8 @@ and the kind of claim to check again.
 
 ### Added
 
+- `mix release --dry-run` previews a local version commit and tag. Released
+  Livebooks can install the matching Hex package outside a checkout.
 - Five [Livebooks](README.md#try-it-in-livebook) cover typespecs, contracts, laws,
   empty input ranges and proof checking. The notebooks ship with the guides.
 - `mix bench` measures proof stages, allocations and cached and uncached sweeps.

@@ -12,14 +12,19 @@ whether to change the function or narrow its typespec.
 > during compilation.
 
 You can also [try a sweep in Livebook](../notebooks/first-sweep.livemd).
-The [notebook setup instructions](../README.md#try-it-in-livebook) use a local checkout.
+See the [notebook setup instructions](../README.md#try-it-in-livebook) for local and published copies.
 
 ## Install
 
 You need Elixir 1.18 or later on OTP 27 or later, on macOS or Linux.
 
-Sequent hasn't been published to Hex yet. Put this checkout next to your project and
-add the following entry to the list returned by `deps/0` in your project's `mix.exs`.
+For a published release, add this entry to `deps/0` in your project's `mix.exs`.
+
+```elixir
+{:sequent, "~> 0.1.0", runtime: false}
+```
+
+Until the first release, put the checkout next to your project and use the local path instead.
 
 ```elixir
 {:sequent, path: "../sequent", runtime: false}

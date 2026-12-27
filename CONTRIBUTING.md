@@ -12,8 +12,9 @@ mix setup    # dependencies, then the solver and the proof checker
 mix test
 ```
 
-`mix setup` ends by running `mix sequent.setup`. It downloads cvc5 and Ethos and checks their digests. If you already have the same files, point `SEQUENT_CVC5` and `SEQUENT_ETHOS` to
-them.
+`mix setup` ends by running `mix sequent.setup`. It downloads cvc5 and Ethos
+and checks their digests. To reuse local copies, set `SEQUENT_CVC5` and
+`SEQUENT_ETHOS` to their paths.
 
 ## Before you open a pull request
 
@@ -21,19 +22,26 @@ them.
 mix check
 ```
 
-It compiles without warnings, checks the format, runs Credo, Dialyzer and Doctor, looks for known
-holes in the dependencies, checks the documents, builds the docs, and runs the tests with coverage. While you work, run the test file for the
-part you change.
+Run the relevant test file as you work. Before you submit a change, `mix check`
+compiles with warnings as errors, checks formatting, runs Credo, Dialyzer and
+Doctor, audits dependencies, builds the docs and runs the tests with coverage.
 
-If you changed how code is read, a gate, a model of a function, or a fact, also run the soundness
-sets on their own:
+| Command | What it checks |
+|---------|----------------|
+| `mix precommit` | Runs the same checks as `mix check`. |
+| `mix ci` | Runs `mix check` and builds the Hex archive. |
+| `mix test.cover` | Writes `cover/cobertura.xml` and fails below 90% coverage. |
+| `mix coveralls.html` | Builds a local report you can browse by file. |
+| `mix test.soundness` | Runs the soundness cases without random trials. |
+| `mix test.slow` | Runs the additional false laws with renamed functions. |
+| `mix docs --warnings-as-errors` | Builds the HexDocs site in `doc/`. |
 
-```bash
-mix test --only soundness
-```
+Run `mix test.soundness` after changing the reader, evaluator, gates, models or
+facts. A random trial could refute a claim before the prover sees it.
 
-The proof tests disable random trials so a quick refutation cannot hide an error in the prover.
-Run `mix test --only slow` for the additional false laws with renamed functions.
+The coverage report excludes test support and commands exercised in separate
+VMs. On pushes to `main`, CI uploads the report to Codecov. Configure the
+`CODECOV_TOKEN` repository secret for that upload. Local checks need no token.
 
 ## Test the Livebooks
 
@@ -53,6 +61,33 @@ preview the table in HexDocs. Building the docs on its own keeps the recorded me
 
 Compare revisions on the same machine and alternate runs. Check that the solver saw
 the same questions and returned the same verdicts before interpreting a timing change.
+
+## Prepare a release
+
+The maintainer decides when the [release criteria](docs/tasks/sequent-tasks.md#release-criteria)
+are met. Work from a clean checkout of `main` with the full tag history.
+Run `mix setup` once, then check the candidate.
+
+```console
+$ mix release.check
+$ mix release --dry-run
+```
+
+`mix release.check` runs CI and the slow tests. Inspect the archive with
+`mix hex.build --unpack --output tmp/package` and open `doc/index.html` to review the guides and
+Livebooks. The preview also runs as `mix release.dry_run`.
+
+In this library, `mix release` prepares a **local** version commit and annotated
+tag. It asks for confirmation before writing. The first release drops `-dev`
+from the Mix version, dates the existing notes and pins the notebooks.
+After that, [GitOps](https://hexdocs.pm/git_ops/Mix.Tasks.GitOps.Release.html)
+uses Conventional Commits since the previous tag to update the changelog,
+`mix.exs`, the installation examples and the notebooks. Preview with
+`--no-major` if a breaking change should increment the minor version during 0.x.
+Pass the same option when preparing the release.
+
+Review the result with `git show --stat` and `git tag --points-at HEAD`.
+Run `mix release.check` again on the tagged commit before publishing.
 
 ## How the work is organised
 

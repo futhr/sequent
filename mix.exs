@@ -2,6 +2,9 @@ defmodule Sequent.MixProject do
   use Mix.Project
 
   @version "0.1.0-dev"
+  @source_url "https://github.com/futhr/sequent"
+  @source_ref if String.ends_with?(@version, "-dev"), do: "main", else: "v" <> @version
+  @docs_url "https://hexdocs.pm/sequent"
   # In the order in which they are read.
   @guides ~w(getting-started writing-contracts when-it-says-unknown comparing-versions benchmarks)
   @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof)
@@ -15,6 +18,8 @@ defmodule Sequent.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       name: "Sequent",
+      source_url: @source_url,
+      homepage_url: @source_url,
       description: description(),
       package: package(),
       # Only a checkout includes the specs and research notes.
@@ -37,7 +42,12 @@ defmodule Sequent.MixProject do
     [
       preferred_envs: [
         check: :test,
+        ci: :test,
+        precommit: :test,
+        "release.check": :test,
         "test.cover": :test,
+        "test.soundness": :test,
+        "test.slow": :test,
         coveralls: :test,
         "coveralls.html": :test,
         "coveralls.json": :test,
@@ -60,6 +70,8 @@ defmodule Sequent.MixProject do
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
       # Produce local HTML and a Cobertura report for Codecov with the same exclusions.
       {:excoveralls, "~> 0.18.5", only: :test, runtime: false},
+      # Prepare local version commits and tags, including in the release rehearsal.
+      {:git_ops, "~> 2.13.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
@@ -71,7 +83,15 @@ defmodule Sequent.MixProject do
   defp package do
     [
       licenses: ["Apache-2.0"],
-      links: %{},
+      maintainers: ["Tobias Bohwalli"],
+      links: %{
+        "GitHub" => @source_url,
+        "Issues" => @source_url <> "/issues",
+        "Changelog" => @source_url <> "/blob/#{@source_ref}/CHANGELOG.md",
+        "Documentation" => @docs_url,
+        "Benchmarks" => @docs_url <> "/benchmarks.html",
+        "Livebooks" => @source_url <> "/tree/#{@source_ref}/notebooks"
+      },
       files: ~w[lib priv/cpc guides notebooks .formatter.exs mix.exs README.md CHANGELOG.md
                 LICENSE NOTICE SECURITY.md]
     ]
@@ -82,6 +102,7 @@ defmodule Sequent.MixProject do
 
     [
       markdown_processor: Sequent.DocMarkdown,
+      source_ref: @source_ref,
       main: "readme",
       formatters: ["html"],
       extras:
@@ -140,7 +161,15 @@ defmodule Sequent.MixProject do
   defp aliases do
     [
       bench: ["run -r bench/performance.exs -e Sequent.Bench.Performance.run()"],
+      # ExCheck reports a failed check when its VM exits. Wait for that status before packaging.
+      ci: ["cmd mix check --no-retry", "hex.build"],
+      precommit: ["check"],
+      release: ["run --no-start bin/release.exs"],
+      "release.check": ["ci", "cmd mix test --only slow"],
+      "release.dry_run": ["release --dry-run"],
       "test.cover": ["coveralls.cobertura"],
+      "test.soundness": ["test --only soundness"],
+      "test.slow": ["test --only slow"],
       setup: ["deps.get", "compile", "sequent.setup"],
       lint: ["format --check-formatted", "credo --strict", "dialyzer"]
     ]

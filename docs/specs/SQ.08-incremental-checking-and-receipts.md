@@ -144,7 +144,7 @@ starts without any kept answers. Other programs kept the machine busy at the tim
 ### Where the time of an edit goes
 
 Little of it is overhead. When nothing has to be asked again, a round of the sweep takes 25 ms for `mint`. A small edit there
-touches two to six functions, and nearly all of the time goes into the largest of them: `Mint.Negotiate.connect/4` alone needs
+touches two to six functions. The largest of them accounts for almost all the time. It needs
 200 questions, because it has that many places at which something could go wrong. Workers that have nothing else to do help with
 these questions (SQ07-R24), which brought that function from 16 s to 3.5 s. The rest is a matter of asking fewer questions, not of keeping
 more answers.
