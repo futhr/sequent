@@ -2,7 +2,9 @@ defmodule Sequent.LonghandTest do
   use ExUnit.Case, async: true
   doctest Sequent.Longhand
 
+  alias Sequent.Generate
   alias Sequent.Longhand
+  alias Sequent.Program
   alias Sequent.Runner
 
   @moduletag :soundness
@@ -82,18 +84,35 @@ defmodule Sequent.LonghandTest do
     ]
   end
 
-  defp inputs({_, _, 1}), do: Enum.map(@all, &[&1])
+  # The same ones in each run. Half of them hold numbers only, so that sums and comparisons do not just fail.
+  defp random do
+    program = Program.new()
+    numbers = {:form, {:list, {:form, {:union, [form(:integer), form(:float)]}}, false}}
+    anything = {:form, {:list, form(:any), false}}
+
+    for type <- [numbers, anything],
+        {:ok, rows} = Generate.values(program, [type], count: 40, seed: 11),
+        [list] <- rows,
+        do: list
+  end
+
+  defp form(:integer), do: {:form, {:integer, nil, nil}}
+  defp form(simple), do: {:form, simple}
+
+  defp inputs({_, _, 1}), do: Enum.map(@all ++ random(), &[&1])
 
   defp inputs({_, name, 2}) when is_map_key(@seconds, name),
-    do: for(all <- @all, second <- @seconds[name], do: [all, second])
+    do: for(all <- @all ++ random(), second <- @seconds[name], do: [all, second])
 
   defp inputs({_, :into, 3}), do: with_functions(@seconds.into)
   defp inputs({_, :map_join, 3}), do: with_functions(@seconds.joiner)
-  defp inputs({_, _, 2}), do: for(all <- @all, function <- functions(), do: [all, function])
+
+  defp inputs({_, _, 2}),
+    do: for(all <- @all ++ random(), function <- functions(), do: [all, function])
 
   # Elixir warns each time that something is put into a list that is not empty.
   defp with_functions(seconds) do
-    for all <- @all,
+    for all <- @all ++ random(),
         second <- seconds,
         function <- functions(),
         second != [1] or function == (&is_integer/1),
