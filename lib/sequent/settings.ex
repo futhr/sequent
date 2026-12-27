@@ -1,6 +1,6 @@
 defmodule Sequent.Settings do
   @moduledoc """
-  Reads `.sequent.exs`, the file in which a project says which answers it can live with.
+  Reads accepted claims, allowed verdicts and model mappings from `.sequent.exs`.
 
       [
         allow: [:proved_if],

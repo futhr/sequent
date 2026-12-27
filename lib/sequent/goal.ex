@@ -1,6 +1,6 @@
 defmodule Sequent.Goal do
   @moduledoc """
-  A claim about all values of some variables.
+  Represents a claim over typed variables and its preconditions.
 
   A law is one: its arguments are the variables, and its body has to return exactly `true`. An `@ensures` is another: the
   variables are the arguments of the function, and the expression has to be `true` for them and for what the function

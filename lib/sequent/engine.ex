@@ -1,9 +1,10 @@
 defmodule Sequent.Engine do
   @moduledoc """
-  Spreads questions over several engine sessions.
+  Distributes solver questions across cvc5 sessions and requests checked proofs.
 
-  Each worker owns one session and takes the next item when it is done with the last one. The
-  number of workers changes how long a run takes. It never changes an answer.
+  Each worker owns one session. Answers can be shared through `Sequent.Store`.
+  A search result alone is provisional until `Sequent.Engine.Certificate` accepts
+  the proof against the reference problem.
   """
 
   alias Sequent.Engine.Certificate
@@ -21,19 +22,17 @@ defmodule Sequent.Engine do
   end
 
   @doc """
-  Asks a question, and asks for a certificate when the engine says that it is closed.
+  Asks cvc5 to close a question and requests a certificate for a closed result.
 
-  The answer is `:proved` only with an accepted certificate. When cvc5 closes a question but cannot write a
-  proof for it, the answer is `:open`. A proof that the checker rejects is a defect, and is
-  reported as such.
+  By default `:proved` requires an accepted certificate. If cvc5 cannot produce one,
+  the result is `:open`. A rejected proof indicates an error. A session with a
+  `Sequent.Store` can reuse answers to identical questions.
 
-  A question that uses up the counted limit of the session is asked once more with ten times that limit. This is done by
-  the program that writes the proof, so a success needs no further step. `retry: false` leaves it out.
+  When the search runs out of steps, the proof writer retries with its own budget.
+  Pass `retry: false` to skip this step.
 
-  With `certificate: :later` the answer is `:proved` as soon as the engine says so. Then the caller owes a call of
-  `certified/3` before anything is built on it that is shown to anybody.
-
-  When the session has a `Sequent.Store`, a question that was asked before is not asked again.
+  With `certificate: :later`, `:proved` is provisional. The caller must obtain
+  `:proved` from `certified/3` before reporting a conclusion that depends on it.
   """
   @spec prove(Session.t(), iodata(), keyword()) :: {outcome(), Session.t()}
   def prove(session, problem, opts \\ []) do

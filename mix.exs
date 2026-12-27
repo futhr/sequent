@@ -53,8 +53,7 @@ defmodule Sequent.MixProject do
   end
 
   defp description do
-    "Automatic formal verification for Elixir: did an edit change behaviour, " <>
-      "can a function raise, does it keep its spec."
+    "Checks Elixir contracts, finds calls that break a @spec and compares behaviour across Git revisions."
   end
 
   defp package do

@@ -1,10 +1,10 @@
 defmodule Sequent.Size do
   @moduledoc """
-  Whether a value is small, counted as if nothing in it were shared.
+  Bounds the size of a term, counting shared subterms at every occurrence.
 
-  Two parts of a value can be the same place in memory. After `t = {t, t}`, done forty times, a value fits in a few lines of memory,
-  but whoever copies it, compares it or counts it in one native operation goes through a million million parts, and cannot be
-  stopped. This looks at no more parts than it was told, and the VM can stop it at any time.
+  Repeatedly setting `t = {t, t}` shares memory, but a full traversal visits twice
+  as many leaves at each step. This check stops at the supplied limit before an
+  expensive native operation can block the scheduler.
   """
 
   @doc """

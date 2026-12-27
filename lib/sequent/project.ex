@@ -1,6 +1,6 @@
 defmodule Sequent.Project do
   @moduledoc """
-  What Mix knows about the project in the current folder: where its compiled modules are, and those of its packages.
+  Locates the project’s compiled modules and dependencies through Mix.
   """
 
   alias Sequent.Engine

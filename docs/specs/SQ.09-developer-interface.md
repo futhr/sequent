@@ -38,7 +38,7 @@ mix sequent --format json      one JSON object per line
 | `--exact` | `--against` | Compare with the named revision, not with the last commit in common |
 | `--current-packages` | `--against` | Compare although `mix.lock` changed, with the packages of today on both sides |
 | `--allow open`, `--allow same_if` | `--against` | Do not fail because of such answers |
-| `--allow proved_if`, `--allow unknown` | neither | Do not fail because of such answers |
+| `--allow proved_if`, `--allow proved_if_returns`, `--allow unknown` | contracts or strict sweep | Permit the named verdict |
 | `--all` | without `--against` | Show every answer, also what is proved |
 | `--strict` | `--sweep` | Set the exit code by the answers |
 | `--lost-errors` | `--sweep` | Also list each `_ ->` that drops the reason of an error |

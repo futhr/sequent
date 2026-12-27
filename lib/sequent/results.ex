@@ -1,6 +1,6 @@
 defmodule Sequent.Results do
   @moduledoc """
-  What a function can give back, as its code shows at first sight, and where callers have no clause for that.
+  Collects possible return values and their source locations for missing-clause checks.
 
   This reads the last expressions of a function. It goes through `case`, `with` and the like, and follows the calls that
   stand at the end. So `{:error, :late}` is found although it comes from a function further down. Nothing here asks *when* a

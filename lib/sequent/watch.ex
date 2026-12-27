@@ -1,13 +1,10 @@
 defmodule Sequent.Watch do
   @moduledoc """
-  Notices that files changed.
+  Detects source and configuration changes between checks.
 
-  It looks at them again and again. That needs no program for each operating system, and for the sources of a project one look
-  takes a few milliseconds.
-
-  The time of a file is only known to the second. So for a file that was written just now, the contents are compared too. Mix
-  compares the time and the size, and would miss a second change within the same second when the size stays the same. `renew/3`
-  helps it.
+  The watcher polls the filesystem without an OS-specific service. It compares
+  contents for recent writes because a second edit can preserve both file size
+  and modification time. `renew/3` makes sure Mix sees those edits too.
   """
 
   @typedoc "What is known about each file: when it was written, how long it is, and a digest of what is in it."

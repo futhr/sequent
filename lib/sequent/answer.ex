@@ -1,6 +1,6 @@
 defmodule Sequent.Answer do
   @moduledoc """
-  What a check found out about one claim.
+  Records the verdict, supporting evidence and unresolved assumptions for one claim.
 
   | Verdict | Meaning |
   |---------|---------|

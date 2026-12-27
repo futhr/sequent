@@ -1,6 +1,6 @@
 defmodule Sequent.Eval.Handed do
   @moduledoc """
-  What a function value does when it is called by code that is not read.
+  Checks preconditions inside callbacks that escape the evaluator.
 
   `Enum.map(list, fn n -> half(n) end)` breaks the `@requires` of `half/1` when an element is not positive. Nothing raises then, and
   `Enum.map/2` itself is not read, so nobody would hear of it. Therefore such a function is read once, for arguments that it can get

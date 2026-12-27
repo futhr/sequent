@@ -1,6 +1,6 @@
 defmodule Sequent.Facts do
   @moduledoc """
-  Facts about how functions go together, found and proved while a claim is open.
+  Finds and proves equations that can complete an unfinished proof.
 
   Some claims need more than the code of the functions in them. That `rev(rev(xs))` is `xs` follows from how `rev` treats
   `xs ++ [x]`, and nobody has said that. `Sequent.Facts.Search` finds such equations by running the functions. Here each of

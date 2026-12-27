@@ -1,6 +1,6 @@
 defmodule Sequent.Shapes do
   @moduledoc """
-  Guesses what arguments a function expects, from its own code.
+  Infers candidate argument shapes from patterns and guards.
 
   Many functions have no `@spec`, private ones above all. Random values of any type would nearly always hit the last
   clause, or none. So this looks at the patterns and guards of the clauses, and at what the body does with a variable: a

@@ -1,6 +1,6 @@
 defmodule Sequent.Identity do
   @moduledoc """
-  Decides when two functions are the same function.
+  Identifies functions by their compiled definitions across revisions.
 
   Without an earlier version this is simple: a function is known by its module, name and arity.
 

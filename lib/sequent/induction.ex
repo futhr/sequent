@@ -1,6 +1,6 @@
 defmodule Sequent.Induction do
   @moduledoc """
-  Proves claims about loops.
+  Proves recursive claims using smaller instances of the same claim.
 
   A claim about `f(x)` cannot be found by looking at one step of `f`. But if the claim holds for all smaller values, one
   step is often enough. That is what is asked here: the claim for its variables, given the same claim for the values with

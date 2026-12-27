@@ -1,10 +1,9 @@
 defmodule Sequent.Claim do
   @moduledoc """
-  Finds the answer to one claim about code that was read.
+  Checks a symbolic claim and identifies the sites that prevent a proof.
 
-  A claim that is not proved is looked at place by place. Each place that may fail is asked about alone, and those
-  that cannot be reached are left out. If only calls remain that are not understood, then the claim holds
-  under the assumption that these calls return.
+  If the full claim stays open, Sequent asks which potential failures are reachable.
+  When only unresolved calls remain, the report can state what holds if they return.
   """
 
   alias Sequent.Answer

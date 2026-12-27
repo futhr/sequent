@@ -1,15 +1,14 @@
 defmodule Sequent.ExUnit do
   @moduledoc """
-  Makes a test of each claim about a module, for projects that check everything with `mix test`.
+  Turns a module’s claims into individual ExUnit tests.
 
       defmodule KnapsackTest do
         use ExUnit.Case, async: true
         use Sequent.ExUnit, for: Knapsack
       end
 
-  There is one test for each law, each `@ensures`, and the two claims about each public function with a `@spec`: that it never
-  raises, and that it keeps its `@spec`. A test passes when its claim is proved. When it does not, the message is that of
-  `mix sequent`:
+  Each law and each `@ensures` gets its own test. Automatic checks cover unexpected
+  exceptions and return types. A failing test shows the same call as `mix sequent`.
 
       1) claim Knapsack.pick/2 keeps its @ensures (KnapsackTest)
          refuted    Knapsack.pick/2 keeps its @ensures                 lib/knapsack.ex:4
@@ -18,20 +17,20 @@ defmodule Sequent.ExUnit do
              Knapsack.pick([1, 1], 1)
                returned [1, 1]
 
-  Answers are shared with `mix sequent`, and a module about which nothing changed is not checked again.
+  The tests share cached answers with `mix sequent`.
 
   ## Options
 
-    * `:for` - a module, or a list of modules. They belong to the project, and are compiled before the tests. They do not have
-      to say `use Sequent`;
-    * `:allow` - answers with which a test passes too, as in `allow: [:proved_if, :unknown]`. A claim that is refuted never
-      passes.
+    * `:for` takes a compiled project module or a list of modules. You can check
+      typespecs even in modules without `use Sequent`.
+    * `:allow` permits additional verdicts, for example `allow: [:proved_if, :unknown]`.
+      A refuted claim always fails.
 
-  What `.sequent.exs` allows and accepts holds here too, see `Sequent.Settings`.
+  Project settings in `.sequent.exs` also apply. See `Sequent.Settings`.
 
-  ## Running some of them
+  ## Select tests by tag
 
-  Each of these tests has the tag `:sequent`:
+  Use the `:sequent` tag to skip these checks or run them on their own.
 
       $ mix test --exclude sequent
       $ mix test --only sequent

@@ -1,6 +1,6 @@
 defmodule Sequent.Eval do
   @moduledoc """
-  Reads Elixir's compiled form step by step, as the VM would run it, but for all inputs at once.
+  Evaluates compiled Elixir expressions on symbolic inputs.
 
   Reading an expression gives a value and a new state. The state holds what the program did on the way:
   what may have raised, and what was asked of the outside world. See `Sequent.State`.

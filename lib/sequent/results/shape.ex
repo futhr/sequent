@@ -1,6 +1,6 @@
 defmodule Sequent.Results.Shape do
   @moduledoc """
-  A pattern for a value of which only a part is known, and what the patterns in a program do with it.
+  Represents a partially known return value and tests it against a pattern.
 
   `{:error, _}` is such a shape. Tuples, atoms, numbers and texts are written out. Of a list it is only known whether it is
   empty, and of a map whether it is a certain struct.

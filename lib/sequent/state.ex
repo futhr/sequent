@@ -1,6 +1,6 @@
 defmodule Sequent.State do
   @moduledoc """
-  Everything that is collected while a piece of program is read.
+  Tracks symbolic values, path conditions and effects during evaluation.
 
   A state is an ordinary value. To give up on a function half-way, the reader keeps the state from before and
   drops the new one, and with it all that was learned in between.

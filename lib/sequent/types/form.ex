@@ -1,6 +1,6 @@
 defmodule Sequent.Types.Form do
   @moduledoc """
-  The one form in which Sequent sees a type.
+  Normalises typespecs for symbolic checks, runtime membership tests and input generation.
 
   Types are written in many ways: built-in names, aliases, types of other modules, unions, bounds after `when`. Here
   they all become one of a few forms. Three readers share it: conditions for the engine (`Sequent.Types`), a check of

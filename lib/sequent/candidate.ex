@@ -1,13 +1,11 @@
 defmodule Sequent.Candidate do
   @moduledoc """
-  Arguments with which something could go wrong, as far as the engine knows.
+  Translates a solver model into Elixir arguments to try on the VM.
 
-  Random arguments rarely hit a condition such as `code == 48_213` or `a + b == c`. The engine finds such values by
-  calculating. But it knows less than the VM: a call that was not understood can give anything there. So what comes from here
-  is only a hint. Nothing follows from it before the real code was run with it.
-
-  The engine speaks of numbered atoms, texts and maps. They are turned back into values of Elixir here. A text of which only the
-  length is known gets some letters, and a part that does not fit its type is replaced by one that does.
+  A random input rarely satisfies `code == 48_213`. The solver can suggest a value,
+  but a model may leave parts of an argument unspecified. For instance, a binary
+  might have a known length and unknown contents. Only a real call with the
+  reconstructed arguments can refute the claim.
   """
 
   alias Sequent.Engine

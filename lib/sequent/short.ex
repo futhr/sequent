@@ -1,6 +1,6 @@
 defmodule Sequent.Short do
   @moduledoc """
-  Tries a claim that is still open for short lists.
+  Checks a claim for lists up to a fixed length when the general proof stays open.
 
   A loop is hard because nobody says how often it goes round. For a list of three elements it goes round three times, and then a claim
   about it is as simple as one without a loop. The elements stay unknown. So this looks at all lists of up to a few elements, with

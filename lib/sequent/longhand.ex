@@ -7,7 +7,7 @@ defmodule Sequent.Longhand do
   # credo:disable-for-this-file Credo.Check.Refactor.MapJoin
 
   @moduledoc """
-  What the short forms of the standard library stand for.
+  Expands shorthand calls to their standard library equivalents.
 
   `Enum.map_join(list, ",", fun)` is `list |> Enum.map(fun) |> Enum.join(",")`, and people change one into the other all the time. When two
   versions are compared, the short form is read as the long one. Then both versions make the same calls, and nothing has to be

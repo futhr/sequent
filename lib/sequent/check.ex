@@ -1,9 +1,9 @@
 defmodule Sequent.Check do
   @moduledoc """
-  Checks everything that is written in some modules: contracts, laws, and the claims that come without being written.
+  Checks contracts, laws and automatic claims for a set of modules.
 
-  Contracts and laws come first. Functions that turn out to keep their `@ensures` then help with the other claims, such as
-  "never raises".
+  Sequent checks explicit claims first. Proved postconditions can then help
+  establish return types and rule out unexpected exceptions.
   """
 
   alias Sequent.Answer

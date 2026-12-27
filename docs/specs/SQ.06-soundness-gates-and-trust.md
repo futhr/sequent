@@ -6,7 +6,7 @@ sequent:
   status: accepted
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["soundness", "termination", "vacuity", "trust"]
   depends_on: ["SQ.03", "SQ.05", "R.01", "R.07"]
 ---
@@ -130,12 +130,12 @@ No proof covers these. If one of them is wrong, a `proved` can be wrong.
 | Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |
 | Elixir compiler and Erlang VM | They run the code | Comparison with the VM. Two places where compiled code does not do what the operator says are known, and are followed (SQ03-R36). A third is known and not followed: comparing improper lists made with `++` ([R.19](../research/R.19-random-claims.md)) |
 
-cvc5 is not on this list. Each of its answers comes with a proof that another program checked
-against the problem that Sequent wrote ([SQ.07](SQ.07-engines-and-confirmation.md)).
+Ethos checks every solver result used to establish a proof against the problem Sequent supplied
+([SQ.07](SQ.07-engines-and-confirmation.md)). A solver suggestion on an open question is only a
+candidate input. Sequent must reproduce the failure on the VM before reporting a refutation.
 
-An independent check of the gates and of the induction step needs a second prover that sees the
-whole argument. Lean can do that, and is planned for M7. Until then these two rest on tests, and
-the documentation says so.
+Ethos cannot tell whether the evaluator translated the Elixir code correctly. The gates and induction
+step also rely on tests. An independent check of the full argument in Lean is planned for M7.
 
 ## What went wrong without each gate
 

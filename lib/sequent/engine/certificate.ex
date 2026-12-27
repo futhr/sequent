@@ -1,18 +1,14 @@
 defmodule Sequent.Engine.Certificate do
   @moduledoc """
-  Turns an answer of the engine into something that does not rest on the engine.
+  Checks a cvc5 proof against the original problem with Ethos.
 
-  cvc5 is a large program, and an answer of its own is not trusted. For each closed question it writes a
-  proof, in a new process and in its strictest mode. Ethos, a small checker, then reads that proof with
-  three demands:
+  A fresh cvc5 process writes a proof in safe mode. Sequent scans its commands
+  against `allowed_commands/0` before passing the proof to Ethos. This keeps the
+  proof from introducing new rules.
 
-    * each step follows one of the pinned rules in `priv/cpc`;
-    * each assumption is an assertion or a definition of the problem that Sequent wrote;
-    * the last step is `false`.
-
-  What remains to be checked here is that the proof brings nothing of its own. A proof may contain only
-  the five commands in `allowed_commands/0`, so it cannot declare a symbol or include another set
-  of rules.
+  Ethos checks that each step follows the pinned rules in `priv/cpc`, that the
+  assumptions come from the reference problem and that the proof ends in `false`.
+  See `check/2` for the possible outcomes.
   """
 
   alias Sequent.Engine.Command

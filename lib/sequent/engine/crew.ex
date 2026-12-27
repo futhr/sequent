@@ -1,12 +1,10 @@
 defmodule Sequent.Engine.Crew do
   @moduledoc """
-  Shares the work of one worker with those that have nothing to do.
+  Lets idle workers help with independent questions about a single function.
 
-  `Sequent.Engine.map/3` gives each worker one function after the other. Some functions take as long as all others together.
-  Then most workers are done, and one of them still has two hundred questions. With a crew it can hand some of them on.
-
-  How many helpers there are depends on what else is going on, so no result may depend on it. What is handed on has to be
-  the same work, whoever does it and in whatever order.
+  `Sequent.Engine.map/3` normally assigns one function to each worker. A large
+  function can outlast the rest of the batch. Its questions can then run in parallel
+  as long as their answers are independent of scheduling.
   """
 
   alias Sequent.Engine.Session

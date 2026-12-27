@@ -1,6 +1,6 @@
 defmodule Sequent.Primitives.Patterns do
   @moduledoc """
-  What is known about functions that look for a regular expression in a text.
+  Models return values and failures of regular expression operations.
 
   Something can be said when the expression stands in the code, as in `~r/^\\d+$/`, and does not use the modifier `u`. Then these functions
   return for every binary. With `u` they raise for a text that is not valid.

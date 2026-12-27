@@ -1,6 +1,6 @@
 defmodule Sequent.Types.Generic do
   @moduledoc """
-  Reads a `@spec` for the types at hand.
+  Specialises a polymorphic typespec for the argument types at a call site.
 
   `@spec rev([a]) :: [a] when a: var` says that `rev/1` takes a list and gives a list. What most readers take from it is
   more: from a list of integers it makes a list of integers. The same goes for `@spec append(list(), list()) :: list()`.

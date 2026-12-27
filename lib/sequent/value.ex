@@ -1,6 +1,6 @@
 defmodule Sequent.Value do
   @moduledoc """
-  A value in the program that is being read: its term, and what is known about it.
+  Pairs a symbolic term with the information already known about its value.
 
   Most of a program can be computed while reading it. A field of a map that was just built, or a loop over
   a list that is written in the code, needs no engine. So each value carries what is known, for as long

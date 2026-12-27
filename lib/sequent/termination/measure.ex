@@ -1,6 +1,6 @@
 defmodule Sequent.Termination.Measure do
   @moduledoc """
-  Numbers that get smaller while a function calls itself.
+  Builds candidate measures that decrease on recursive calls.
 
   A measure turns the arguments of a call into an integer. If each call that a function makes to itself has a smaller
   measure than the call it is in, and none goes below zero, then the calls come to an end.

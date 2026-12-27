@@ -1,6 +1,6 @@
 defmodule Sequent.Term do
   @moduledoc """
-  The terms that a question to the engine is made of.
+  Builds and simplifies the terms in a solver question.
 
   A term is plain data: an integer, a boolean, a constant, a generated symbol `{:x, 7}`, or an application
   `{operator, arguments}`. Nothing in it comes from the text of a user's program, so no name or string

@@ -1,6 +1,6 @@
 defmodule Sequent.Calls do
   @moduledoc """
-  Lists what a piece of code can call.
+  Finds the functions an expression can call.
 
   Works on the expanded form that `Sequent.Reader` returns, so aliases, imports and macros are resolved.
 

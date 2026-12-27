@@ -1,6 +1,6 @@
 defmodule Sequent.Contract do
   @moduledoc """
-  Writes contracts and laws into a module, without a trace in its machine code.
+  Stores contracts in BEAM debug information without adding runtime checks.
 
   Each one becomes a private function that nothing calls. The compiler drops such a function from the machine code and
   keeps it in the debug information, and that is where `mix sequent` finds it.

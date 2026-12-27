@@ -1,6 +1,6 @@
 defmodule Sequent.Purity.Passed do
   @moduledoc """
-  Decides whether a function is pure as long as the functions that it is given are.
+  Checks whether a higher-order function is pure when its callbacks are pure.
 
       def keep([], _), do: []
       def keep([first | rest], test), do: if(test.(first), do: [first | keep(rest, test)], else: keep(rest, test))

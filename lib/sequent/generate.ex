@@ -1,6 +1,6 @@
 defmodule Sequent.Generate do
   @moduledoc """
-  Makes random arguments that fit a `@spec`, and makes a failing one smaller.
+  Generates arguments from typespecs and shrinks failing inputs.
 
   The same function and seed give the same arguments in every run and on every machine. The first ones are small and
   awkward: zero, empty, `nil`, limits. Literals that stand in the code are used too, with their neighbours, because

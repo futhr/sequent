@@ -181,7 +181,7 @@ caught about 7 in 100, and 78 in 100 were out of reach
 ```mermaid
 flowchart LR
     S[Source] -->|mix compile| B[BEAM files with debug info]
-    O[Earlier version] -->|git archive, mix compile| B2[Its BEAM files]
+    O[Earlier version] -->|private Git index, mix compile| B2[Its BEAM files]
     B --> R[Reader SQ.02]
     B2 --> R
     R --> E[Evaluator SQ.03]
@@ -198,60 +198,82 @@ flowchart LR
 
 ## Module map
 
-| Module | Purpose | Spec |
-|--------|---------|------|
-| `Sequent` | `use Sequent`, and the functions behind the Mix task | SQ.02, SQ.09 |
-| `Sequent.Contract`, `.Attribute` | `@requires`, `@ensures`, `@trusted`, `law`, `defghost`: writing them down and finding them again | SQ.02 |
-| `Sequent.Reader` | Definitions, specs and types from a BEAM file | SQ.02 |
-| `Sequent.Twin` | The in-memory module in which contracts and private functions run | SQ.02 |
-| `Sequent.Library` | The allowed lists: pure functions, primitives, known effects | SQ.03 |
-| `Sequent.Returning` | Library functions that are known to return | SQ.04 |
-| `Sequent.Purity`, `.Passed` | Whether a function can reach an effect, and whether that depends on a function it is given | SQ.03 |
-| `Sequent.Calls` | What a function calls | SQ.03 |
-| `Sequent.Program` | The code of one or two versions, shared by all workers | SQ.03, SQ.13 |
-| `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | From Elixir's compiled form to values, step by step | SQ.03 |
-| `Sequent.Eval.Handed` | Functions that are handed to code that is not read | SQ.06 |
-| `Sequent.Protocols` | A protocol of the project, read as a function with one clause for each implementation | SQ.03 |
-| `Sequent.Primitives`, `.Lists`, `.Maps`, `.Ranges`, `.Sets` | Models of Erlang's built-in and library functions | SQ.03 |
-| `Sequent.Primitives.Walks` | What a library function that goes through a collection does with one element | SQ.04 |
-| `Sequent.Primitives.Neutral` | Sums with a zero and divisions by one, which the compiler may leave out | SQ.03 |
-| `Sequent.Models` | One step of library functions that go through a list, for proofs by induction | SQ.05 |
-| `Sequent.Types`, `.Form`, `.Member` | A `@spec` as an assumption, as a goal, and as a test of a real value | SQ.04 |
-| `Sequent.Types.Generic` | A general `@spec`, read for the types at hand | SQ.04 |
-| `Sequent.Specs` | When a `@spec` may be believed | SQ.06 |
-| `Sequent.Term` | The terms that a question is made of | SQ.04 |
-| `Sequent.Value` | A term, and what is already known about it | SQ.04 |
-| `Sequent.State` | What one check has collected so far | SQ.04 |
-| `Sequent.Problem` | Selects what a goal needs, and writes the engine's text | SQ.04 |
-| `Sequent.Generate`, `Sequent.Shapes` | Random inputs from a `@spec` or from what the code expects, and shrinking | SQ.05 |
-| `Sequent.Runner` | Runs pure code within limits | SQ.05 |
-| `Sequent.Size` | Whether a value is small, also when its parts are shared | SQ.05 |
-| `Sequent.Goal` | A claim about all values of some variables, read for them or for smaller ones | SQ.05 |
-| `Sequent.Induction` | The fixed list of inductions | SQ.05 |
-| `Sequent.Short` | An open claim, tried for all short lists | SQ.05 |
-| `Sequent.Facts`, `.Search` | Equations between functions: found by running them, proved, and said where they are of use | SQ.05 |
-| `Sequent.Check` | One run of all claims of some modules, for the command and for tests | SQ.09 |
-| `Sequent.Laws` | Answers what was written, and settles what the proofs lean on | SQ.05, SQ.06 |
-| `Sequent.Termination`, `.Measure` | Which functions return, and the numbers that show it | SQ.06 |
-| `Sequent.Engine`, `.Session`, `.Command`, `.Pinned`, `.Setup` | cvc5 and Ethos: sessions, versions, installation | SQ.07 |
-| `Sequent.Engine.Crew` | Idle workers that help with a large function | SQ.07 |
-| `Sequent.Engine.Certificate` | Has a proof written, scanned and checked | SQ.07 |
-| `Sequent.Store`, `Sequent.Index`, `Sequent.Cache` | Answers of earlier runs: the file, what each module can reach, and what needs new ones | SQ.08 |
-| `Sequent.Reads`, `Sequent.Rows` | What was read to find an answer, and a digest of each thing in a module that can be read | SQ.08 |
-| `Sequent.Sweep` | Questions that need nothing written | SQ.09 |
-| `Sequent.Results`, `Sequent.Unhandled` | What functions give back at first sight, and callers without a clause for it | SQ.09 |
-| `Sequent.Modelled` | Functions that a project gives a model, and whether both agree | SQ.02 |
-| `Sequent.Claim`, `Sequent.Answer`, `Sequent.Trial` | One question about one function, what came out, and its random runs, also of laws and contracts | SQ.01, SQ.05 |
-| `Sequent.Command`, `Sequent.Report`, `Sequent.Message` | The Mix task's work, its output and its wording | SQ.09 |
-| `Sequent.ExUnit` | Claims as ordinary tests | SQ.09 |
-| `Mix.Tasks.Sequent`, `Mix.Tasks.Sequent.Setup` | Command line | SQ.09, SQ.07 |
-| `Sequent.Identity` | Functions known by content | SQ.13 |
-| `Sequent.Revision` | An earlier version from Git, compiled | SQ.13 |
-| `Sequent.Against`, `.Changes`, `.Comparison`, `.Helpers`, `.Callers`, `.Trials` | Two versions side by side: what changed, one comparison, replaced helpers, callers, runs | SQ.13 |
-| `Sequent.Against.IndirectCalls` | Changed functions that are called without being named | SQ.13 |
-| `Sequent.Against.Loops`, `Sequent.Against.Edits`, `Sequent.Longhand` | Loops that were written in another way, the edited places of a function, short forms read as long ones | SQ.13 |
-| `Sequent.Peer`, `.Keeper` | The second VM, in which the project's code runs, and a new one when that code has blocked it | SQ.13, SQ.05 |
-| `Sequent.Rules` | Questions about rules known at run time | SQ.14 |
+Start with `Sequent` for the contract syntax and `Mix.Tasks.Sequent` for command-line options.
+To follow a claim through a check, start at `Sequent.Check` and follow the relevant path below.
+
+### Contracts and project files
+
+| Module | Responsibility | Spec |
+|--------|----------------|------|
+| `Sequent`, `Sequent.Contract`, `Sequent.Contract.Attribute` | Capture contracts and laws in debug information | SQ.02 |
+| `Sequent.Reader` | Read definitions, specs and types from a BEAM file | SQ.02 |
+| `Sequent.Twin` | Build an in-memory copy that exposes private functions and contracts for trials | SQ.02 |
+| `Sequent.Project`, `Sequent.Current` | Locate builds and open the current program for a check | SQ.08, SQ.09 |
+| `Sequent.Settings`, `Sequent.Modelled` | Read project settings and compare functions with their models | SQ.02, SQ.09 |
+| `Sequent.Program` | Share compiled code for one or two revisions across workers | SQ.03, SQ.13 |
+
+### Evaluation
+
+| Module | Responsibility | Spec |
+|--------|----------------|------|
+| `Sequent.Library`, `Sequent.Returning` | List known primitives, effects, pure functions and calls known to return | SQ.03, SQ.04 |
+| `Sequent.Purity`, `.Passed`, `Sequent.Calls` | Trace calls and decide whether a function and its callbacks can run in a trial | SQ.03 |
+| `Sequent.Eval`, `.Pattern`, `.Bits`, `.Call`, `.Try` | Evaluate compiled expressions on symbolic arguments | SQ.03 |
+| `Sequent.Eval.ConstantFolding` | Evaluate allowlisted library calls on literal arguments | SQ.03 |
+| `Sequent.Eval.Handed` | Check preconditions inside callbacks that escape the evaluator | SQ.06 |
+| `Sequent.Protocols` | Follow dispatch to known protocol implementations | SQ.03 |
+| `Sequent.Primitives`, `.Lists`, `.Maps`, `.Ranges`, `.Sets` | Model VM and library operations | SQ.03 |
+| `Sequent.Primitives.Walks` | Model one element of a collection during traversal | SQ.04 |
+| `Sequent.Primitives.Neutral`, `Sequent.Primitives.Products` | Account for compiler simplifications and relationships between products | SQ.03 |
+| `Sequent.Primitives.Patterns`, `Sequent.Primitives.Steps` | Model regex results and recognise bounded matching | SQ.03, SQ.04 |
+| `Sequent.Models` | Expand list operations one step for induction | SQ.05 |
+| `Sequent.Types`, `.Form`, `.Member`, `.Generic` | Interpret typespecs as assumptions, proof goals and tests of concrete values | SQ.04 |
+| `Sequent.Term`, `Sequent.Value`, `Sequent.State` | Represent symbolic expressions, known values and evaluation state | SQ.04 |
+| `Sequent.Problem` | Select reachable facts and write the solver question | SQ.04 |
+
+### Trials and proofs
+
+| Module | Responsibility | Spec |
+|--------|----------------|------|
+| `Sequent.Check`, `Sequent.Sweep` | Coordinate explicit contracts and automatic checks | SQ.09 |
+| `Sequent.Claim`, `Sequent.Answer` | Check one claim and record the verdict and assumptions | SQ.01, SQ.05 |
+| `Sequent.Trial`, `Sequent.Generate`, `Sequent.Shapes` | Generate inputs, run trials and shrink failing examples | SQ.05 |
+| `Sequent.Runner`, `Sequent.Size` | Limit the work and memory of a trial | SQ.05 |
+| `Sequent.Peer`, `.Keeper`, `.Standby` | Run project code in a second VM, replace a stalled VM and prepare the next one | SQ.05, SQ.13 |
+| `Sequent.Goal`, `Sequent.Laws` | Build goals and resolve dependencies between laws and postconditions | SQ.05, SQ.06 |
+| `Sequent.Induction`, `Sequent.Short` | Try induction and bounded proofs about short lists | SQ.05 |
+| `Sequent.Facts`, `.Search` | Discover candidate equations and prove them before use | SQ.05 |
+| `Sequent.Specs`, `Sequent.Termination`, `.Measure` | Check assumptions about return types and termination | SQ.06 |
+| `Sequent.Engine`, `.Session`, `.Command`, `.Pinned`, `.Setup` | Manage solver sessions, external programs and pinned releases | SQ.07 |
+| `Sequent.Engine.Reply`, `Sequent.Candidate` | Decode solver values and construct inputs for real calls | SQ.05, SQ.07 |
+| `Sequent.Engine.Crew` | Assign independent questions to idle workers | SQ.07 |
+| `Sequent.Engine.Certificate` | Generate a proof with cvc5, scan the commands and check it with Ethos | SQ.07 |
+
+### Incremental checks and reports
+
+| Module | Responsibility | Spec |
+|--------|----------------|------|
+| `Sequent.Store`, `Sequent.Index`, `Sequent.Cache` | Store answers, track dependencies and decide which checks to repeat | SQ.08 |
+| `Sequent.Cache.Counterexamples` | Retry failing inputs after an edit | SQ.08 |
+| `Sequent.Reads`, `Sequent.Rows` | Record dependencies and compute digests of individual definitions | SQ.08 |
+| `Sequent.Results`, `.Shape`, `Sequent.Unhandled` | Match possible return values against caller clauses | SQ.09 |
+| `Sequent.Errors` | Identify exceptions at potential failure sites | SQ.09 |
+| `Sequent.Command`, `Sequent.Watch` | Run checks, select exit codes and respond to file changes | SQ.09 |
+| `Sequent.Report`, `Sequent.Message`, `Sequent.Explanation` | Present verdicts and explain unresolved claims | SQ.09 |
+| `Sequent.Report.JSON` | Write one JSON object per event and a summary for the run | SQ.09 |
+| `Sequent.ExUnit` | Turn claims into tests | SQ.09 |
+| `Mix.Tasks.Sequent`, `Mix.Tasks.Sequent.Setup` | Expose the checker and installer through Mix | SQ.09, SQ.07 |
+
+### Revision comparison
+
+| Module | Responsibility | Spec |
+|--------|----------------|------|
+| `Sequent.Revision`, `Sequent.Identity` | Compile a Git revision and identify functions by content | SQ.13 |
+| `Sequent.Against`, `.Changes`, `.Comparison`, `.Helpers`, `.Callers`, `.Trials` | Compare edited functions, their helpers and callers across revisions | SQ.13 |
+| `Sequent.Against.IndirectCalls` | Track changes to callbacks, protocol implementations and dynamic calls | SQ.13 |
+| `Sequent.Against.Loops`, `Sequent.Against.Edits`, `Sequent.Longhand` | Compare rewritten loops, isolate changed expressions and expand shorthand calls | SQ.13 |
+
+The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.md) and is planned after 0.1.
 
 ## Success metrics
 

@@ -1,6 +1,6 @@
 defmodule Sequent.Explanation do
   @moduledoc """
-  Says in a sentence what an answer means, and what can be done next.
+  Explains a verdict and suggests a next step for the caller.
 
   The long version of this is the guide "When the answer is unknown".
   """

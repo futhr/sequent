@@ -1,6 +1,6 @@
 defmodule Sequent.Primitives.Steps do
   @moduledoc """
-  Tells for which regular expressions the number of steps grows no faster than the text.
+  Recognises regular expressions whose step count grows at most linearly with input size.
 
   PCRE gives up after ten million steps. Since Elixir 1.20.5, `Regex.match?/2` and the others raise then, and before they said that nothing
   matches. For `^(a+)+$` a text of 30 characters is enough, and for an expression that looks harmless, such as `^\\s*(.*?)\\s*$`, a

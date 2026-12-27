@@ -1,6 +1,6 @@
 defmodule Sequent.Errors do
   @moduledoc """
-  Tells which exception is raised at a place in the code.
+  Identifies which exception a failing expression can raise.
 
   `@raises ArgumentError` says that a function may raise that one, and no other. So for each place that can be reached it has
   to be known what is raised there. It is known for `raise` with an exception that the code names, and for what the VM raises

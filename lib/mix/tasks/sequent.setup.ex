@@ -1,16 +1,15 @@
 defmodule Mix.Tasks.Sequent.Setup do
   @shortdoc "Downloads the prover and the proof checker"
   @moduledoc """
-  Downloads the two programs that Sequent needs, checks their digests and stores them in your cache.
+  Installs the pinned builds of cvc5 and Ethos and checks a small proof.
 
       $ mix sequent.setup
 
-  The programs are cvc5, which finds proofs, and Ethos, which checks them. Together they take about
-  25 MB of disk space. They are shared by all your projects. At the end both answer a small question, to see that they run on
-  this machine. A second run does only that.
+  cvc5 produces proofs and Ethos checks them. Projects share the downloads in your
+  user cache. Set `SEQUENT_CACHE` to choose another directory.
 
-  Set `SEQUENT_CVC5` and `SEQUENT_ETHOS` to use copies that you manage yourself. They must be the same
-  builds, because their digests are pinned.
+  To use existing binaries, set `SEQUENT_CVC5` and `SEQUENT_ETHOS` to their paths.
+  Sequent checks each executable against its expected digest, including cached copies.
   """
 
   use Mix.Task

@@ -1,6 +1,6 @@
 defmodule Sequent.Primitives.Products do
   @moduledoc """
-  What the engine is told about products of two unknown numbers.
+  Adds facts about multiplication when both operands are symbolic.
 
   cvc5 knows sums well and products much less. It proves `p * q <= p * 100` for `q <= 100` alone, but gives up when the
   same product stands inside of `div(p * q, 100)`. That is how code writes a percentage.

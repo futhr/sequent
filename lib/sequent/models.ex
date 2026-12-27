@@ -5,7 +5,7 @@ defmodule Sequent.Models do
   # credo:disable-for-this-file Credo.Check.Refactor.AppendSingleItem
 
   @moduledoc """
-  What functions of the standard library do with a list, one element at a time.
+  Expands one step of a standard library list operation for induction.
 
   A proof by induction needs to know how `Enum.sum/1` of a list follows from `Enum.sum/1` of its tail. That is written
   here, as ordinary Elixir. A model takes one step and leaves the rest to the real function:
