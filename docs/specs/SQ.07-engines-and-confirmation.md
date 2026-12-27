@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   tags: ["cvc5", "ethos", "certificates", "ports"]
   depends_on: ["SQ.04", "SQ.05", "SQ.06", "R.04", "R.12"]
 ---
@@ -15,10 +15,9 @@ sequent:
 
 ## Overview
 
-The engine is cvc5. It answers small questions, it is fast, and it is not trusted. For each case
-that it closes, it writes a proof. A second program, Ethos, checks that proof against the problem
-that Sequent wrote: each step must follow from the rules, and nothing may be assumed that the
-problem does not say.
+Sequent asks cvc5 to write a proof for each closed case that a verdict relies on.
+Ethos checks that proof against the problem Sequent wrote. Each step must follow
+from the rules, and every assumption must come from the problem.
 
 Both are separate programs that the VM starts through a port. Sequent has no native code of its own
 and nothing to compile but Elixir. A version that ran cvc5 inside the VM was built and measured. It
@@ -26,13 +25,13 @@ saved half a millisecond per question, and one deeply nested formula killed the 
 ([R.12](../research/R.12-separate-program-or-inside-the-vm.md)).
 
 ```mermaid
-flowchart LR
+flowchart TD
     C[Case] --> S[cvc5 session]
     S -->|open| O[Case stays open]
-    S -->|closed| P[cvc5, new process, safe mode: writes a proof]
-    P --> N[Only the five known commands]
-    N --> K[Ethos accepts it for this problem]
-    K --> D[Case done]
+    S -->|closed| P[Write a proof in a fresh cvc5 process]
+    P --> N[Check the five allowed commands]
+    N --> K[Run Ethos on the reference problem]
+    K -->|accepted| D[Case done]
 ```
 
 ## Requirements

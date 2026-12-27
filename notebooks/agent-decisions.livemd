@@ -1,0 +1,134 @@
+# Who can get a refund?
+
+```elixir
+# In a checkout, run mix setup first. A published copy installs the tools below.
+version = "0.1.0-dev"
+checkout = System.get_env("SEQUENT_PATH")
+root = checkout || Path.expand("..", __DIR__)
+
+cond do
+  File.regular?(Path.join(root, "lib/sequent.ex")) ->
+    Mix.install([{:sequent, path: root}])
+
+  checkout != nil or String.ends_with?(version, "-dev") ->
+    raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+
+  true ->
+    Mix.install([{:sequent, version}])
+    Mix.Tasks.Sequent.Setup.run([])
+end
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## Give the model one vote
+
+A support agent recommends whether to approve a refund. The shop checks
+eligibility against its own records. An eligible customer should get a refund
+exactly when the agent approves.
+
+Suppose a separate adapter turns replies into a fixed set of labels. It
+returns `:unavailable` on a timeout or an invalid reply. We'll try every
+label, so you don't need a model or an API key.
+
+```elixir
+calls = for eligible <- [false, true],
+            decision <- [:approve, :review, :deny, :unavailable],
+            do: {eligible, decision}
+```
+
+## Catch an approval that bypasses eligibility
+
+A first draft pays out on every approval. The contract says that a payment
+requires both eligibility and approval.
+
+```elixir
+draft =
+  defmodule ApprovalOnly do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @ensures result != :pay or (eligible and decision == :approve)
+    @spec decide(boolean(), :approve | :review | :deny | :unavailable) :: :pay | :hold
+    def decide(eligible, decision)
+    def decide(_, :approve), do: :pay
+    def decide(_, _), do: :hold
+  end
+```
+
+```elixir
+check = fn {:module, name, beam, _} ->
+  program = Sequent.Program.new(new: [beam], own: [name])
+  {:ok, answers} = Sequent.Check.run(program, [name], jobs: 1)
+  Enum.each(answers, &IO.puts(Sequent.Report.claim(program, &1)))
+  Enum.sort_by(answers, & &1.line)
+end
+
+[overpaid] = check.(draft)
+[eligible, decision] = overpaid.example.arguments
+{eligible, decision, ApprovalOnly.decide(eligible, decision)}
+```
+
+## Can a proof miss a customer?
+
+One way to prevent an incorrect payment is to hold every refund. Keep the
+first contract. Add a second that also requires paying an eligible customer
+when the agent approves. Predict which one fails.
+
+```elixir
+frozen =
+  defmodule HoldAll do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @ensures result != :pay or (eligible and decision == :approve)
+    @ensures (result == :pay) == (eligible and decision == :approve)
+    @spec decide(boolean(), :approve | :review | :deny | :unavailable) :: :pay | :hold
+    def decide(eligible, decision)
+    def decide(_, _), do: :hold
+  end
+
+[one_way, two_way] = check.(frozen)
+two_way.example.arguments
+```
+
+The first contract leaves the shop free to refuse everyone. The second catches
+the missing payment. Both answers describe the same function.
+
+## Require both conditions
+
+```elixir
+fixed =
+  defmodule Refund do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    @ensures (result == :pay) == (eligible and decision == :approve)
+    @spec decide(boolean(), :approve | :review | :deny | :unavailable) :: :pay | :hold
+    def decide(eligible, decision)
+    def decide(true, :approve), do: :pay
+    def decide(_, _), do: :hold
+  end
+
+[policy] = check.(fixed)
+```
+
+```elixir
+for {eligible, decision} <- calls do
+  {eligible, decision, Refund.decide(eligible, decision)}
+end
+```
+
+Look for the only row that pays. Try replacing `:approve` with `:review` in
+the implementation. Leave the contract alone and run the check again.
+
+```elixir
+{overpaid.verdict, one_way.verdict, two_way.verdict, policy.verdict}
+```
+
+The proof covers the function for every pair of inputs above. It says
+nothing about who set the eligibility flag, how often the model is right,
+or whether retrying a payment charges the shop twice.

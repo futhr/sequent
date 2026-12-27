@@ -1,5 +1,8 @@
 # Specs
 
+To follow a check through the implementation, start with the
+[architecture index](../README.md#find-a-code-path).
+
 Use the status at the top of each spec to distinguish implemented requirements from
 planned work. In HexDocs, each page shows the status and last update below its title.
 The source file keeps the full metadata for tooling. See the [task list](../tasks/sequent-tasks.md)

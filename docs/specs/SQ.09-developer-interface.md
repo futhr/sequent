@@ -218,8 +218,17 @@ environment.
   and includes the original Live Markdown. The Hex archive includes the same notebooks.
   Tests must run the cells in order and check the verdicts, including a real counterexample,
   an unresolved claim and a checked proof. Building documentation alone runs no cells.
+  The lesson on agent decisions uses fixed labels and makes no model calls. It must show
+  how a policy that always refuses can satisfy a one-way contract and fail a two-way one.
+
+## Documentation
+
 - **SQ09-R31** A relative link to a README must reach the same page and heading in HexDocs
-  as in the checkout, including the overview, spec index and research index.
+  as in the checkout, including the overview, architecture, spec index and research index.
+- **SQ09-R32** The Hex archive and HexDocs must include `docs/README.md`. The index links
+  each workflow to the modules that implement it and shows its steps from top to bottom.
+  HexDocs renders the Mermaid diagrams when the renderer loads. The source must stay
+  readable if it cannot load.
 
 ## Testing strategy
 
@@ -240,8 +249,9 @@ environment.
 | SQ09-T13 | A function, a law, a module, and a name that does not exist; an open claim shows a case that fits its `@spec` | `command_test.exs` `candidate_test.exs` | R23 R24 |
 | SQ09-T14 | One project that is edited while it is watched: a failure, a comment elsewhere, code that does not compile, a repair, and a new `mix.lock` | `watch_command_test.exs` | R25 R26 R28 |
 | SQ09-T15 | New, changed, deleted and touched files, and two changes of the same length within one second | `watch_test.exs` | R27 |
-| SQ09-T16 | Run the notebook cells in isolated runtimes and check their results. Check setup with a missing project and inspect the list of packaged and rendered lessons | `livebooks_test.exs` `package_test.exs` | R29 R30 |
+| SQ09-T16 | Run the cells in isolated runtimes, including both refund contracts. Check setup with a missing project and inspect the list of packaged and rendered lessons | `livebooks_test.exs` `package_test.exs` | R29 R30 |
 | SQ09-T17 | Links with the same basename lead to the right index and preserve their fragments | `test/doc_markdown_test.exs` | R31 |
+| SQ09-T18 | Check the packaged index, its vertical diagrams and the HexDocs renderer | `test/doc_markdown_test.exs` `package_test.exs` | R32 |
 
 ## Sources
 

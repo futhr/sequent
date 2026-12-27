@@ -7,7 +7,7 @@ defmodule Sequent.MixProject do
   @docs_url "https://hexdocs.pm/sequent"
   # In the order in which they are read.
   @guides ~w(getting-started writing-contracts when-it-says-unknown comparing-versions benchmarks)
-  @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof)
+  @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof agent-decisions)
 
   @spec project() :: keyword()
   def project do
@@ -79,7 +79,7 @@ defmodule Sequent.MixProject do
   end
 
   defp description do
-    "Checks Elixir contracts, finds calls that break a @spec and compares behaviour across Git revisions."
+    "Formal verification for Elixir developers and coding agents, with replayable counterexamples."
   end
 
   defp package do
@@ -91,11 +91,12 @@ defmodule Sequent.MixProject do
         "Issues" => @source_url <> "/issues",
         "Changelog" => @source_url <> "/blob/#{@source_ref}/CHANGELOG.md",
         "Documentation" => @docs_url,
+        "Architecture" => @docs_url <> "/architecture.html",
         "Benchmarks" => @docs_url <> "/benchmarks.html",
         "Livebooks" => @source_url <> "/tree/#{@source_ref}/notebooks"
       },
-      files: ~w[lib priv/cpc guides notebooks .formatter.exs mix.exs README.md usage-rules.md
-                CHANGELOG.md LICENSE NOTICE SECURITY.md]
+      files: ~w[lib priv/cpc guides notebooks .formatter.exs mix.exs README.md docs/README.md
+           usage-rules.md CHANGELOG.md LICENSE NOTICE SECURITY.md]
     ]
   end
 
@@ -110,8 +111,13 @@ defmodule Sequent.MixProject do
       filter_modules: fn module, _metadata ->
         not String.starts_with?(Atom.to_string(module), "Elixir.Sequent.Test.")
       end,
+      assets: %{"docs/assets" => "assets"},
+      before_closing_head_tag: %{html: ~s(<script defer src="assets/diagrams.js"></script>)},
       extras:
-        ["README.md": [title: "Overview"]] ++
+        [
+          "README.md": [title: "Overview"],
+          "docs/README.md": [title: "Architecture", filename: "architecture"]
+        ] ++
           Enum.map(@guides, &"guides/#{&1}.md") ++
           Enum.map(@notebooks, &"notebooks/#{&1}.livemd") ++
           documents("docs/specs", "Specs") ++
@@ -141,7 +147,7 @@ defmodule Sequent.MixProject do
     ]
   end
 
-  # Two folders have a README.md, so each needs a page name of its own.
+  # Give each folder's README a stable page name for links from other guides.
   defp documents(folder, title) do
     [index | files] =
       folder

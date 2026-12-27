@@ -9,35 +9,57 @@
 [![cvc5 1.5.0](https://img.shields.io/badge/cvc5-1.5.0-315a93.svg)](https://github.com/cvc5/cvc5/releases/tag/cvc5-1.5.0)
 [![Ethos 0.3.0](https://img.shields.io/badge/Ethos-0.3.0-276758.svg)](https://github.com/cvc5/ethos/releases/tag/ethos-0.3.0)
 
-Sequent checks Elixir functions against their typespecs, contracts, or an earlier Git revision.
-When a call breaks a contract, you get the arguments and the value the function returned.
+**Formal verification for Elixir developers and coding agents.**
 
-```text
-refuted    Discount.apply_to/2 keeps its @ensures             lib/discount.ex:4
-    result >= 0 and result <= price
-  is false for
-    Discount.apply_to(1, 200)
-      returned -1
+Write the rule a patch must preserve. Sequent checks the compiled Elixir
+against that rule in development or CI. A proof covers every allowed input. A refutation gives
+you a call that failed on the BEAM. When Sequent can't decide, it tells
+you where the proof stopped.
+
+[Install from source](#install-from-source) · [Try a refund policy](notebooks/agent-decisions.livemd) · [How proofs work](#how-sequent-proves-a-contract)
+
+## Can an approval override eligibility?
+
+A shop pays a refund exactly when the customer is eligible **and** a
+support agent approves. The application turns the agent's reply into one
+of four labels. A timeout becomes `:unavailable`.
+
+<!-- some of these are refuted -->
+```elixir
+defmodule Refund do
+  use Sequent
+
+  @ensures (result == :pay) == (eligible and decision == :approve)
+  @spec decide(boolean(), :approve | :review | :deny | :unavailable) :: :pay | :hold
+  def decide(eligible, decision)
+  def decide(_, :approve), do: :pay
+  def decide(_, _), do: :hold
+end
 ```
 
-The function promised a price between zero and the original price. Its typespec allowed a
-200% discount. [Run the example in Livebook](notebooks/discount-contract.livemd)
-or [follow the guide](guides/getting-started.md#write-a-first-contract) to see how
-changing the input range changes the answer.
+Run `mix sequent --all`. The first clause ignores eligibility.
+
+> **Refuted** · `Refund.decide(false, :approve)` returned `:pay`.
+
+Change the paying clause and run the check again.
+
+```elixir
+def decide(true, :approve), do: :pay
+```
+
+Now the contract holds for all eight combinations. Equality matters here.
+A rule that only forbids incorrect payments would let the shop refuse
+everyone. [Try both rules in Livebook](notebooks/agent-decisions.livemd).
+
+The model can give a different answer on every request. Sequent checks
+the deterministic Elixir function for every label. The quality of
+the recommendation, the code that parses it and the payment itself are
+outside this proof. No model or API key is needed.
+
+## Installation
 
 > **Pre-release** · [Install from source](#install-from-source) until the first Hex release.
 > See the [release criteria](docs/tasks/sequent-tasks.md#release-criteria).
-
-## Choose a check
-
-| I want to… | Run | Read |
-|:-----------|:----|:-----|
-| Find a change in behaviour | `mix sequent --against main` | [Compare two versions](guides/comparing-versions.md) |
-| Check public functions with a `@spec` | `mix sequent --sweep` | [Start with existing code](guides/getting-started.md#start-with-existing-code) |
-| Check contracts and laws | `mix sequent --all` | [Write contracts](guides/writing-contracts.md) |
-| Understand an unfinished proof | `mix sequent --explain Knapsack.pick/2` | [Investigate an unknown](guides/when-it-says-unknown.md) |
-
-## Installation
 
 Use Elixir 1.18 or later and Erlang/OTP 27 or later on Linux or macOS.
 For a [published release](https://hex.pm/packages/sequent), add Sequent to `deps/0` in `mix.exs`.
@@ -72,6 +94,15 @@ and checks both files against pinned digests. Sequent runs them as separate prog
 Comparing revisions also runs the earlier revision's build configuration and macros.
 [What runs on your machine](SECURITY.md#what-sequent-does-on-your-machine)
 
+## Choose a check
+
+| I want to… | Run | Read |
+|:-----------|:----|:-----|
+| Find a change in behaviour | `mix sequent --against main` | [Compare two versions](guides/comparing-versions.md) |
+| Check public functions with a `@spec` | `mix sequent --sweep` | [Start with existing code](guides/getting-started.md#start-with-existing-code) |
+| Check contracts and laws | `mix sequent --all` | [Write contracts](guides/writing-contracts.md) |
+| Understand an unfinished proof | `mix sequent --explain Knapsack.pick/2` | [Investigate an unknown](guides/when-it-says-unknown.md) |
+
 ## Try it in Livebook
 
 [![Run in Livebook](https://livebook.dev/badge/v1/blue.svg)](https://livebook.dev/run?url=https%3A%2F%2Fgithub.com%2Ffuthr%2Fsequent%2Fblob%2Fmain%2Fnotebooks%2Ffirst-sweep.livemd)
@@ -86,10 +117,26 @@ In a checkout, run `mix setup`, open a file from `notebooks/` and choose
 | [Split a payment](notebooks/split-cents.livemd) | Find the cent that rounding drops, then prove the total adds up. |
 | [Find an impossible precondition](notebooks/empty-range.livemd) | See why Sequent refuses to prove a claim with no valid inputs. |
 | [Follow a proof to Ethos](notebooks/inside-a-proof.livemd) | Compare two bounds and inspect the question sent to cvc5. |
+| [Who can get a refund?](notebooks/agent-decisions.livemd) | Check every decision an agent can return and spot a missing requirement. |
 
 For a development notebook opened outside the checkout, set `SEQUENT_PATH` to
 the checkout's absolute path before starting Livebook. A released notebook
 can install its matching Hex package and the pinned tools in the setup cell.
+
+## How Sequent proves a contract
+
+One call can disprove a contract. Proving it means covering every allowed input.
+Sequent reads the compiled Elixir clauses and represents the arguments symbolically.
+For the refund policy, it follows both clauses and checks whether any
+allowed input could make the function disagree with the contract.
+
+When a case needs a solver, [cvc5](https://github.com/cvc5/cvc5) searches
+for a proof that no such input exists. [Ethos](https://github.com/cvc5/ethos)
+checks that proof against the question Sequent wrote. Both run as
+[separate programs](docs/research/R.12-separate-program-or-inside-the-vm.md).
+The result still depends on how accurately Sequent models the Elixir code.
+
+[Follow a proof in Livebook](notebooks/inside-a-proof.livemd) · [What a proof covers](docs/specs/SQ.01-scope-and-verdicts.md#what-a-proof-means) · [Architecture](docs/README.md)
 
 ## Put a limit in a contract
 

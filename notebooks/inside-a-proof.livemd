@@ -105,3 +105,6 @@ contract checker when you want a verdict about a function.
 
 Try changing the first clause to return `1`. Does this make the second
 bound hold? Look at the clause that handles zero.
+
+Next, [check a refund policy](agent-decisions.livemd) that depends on a
+model's recommendation.

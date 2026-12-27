@@ -21,6 +21,16 @@ defmodule Sequent.PackageTest do
     assert {:"usage-rules.md", [title: "Usage rules"]} in config[:docs].()[:extras]
   end
 
+  test "SQ09-R32 the architecture index ships on Hex and has its own page in HexDocs" do
+    config = Mix.Project.config()
+    docs = config[:docs].()
+    assert "docs/README.md" in config[:package][:files]
+    assert {_, options} = List.keyfind(docs[:extras], :"docs/README.md", 0)
+    assert options[:filename] == "architecture"
+    assert docs[:before_closing_head_tag][:html] =~ "diagrams.js"
+    assert File.regular?(Path.join("docs/assets", "diagrams.js"))
+  end
+
   test "it brings no other package and starts nothing" do
     config = Mix.Project.config()
 

@@ -7,7 +7,8 @@ defmodule Sequent.LivebooksTest do
     {"discount-contract", "{:refuted, :proved}"},
     {"split-cents", "{:refuted, :proved}"},
     {"empty-range", "{:unknown, :empty_requires, :proved}"},
-    {"inside-a-proof", "[:proved, :open]"}
+    {"inside-a-proof", "[:proved, :open]"},
+    {"agent-decisions", "{:refuted, :proved, :refuted, :proved}"}
   ]
 
   test "SQ09-R30 every lesson is linked, packaged and listed in reading order" do

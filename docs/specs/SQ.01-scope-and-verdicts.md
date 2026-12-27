@@ -196,20 +196,17 @@ caught about 7 in 100, and 78 in 100 were out of reach
 ## Data flow
 
 ```mermaid
-flowchart LR
-    S[Source] -->|mix compile| B[BEAM files with debug info]
-    O[Earlier version] -->|private Git index, mix compile| B2[Its BEAM files]
-    B --> R[Reader SQ.02]
-    B2 --> R
-    R --> E[Evaluator SQ.03]
-    E --> P[Problem SQ.04]
-    P --> K{Key known? SQ.08}
-    K -->|yes| V[Verdict]
-    K -->|no| X[Runs on the VM SQ.05]
-    X -->|an input fails| V
-    X --> Q[cvc5 closes the cases SQ.05, SQ.07]
-    Q --> C[Certificates SQ.07]
-    C --> G[Gates SQ.06]
+flowchart TD
+    S["Current build"] --> R["Read compiled Elixir"]
+    O["Earlier build for comparisons"] --> R
+    R --> K{"Cached answer?"}
+    K -->|Yes| V["Report the answer"]
+    K -->|No| X["Try eligible calls on the VM"]
+    X -->|Failure| V
+    X -->|No failure| E["Evaluate symbolic inputs"]
+    E --> P["Build solver questions"]
+    P --> C["Check proofs for closed cases"]
+    C --> G["Resolve assumptions"]
     G --> V
 ```
 

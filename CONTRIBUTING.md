@@ -3,6 +3,9 @@
 A false law reported as `proved` or a behaviour change reported as `same` takes
 priority over every other issue. Include the smallest example you can reproduce.
 
+Use the [architecture index](docs/README.md#find-a-code-path) to find the modules
+and specs behind a command. Keep its flow diagrams in sync with the code.
+
 ## Setup
 
 You need Elixir 1.18 or later on OTP 27 or later, on macOS or Linux.

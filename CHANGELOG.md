@@ -40,10 +40,13 @@ and the kind of claim to check again.
 
 ### Added
 
+- The [architecture index](docs/README.md) traces each check through the code.
+  The Hex package includes the index and [usage rules](usage-rules.md).
 - `mix release --dry-run` previews a local version commit and tag. Released
   Livebooks can install the matching Hex package outside a checkout.
-- Five [Livebooks](README.md#try-it-in-livebook) cover typespecs, contracts, laws,
-  empty input ranges and proof checking. The notebooks ship with the guides.
+- The [Livebooks](README.md#try-it-in-livebook) cover typespecs, contracts, laws,
+  empty input ranges and proof checking. The refund lesson checks a policy for
+  every possible recommendation from an agent.
 - `mix bench` measures proof stages, allocations and cached and uncached sweeps.
   It writes the [benchmark report](guides/benchmarks.md) for HexDocs.
 

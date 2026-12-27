@@ -1,5 +1,5 @@
 defmodule Sequent.DocMarkdown do
-  @moduledoc "Renders spec metadata and resolves links to the three README pages in HexDocs."
+  @moduledoc "Renders spec metadata and resolves README links by source path in HexDocs."
   @behaviour ExDoc.Markdown
 
   alias ExDoc.Markdown.Earmark
@@ -24,10 +24,10 @@ defmodule Sequent.DocMarkdown do
     end
   end
 
-  # ExDoc resolves extras by basename, so all three README links would otherwise
-  # lead to the last index in the list of extras.
+  # ExDoc resolves extras by basename. Each README needs a distinct destination.
   @indexes %{
     "README.md" => "readme.html",
+    "docs/README.md" => "architecture.html",
     "docs/specs/README.md" => "specs.html",
     "docs/research/README.md" => "research-notes.html"
   }

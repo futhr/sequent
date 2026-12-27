@@ -161,7 +161,7 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 - [ ] Contracts for ten critical modules. No project depends on Sequent at run time.
 - [ ] Someone who did not write the prover attacks it again.
 - [x] [Guides](../../guides/getting-started.md) cover the first sweep, the first contract, unknowns and the limits of a proof.
-- [x] Five [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
+- [x] Six [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
 - [x] [Release tooling](../../CONTRIBUTING.md#prepare-a-release) prepares the Hex archive, version commit and local tag.
 - [ ] The maintainer publishes the first release after the exit test.
 

@@ -121,8 +121,20 @@ proved     Discount.apply_to/2 never raises                   lib/discount.ex:6
 proved     Discount.apply_to/2 keeps its @spec                lib/discount.ex:6
 ```
 
-The first line covers every allowed price and percentage. By default, `use Sequent` also
-checks for unexpected exceptions and verifies return types on public functions with a `@spec`.
+The first line covers every non-negative integer price and every integer percentage
+from 0 to 100. The other two lines come from checks that `use Sequent` adds by
+default for public functions with a `@spec`.
+
+## What makes this a proof?
+
+You can try all 101 percentages, but the prices have no upper bound. Sequent
+uses a symbolic integer to stand for every allowed price. It asks whether the
+function can subtract more than the price, or less than zero.
+
+For each solver case used in a proof, cvc5 writes a certificate. Ethos checks it
+against the original question. Sequent still has to translate your Elixir correctly
+and cover every case. The [proof notebook](../notebooks/inside-a-proof.livemd)
+lets you change a bound and see where a proof stops.
 
 ## Read the answer
 
