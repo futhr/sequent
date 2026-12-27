@@ -5,7 +5,7 @@ sequent:
   category: research
   status: complete
   created: "2026-12-26"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
   decision: adopted
   tags: ["equivalence", "measurement", "plan"]
 ---
@@ -19,6 +19,8 @@ refactoring? Five libraries that nobody had looked at were to decide, and a thir
 
 The result is **68%**, twice what was asked. **We do not count it as a pass.** Nine large commits to one library give almost all of
 it. In commits with at most twelve edited functions, which is what people review, **4 of 115** are `same`: 3.5%.
+
+These are the numbers of the first day. A second measurement corrects them, see [below](#measured-again): 195 of the answers had left out a condition.
 
 The rule was badly chosen, and it was ours. So the comparison is presented as a way to find differences, and not as a way to
 approve a change.
@@ -86,6 +88,27 @@ these sets are hard on purpose, and `--against` may do better on your edits. We 
 5. **No work on two loops for now.** An induction over two versions of a loop was the next idea for this. In the tuning set, about six
    open edits have that form, so it could gain two or three points there. Most of the open functions are private and have no `@spec`. To
    find out what such a function can be called with is worth more, for the comparison and for everything else.
+
+## Measured again
+
+On 2026-12-27 the same 845 functions were compared once more. Nothing had been changed because of this set, but a lot had been repaired since.
+
+| | First time | Second time |
+|---|-----------:|------------:|
+| `same` | 574 | 367 |
+| `same_if` | 62 | 259 |
+| `different` | 14 | 15 |
+| `open` | 195 | 204 |
+| `same`, in commits with up to 12 edited functions | 4 of 115 | 2 of 115 |
+
+**The first numbers were too good.** 195 functions went from `same` to `same_if`. They reach changed code through a call that does not name its
+module, such as `adapter.insert(...)`. The first version did not see that, and said `same` without a condition. No run contradicted one of these
+answers, but they claimed more than was shown. The rule is SQ13-R26 in [SQ.13](../specs/SQ.13-same-behaviour.md).
+
+Twelve more went from `same` to `open`. Eleven of them are one function of `ecto`, whose question is now too large for its limits. One function
+is newly `different`, with a call that shows it.
+
+The conclusion stays, and is stronger: `--against` finds differences, and does not approve a change.
 
 ## Sources
 

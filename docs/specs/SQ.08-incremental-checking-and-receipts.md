@@ -130,7 +130,7 @@ the key of each claim.
 | Nothing changed | 300 ms for 500 functions, without starting Mix | 25 ms for 64 claims in three modules |
 | Nothing changed, as `--watch` sees it | None | 25 ms for 114 functions of `mint` |
 | One edit, to final verdicts for all claims that it affects | median 200 ms | Missed. `jason`: median 0.9 s, slowest 2.4 s. `mint`: median 2.7 s, slowest 11.8 s |
-| `--against`, per edited function | median 200 ms | About 120 ms on the history set. One in ten takes more than 1.2 s |
+| `--against`, per edited function | median 200 ms | About 120 ms on the history set. 236 ms on the held-out one, on a busy machine, which misses it. One in ten takes more than 1.2 s |
 | Slowest single claim | 1 s | Missed. A claim that stays open can take over 10 s, because facts are looked for |
 | First run, 100 claims | 10 s | 2.3 s for 64 |
 

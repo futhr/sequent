@@ -38,7 +38,7 @@ repeat them.
 | Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds each night ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
 | Reading | About 580 functions of the standard library that touch nothing, with random arguments. Then a sweep of Elixir, whose proofs are all run again: `bench/reading.exs`, new seeds each night | Nothing that was read or proved is contradicted by a run |
 | History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 56 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
-| History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured once: 574 of 845, but 4 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
+| History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured twice, and nothing was changed because of it: 367 of 845 are `same` and 259 more under a condition, but only 2 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
 | New laws | At least 20 laws written by someone who did not write the prover | Reported from M7 |

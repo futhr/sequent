@@ -26,8 +26,8 @@ It finds differences. If an edit changed what a function returns for an empty li
 results. That works for every function that can be run, whether or not anything can be proved about it. For an `open` function it still
 says how many inputs gave the same result in both versions.
 
-Do not use it to approve a refactoring. In commits of ordinary size it proves few functions `same`. On public libraries it was 22 of
-141 where we had tuned it, and 4 of 115 where we had not. The
+Do not use it to approve a refactoring. In commits of ordinary size it proves few functions `same`. On public libraries it was 25 of
+141 where we had tuned it, and 2 of 115 where we had not. The
 [research note](../docs/research/R.17-comparing-versions-held-out.md) has all numbers.
 
 What it proves are small steps: a renamed variable, clauses in another order where that makes no difference, a `case` that became a `with`,

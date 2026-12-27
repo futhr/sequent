@@ -109,6 +109,9 @@ the front, and measures again on five libraries that nobody has looked at.
 comparison is presented only as a way to find differences. [R.17](../research/R.17-comparing-versions-held-out.md) says why the rule
 was wrong and what counts from now on.
 
+**Measured again** on 2026-12-27, with all repairs since then: 367 of 845 are `same`, 259 more hold under a condition, and in commits of
+ordinary size it is 2 of 115. The earlier number was too high, because 195 answers had left out a condition.
+
 ## M3 - Contracts, laws and induction
 
 > Specs: SQ.02, SQ.05, SQ.06.

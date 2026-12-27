@@ -24,7 +24,7 @@ same result, and the same calls to the outside world in the same order. `differe
 can try. `open` means that the tool could not tell, so you know which functions to read.
 
 **Use it to find differences, not to approve a change.** In refactoring commits of ordinary size it proves few functions
-`same`: 22 of 141 in the public libraries that we tuned it on, and 4 of 115 in five others. Most of the rest is `open`. Then it
+`same`: 25 of 141 in the public libraries that we tuned it on, and 2 of 115 in five others. Most of the rest is `open`. Then it
 still runs both versions on the same inputs, and tells you how many agreed. No `same` was ever contradicted when both versions ran.
 [The details](docs/research/R.17-comparing-versions-held-out.md) include how our own measure misled us at first.
 
