@@ -3,10 +3,10 @@ sequent:
   id: "SQ.11"
   title: "Statistical estimates"
   domain: assistance
-  status: draft
+  status: accepted
   priority: low
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   tags: ["statistics", "llm-systems", "after-0.1"]
   depends_on: ["SQ.01", "R.05", "R.22"]
 ---
@@ -14,6 +14,8 @@ sequent:
 # SQ.11 - Statistical estimates
 
 ## Overview
+
+The offline interfaces below ship with the core library. The remaining milestone is planned.
 
 An agent can have a provable authorization rule and an uncertain error rate.
 Repeated runs can support a claim such as "fails in fewer than 1% of runs, at 95% confidence". That
@@ -69,6 +71,16 @@ statistician reviews it before any release. That is part of the exit test of M9.
   abstentions and lost requests separately. Changing the mapping, threshold or source
   population starts a new claim.
 
+## Labelled sample summaries
+
+- **SQ11-R15** `Sequent.Estimator` counts observed outcomes for a fixed
+  model revision, policy revision and labelled dataset. Require one final
+  outcome per distinct request. Reject missing IDs, duplicate IDs, mixed
+  series and invalid labels. Keep false approvals, false refusals,
+  abstentions and lost requests separate, including the totals for both
+  reference classes. Include unavailable results in the conservative
+  failure count. Return no proof verdict or confidence guarantee.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -79,6 +91,7 @@ statistician reviews it before any release. That is part of the exit test of M9.
 | SQ11-T4 | The numbers above, for both plans | not built, M9 | R7 R9 |
 | SQ11-T5 | A removed or edited ledger entry is detected; an old fingerprint, an ended estimate and an earlier attempt | not built, M9 | R10 R11 R12 R13 |
 | SQ11-T6 | Replay a labelled sample with retries, abstentions and lost requests. Change one threshold and require a new claim | not built, M9 | R14 |
+| SQ11-T7 | Check exact counts on a labelled sample. Reject a retried ID, a changed policy and an empty sample. | `providers_test.exs` | R15 |
 
 ## Sources
 

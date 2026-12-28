@@ -273,10 +273,21 @@ defmodule Sequent.CommandTest do
     run = fn more -> mix(folder, ["--sweep", "--strict", "--all", "lib/geo.ex" | more]) end
     right = "[models: [{&Geo.steps/1, &GeoModel.steps/1}]]"
 
-    File.write!(module, @geo)
+    pack = """
+    defmodule GeoPack do
+      use Sequent.Extension, models: [{&Geo.steps/1, &GeoModel.steps/1}]
+    end
+    """
+
+    File.write!(module, @geo <> "\n" <> pack)
     without = run.([])
     File.write!(settings, right)
     named = run.([])
+    File.write!(settings, "[extensions: [GeoPack]]")
+    extended = run.([])
+    File.write!(settings, "[extensions: [GeoPack], models: [{&Geo.steps/1, &GeoModel.steps/1}]]")
+    duplicate = run.([])
+    File.write!(settings, right)
     File.write!(module, String.replace(@geo, "do: 1 + steps(rest)", "do: 2 + steps(rest)"))
     # A file that is changed twice within a second looks the same to Mix.
     File.touch!(module, System.os_time(:second) + 5)
@@ -287,7 +298,16 @@ defmodule Sequent.CommandTest do
 
     File.rm!(settings)
     File.rm!(module)
-    %{without: without, named: named, changed: changed, json: json, typo: typo}
+
+    %{
+      without: without,
+      named: named,
+      extended: extended,
+      duplicate: duplicate,
+      changed: changed,
+      json: json,
+      typo: typo
+    }
   end
 
   # The first run compiles the module, which makes Mix and the compiler talk.
@@ -607,6 +627,11 @@ defmodule Sequent.CommandTest do
     assert output =~ "proved_if_returns Geo.back_and_forth/1 keeps its @spec"
     refute output =~ "Models from"
 
+    assert {extension, 2} = models.extended
+    assert extension =~ "proved_if  Geo.back_and_forth/1 keeps its @spec"
+    assert extension =~ "Geo.steps/1 behaves like its model GeoModel.steps/1"
+    assert {error, 3} = models.duplicate
+    assert error =~ "two models"
     assert {output, 2} = models.named
     assert output =~ ~r"proved_if  Geo.back_and_forth/1 keeps its @spec +lib/geo.ex:6"
 

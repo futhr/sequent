@@ -3,10 +3,10 @@ sequent:
   id: "SQ.10"
   title: "Model-assisted hints"
   domain: assistance
-  status: draft
+  status: accepted
   priority: medium
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   tags: ["llm", "hints", "after-0.1"]
   depends_on: ["SQ.05", "SQ.06", "SQ.08", "R.05", "R.22"]
 ---
@@ -14,6 +14,8 @@ sequent:
 # SQ.10 - Model-assisted hints
 
 ## Overview
+
+The offline interfaces below ship with the core library. The remaining milestone is planned.
 
 When a claim is `unknown`, a language model can suggest the missing step. The prover then checks
 it like any other fact. This work starts after 0.1. It lives in a separate package, so the core
@@ -66,6 +68,19 @@ never depends on a model.
   suggestion. Replay the accepted hints without a provider. Compare with the fixed
   order under the same budget and report any claims lost as well as those gained.
 
+### Offline provider interfaces
+
+- **SQ10-R14** `Sequent.DecisionModel` accepts a binary label, optional integer
+  score from zero through 1,000 and an optional distribution over known
+  labels in the same units. Probabilities must sum to 1,000. Reject unknown
+  labels and malformed fields. Neither a score nor a probability denotes
+  measured accuracy. The host owns the mapping and any call to a provider.
+- **SQ10-R15** `Sequent.ProofAdvisor` reorders only labelled proposals supplied
+  by the host. Require an exact permutation of unique binary IDs. Otherwise
+  preserve the original order, including on timeout or refusal. Providers
+  cannot add a step or specify a verdict. The tactic reader still checks
+  every accepted step. Generating new lemmas remains separate work.
+
 ## Tricks and their checks
 
 | Trick | Check |
@@ -91,6 +106,7 @@ package is not released.
 | SQ10-T4 | An edited function turns its hint stale | not built, M8 | R7 R8 |
 | SQ10-T5 | A recorded request holds what was shown to the user, and nothing more | not built, M8 | R10 R11 |
 | SQ10-T6 | Try reordered, invented and repeated IDs, abstention and a timeout. Compare the budget and replay offline | not built, M8 | R12 R13 |
+| SQ10-T7 | Invalid distributions, a confident wrong label, hostile rankings and offline tactic replay. | `providers_test.exs` | R14 R15 |
 
 ## Sources
 

@@ -30,7 +30,7 @@ defmodule Sequent.Index do
   alias Sequent.Store
 
   @enforce_keys [:modules, :beams, :base, :implementations, :unnamed, :models, :project]
-  defstruct [:modules, :beams, :base, :implementations, :unnamed, :models, :project]
+  defstruct [:modules, :beams, :base, :implementations, :unnamed, :models, :project, bindings: []]
 
   @typedoc """
   About one module: a digest of its `.beam` file, its source file, all atoms in its code, the type for which it implements a
@@ -64,6 +64,7 @@ defmodule Sequent.Index do
           implementations: %{(module() | nil) => [module()]},
           unnamed: %{(module() | nil) => [mfa()]},
           models: [module()],
+          bindings: [{mfa(), mfa()}],
           project: binary()
         }
 
@@ -93,6 +94,7 @@ defmodule Sequent.Index do
       base: Store.key([base(folders), :erlang.term_to_binary(Enum.sort(models))]),
       implementations: Enum.group_by(implementations, &elem(&1, 0), &elem(&1, 1)),
       unnamed: unnamed(modules),
+      bindings: Enum.sort(models),
       models: for({_, {module, _, _}} <- models, uniq: true, do: module),
       project:
         modules |> Enum.map(fn {_, about} -> about.digest end) |> Enum.sort() |> Store.key()

@@ -262,6 +262,21 @@ environment.
   the text report and in the JSON claim's `tactic` field. Omit the field for
   ordinary proofs, open claims and refutations.
 
+### Extension packages
+
+- **SQ09-R38** `extensions:` in `.sequent.exs` lists compiled Elixir
+  modules. Read the versioned `Sequent.Extension` attribute from each BEAM
+  without loading the module. Validate the entire manifest. Reject missing
+  or malformed declarations, duplicate packages and competing models for
+  one function. Resolve models exactly as for `models:`, including the
+  comparison with the real function and the conditional verdict. Include
+  model bindings in the reviewed digest when any are configured.
+- **SQ09-R39** A package may advertise a decision model, proof advisor or
+  estimator. Discovery never invokes these callbacks. Packages can provide
+  tactics through SQ02-R25 and law templates through ordinary macros.
+  Consumers opt in explicitly to each law, example and tactic. A manifest
+  cannot change accepted verdicts or add facts.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -287,6 +302,7 @@ environment.
 | SQ09-T19 | Keep the digest across a rewrite and reject changed, weakened, deleted and empty claims, including attempts to allow a verdict | `command_test.exs` | R33 R34 |
 | SQ09-T20 | Compare a patch against a pinned policy, change both sides, drop the pin, vary the order and reject missing or unreadable references and ambiguous expectations | `claim_set_test.exs` `command_test.exs` | R34 R35 R36 |
 | SQ09-T21 | A checked custom step names the module in text and JSON. Ordinary answers omit it. | `tactic_test.exs` | R37 |
+| SQ09-T22 | Resolve extension data without loading a provider, reject invalid models, preserve conditional proofs and invalidate a changed binding. | `extension_test.exs` `command_test.exs` | R38 R39 |
 
 ## Sources
 

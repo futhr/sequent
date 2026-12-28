@@ -3,7 +3,7 @@ defmodule Sequent.ClaimSet do
   Identifies the declarations reviewed for a contract check.
 
   Two implementations can answer the same questions. A digest covers the selected
-  claim names and the project's compiled contracts, options, specs and named types.
+  claim names and the project's compiled contracts, options, specs, named types and any model bindings.
   It excludes verdicts and source locations. By default an implementation can
   change without changing the digest. Use `--pin-module` to include the functions
   and exports of a reference module. Pin each module separately, including any
@@ -61,10 +61,14 @@ defmodule Sequent.ClaimSet do
 
     claims = Enum.map(answers, & &1.claim)
     declarations = {:sequent_claims_v1, Enum.sort(declarations), Enum.sort(claims)}
+    declarations = with_bindings(declarations, index.bindings)
     data = if pins == [], do: declarations, else: {:sequent_pinned_v1, declarations, pins}
     bytes = :erlang.term_to_binary(data, [:deterministic])
     Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)
   end
+
+  defp with_bindings(declarations, []), do: declarations
+  defp with_bindings(declarations, bindings), do: {:sequent_models_v1, declarations, bindings}
 
   @doc "Compares a digest with the reviewer's expectation. Without an expectation there is no comparison."
   @spec matches?(String.t() | nil, String.t() | nil) :: boolean() | nil

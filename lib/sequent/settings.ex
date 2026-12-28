@@ -20,6 +20,9 @@ defmodule Sequent.Settings do
 
   `models:` names functions that a proof reads in place of others, see `Sequent.Modelled`.
 
+  `extensions: [GeometryPack]` reads model bindings from `Sequent.Extension`
+  manifests. No two bindings may replace the same function.
+
   The file is data. It is read, and never run.
   """
 
@@ -27,6 +30,7 @@ defmodule Sequent.Settings do
   # credo:disable-for-this-file Credo.Check.Warning.UnsafeToAtom
 
   alias Sequent.Answer
+  alias Sequent.Extension
   alias Sequent.Modelled
 
   @file_name ".sequent.exs"
@@ -34,7 +38,7 @@ defmodule Sequent.Settings do
   @allowable [:proved_if, :proved_if_returns, :unknown, :open, :same_if]
   @acceptable [:proved_if, :proved_if_returns, :unknown]
 
-  defstruct allow: [], accept: [], models: []
+  defstruct allow: [], accept: [], models: [], extensions: []
 
   @typedoc "A claim that is accepted without a proof, why, and the line that says so."
   @type entry :: %{claim: Answer.claim(), reason: String.t(), line: pos_integer()}
@@ -42,6 +46,7 @@ defmodule Sequent.Settings do
   @type t :: %__MODULE__{
           allow: [String.t()],
           accept: [entry()],
+          extensions: [{module(), pos_integer()}],
           models: [Modelled.entry()]
         }
 
@@ -53,7 +58,7 @@ defmodule Sequent.Settings do
   @spec read(Path.t()) :: {:ok, t()} | {:error, String.t()}
   def read(folder) do
     case folder |> Path.join(@file_name) |> File.read() do
-      {:ok, text} -> parse(text)
+      {:ok, text} -> with {:ok, settings} <- parse(text), do: resolve(settings)
       {:error, :enoent} -> {:ok, %__MODULE__{}}
       {:error, reason} -> {:error, "#{@file_name} cannot be read: #{:file.format_error(reason)}."}
     end
@@ -89,7 +94,11 @@ defmodule Sequent.Settings do
   defp settings(quoted) do
     if not (is_list(quoted) and Enum.all?(quoted, &match?({key, _} when is_atom(key), &1))) do
       _ = literal(quoted)
-      wrong(quoted, "the file holds a list with `allow:`, `accept:` and `models:`.")
+
+      wrong(
+        quoted,
+        "the file holds a list with `allow:`, `accept:`, `models:` and `extensions:`."
+      )
     end
 
     for {key, value} <- quoted, reduce: %__MODULE__{} do
@@ -101,16 +110,59 @@ defmodule Sequent.Settings do
           :accept ->
             %{settings | accept: settings.accept ++ accepted(value)}
 
+          :extensions ->
+            extend(settings, value)
+
           :models ->
             %{settings | models: settings.models ++ modelled(value)}
 
           other ->
             wrong(
               value,
-              "there is no setting `#{other}:`. There are `allow:`, `accept:` and `models:`."
+              "there is no setting `#{other}:`. There are `allow:`, `accept:`, `models:` and `extensions:`."
             )
         end
     end
+  end
+
+  defp extend(settings, value) do
+    modules = literal(value)
+
+    unless is_list(modules) and Enum.all?(modules, &module_name?/1),
+      do: wrong(value, "`extensions:` expects a list of Elixir modules.")
+
+    additions = Enum.zip_with(modules, value, fn mod, quoted -> {mod, line(quoted) || 1} end)
+    all = settings.extensions ++ additions
+    if all != Enum.uniq_by(all, &elem(&1, 0)), do: wrong(value, "An extension was listed twice.")
+    %{settings | extensions: all}
+  end
+
+  defp module_name?(module) when is_atom(module),
+    do: String.starts_with?(Atom.to_string(module), "Elixir.")
+
+  defp module_name?(_), do: false
+
+  defp resolve(settings) do
+    with {:ok, bindings} <- models_from(settings.extensions) do
+      entries = settings.models ++ bindings
+
+      if length(entries) == map_size(Modelled.by_function(entries)),
+        do: {:ok, %{settings | models: entries}},
+        else: {:error, "#{@file_name}: two models replace the same function."}
+    end
+  end
+
+  defp models_from(modules) do
+    Enum.reduce_while(modules, {:ok, []}, fn {mod, line}, {:ok, entries} ->
+      case Extension.read(mod) do
+        {:ok, manifest} ->
+          extra = for {f, m} <- manifest.models, do: %{function: f, model: m, line: line}
+          {:cont, {:ok, entries ++ extra}}
+
+        {:error, reason} ->
+          {:halt, {:error, "#{place(line)}: #{reason}"}}
+      end
+    end)
   end
 
   defp allowed(value) do
