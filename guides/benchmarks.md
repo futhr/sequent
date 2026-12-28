@@ -19,17 +19,17 @@ stays open in the solver. You can see why by calling `available(0)`.
 
 | Stage | Samples | Median | P90 | Slowest |
 |:------|--------:|-------:|----:|--------:|
-| Read the BEAM | 78619 | 34.92 µs | 41.08 µs | 8.77 ms |
-| Evaluate available/1 | 653511 | 3.83 µs | 4.42 µs | 1.53 ms |
-| Build the bound | 1000000 | 0.79 µs | 1.21 µs | 5.45 ms |
-| Build the 100-step sum | 23978 | 112.63 µs | 147.46 µs | 6.89 ms |
-| Digest reviewed claims | 1000000 | 0.54 µs | 0.63 µs | 3.18 ms |
-| Digest with one pinned module | 1000000 | 1.08 µs | 1.38 µs | 4.27 ms |
-| Ask cvc5 (warm session) | 2203 | 1.19 ms | 1.56 ms | 10.27 ms |
-| Generate the proof (cvc5) | 250 | 11.62 ms | 13.85 ms | 26.94 ms |
-| Check the proof (Ethos) | 124 | 24.06 ms | 26.43 ms | 29.91 ms |
-| Sweep without cached answers | 50 | 52.23 ms | 92.52 ms | 147.04 ms |
-| Sweep with cached answers | 44169 | 55.25 µs | 105.54 µs | 2.15 ms |
+| Read the BEAM | 81533 | 35.08 µs | 39.0 µs | 542.46 µs |
+| Evaluate available/1 | 637683 | 3.79 µs | 4.67 µs | 1.43 ms |
+| Build the bound | 1000000 | 0.92 µs | 1.42 µs | 11.84 ms |
+| Build the 100-step sum | 22038 | 129.83 µs | 159.21 µs | 16.12 ms |
+| Digest reviewed claims | 1000000 | 0.54 µs | 0.67 µs | 2.86 ms |
+| Digest with one pinned module | 1000000 | 1.17 µs | 1.5 µs | 3.66 ms |
+| Ask cvc5 (warm session) | 2306 | 1.15 ms | 1.49 ms | 10.51 ms |
+| Generate the proof (cvc5) | 264 | 11.32 ms | 13.03 ms | 21.47 ms |
+| Check the proof (Ethos) | 122 | 24.29 ms | 27.5 ms | 29.36 ms |
+| Sweep without cached answers | 56 | 52.63 ms | 64.55 ms | 74.88 ms |
+| Sweep with cached answers | 35541 | 74.29 µs | 124.5 µs | 6.99 ms |
 
 Each row measures one operation. P90 is the time by which 90% of samples finished.
 Reading starts with a BEAM binary in memory. Evaluation uses a symbolic integer.
@@ -53,12 +53,12 @@ trials or loading a cache from disk. These timings cannot predict edit latency.
 
 | Stage | Samples | Median per operation |
 |:------|--------:|---------------------:|
-| Read the BEAM | 10935 | 81184 B |
-| Evaluate available/1 | 44904 | 9352 B |
-| Build the bound | 66060 | 3016 B |
-| Build the 100-step sum | 2844 | 224080 B |
-| Digest reviewed claims | 116185 | 872 B |
-| Digest with one pinned module | 95710 | 2584 B |
+| Read the BEAM | 13042 | 81184 B |
+| Evaluate available/1 | 46890 | 9352 B |
+| Build the bound | 61066 | 3016 B |
+| Build the 100-step sum | 2788 | 225472 B |
+| Digest reviewed claims | 107688 | 872 B |
+| Digest with one pinned module | 98261 | 2584 B |
 
 Benchee samples allocations separately for 1 s per stage. The figures
 include memory reclaimed by garbage collection. They cover only the calling process,
@@ -66,9 +66,9 @@ so we omit stages that delegate work to other processes.
 
 ## Run details
 
-* 2026-12-27 · Sequent 0.1.0-dev · base `af83a5b` · source SHA-256 `6507f564e02e2c2b` (prefix)
-* macOS · Apple M5 Pro · 18 logical cores · 48 GB
-* Elixir 1.20.5 · Erlang/OTP 29.1.2 · Benchee 1.5.1
+* 2026-12-28 · Sequent 0.1.0-dev · base `89f2d68` · source SHA-256 `e7da0d59d329d0b4` (prefix)
+* macOS · Apple M5 Pro · 4 logical cores · 48 GB
+* Elixir 1.20.4 · Erlang/OTP 29.0.4 · Benchee 1.5.1
 * cvc5 1.5.0 · Ethos 0.3.0
 * 6000 evaluation steps · 200000 search steps · 2000000 proof steps · 0 random trials
 * One worker, 1 s warm-up and 3 s measurement per stage on a shared development machine.
