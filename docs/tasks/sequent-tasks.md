@@ -172,9 +172,14 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
       permitted extension and catches changes to the pinned reference in CI.
 - [x] [Count newly allowed and newly denied inputs](../research/R.27-when-a-patch-changes-its-test.md)
       against a protected truth table, including an edited requirement.
-- [ ] `--against` in the checks of three real projects for one month. Count what it finds and what it
-      costs.
-- [ ] Contracts for ten critical modules. No project depends on Sequent at run time.
+- [ ] Run `--against` on real revisions in every project with a source
+      check, across at least three projects. Record both revisions, the
+      changed functions, verdicts, replayed calls, cost and any misses.
+      Keep unsupported edits in the denominator. Count an unchanged
+      checkout only as a timing sample.
+- [x] Check ten critical modules without a runtime dependency. The
+      verification profiles cover 41 source laws. The inputs and
+      certificate logs stay with the projects that own the code.
 - [ ] Someone who did not write the prover attacks it again.
 - [x] [Guides](../../guides/getting-started.md) cover the first sweep, the first contract, unknowns and the limits of a proof.
 - [x] Seven [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
@@ -188,8 +193,10 @@ real defect or unintended change that tests missed, and no open soundness
 issue. [R.22](../research/R.22-verification-for-elixir-agents.md) is a pilot.
 It supplies no independent release evidence.
 
-**Stop if** after ten modules and one month it has found none. Then the result is published as research
-instead.
+If the revision review across those projects and ten critical modules
+finds no real defect or unintended change that tests missed, publish
+the results as research and keep the release on hold. Deliberate
+mutations establish sensitivity only.
 
 ## M6 - Rules as data
 
