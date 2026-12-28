@@ -23,7 +23,15 @@ defmodule Sequent.Contract do
   defstruct [:kind, :module, :name, :arity, :index, :function, :line, :text]
 
   @type kind ::
-          :requires | :ensures | :raises | :example | :trusted | :law | :law_requires | :law_uses
+          :requires
+          | :ensures
+          | :raises
+          | :example
+          | :trusted
+          | :law
+          | :law_requires
+          | :law_uses
+          | :law_tactics
 
   @typedoc """
   Something that was written. `name` and `arity` are those of the function or the law, `function` is where its expression is
@@ -114,6 +122,19 @@ defmodule Sequent.Contract do
         {_, [], [], names} <- Program.clauses(program, used.function),
         name <- last(names),
         do: name
+  end
+
+  @doc "The compiled proposals for a law. Reading a plan never calls the tactic."
+  @spec tactics(Program.t(), t()) :: Sequent.Tactic.plan()
+  def tactics(program, %{kind: :law} = law) do
+    with [kept] <- of(program, {:new, law.module, law.name, law.arity}, :law_tactics),
+         [{_, [], [], body}] <- Program.clauses(program, kept.function),
+         plan = last(body),
+         true <- Sequent.Tactic.valid?(plan, law.arity) do
+      plan
+    else
+      _ -> []
+    end
   end
 
   @doc "The exceptions that a function may raise on purpose, as its `@raises` says."
@@ -290,13 +311,47 @@ defmodule Sequent.Contract do
       )
 
       unquote_splicing(for {kind, option} <- kinds, do: keep_law(law, kind, opts[option], line))
+      unquote(keep_tactics(law, Keyword.get(opts, :tactics, []), line, env))
       unquote(if uses != [], do: keep(kept_name(:law_uses, name, law.arity, 0), [], uses, line))
     end
   end
 
+  defp keep_tactics(_, [], _, _), do: nil
+
+  defp keep_tactics(law, modules, line, env) when is_list(modules) and length(modules) <= 4 do
+    context = Macro.escape(%{law: law.name, arguments: Enum.map(law.variables, &elem(&1, 0))})
+
+    plans =
+      for alias <- modules do
+        mod = Macro.expand(alias, env)
+        unless is_atom(mod), do: error(env, [line: line], "Expected a tactic module.")
+        quote do: {unquote(mod), unquote(mod).plan(unquote(context))}
+      end
+
+    name = kept_name(:law_tactics, law.name, law.arity, 0)
+    head = quietly({name, [line: line], []})
+
+    quote line: line do
+      Kernel.@(
+        sequent_tactics(Sequent.Tactic.collect!(unquote(plans), unquote(law.arity), __ENV__))
+      )
+
+      defp unquote(head), do: Kernel.@(sequent_tactics)
+    end
+  end
+
+  defp keep_tactics(_, _, line, env),
+    do: error(env, [line: line], "Expected a list of up to four tactic modules.")
+
   defp check_law(env, meta, opts) do
-    if Keyword.keys(opts) -- [:requires, :uses, :do] != [] or not Keyword.has_key?(opts, :do),
-      do: error(env, meta, "a law has a body, and knows only the options :requires and :uses.")
+    if Keyword.keys(opts) -- [:requires, :uses, :tactics, :do] != [] or
+         not Keyword.has_key?(opts, :do),
+       do:
+         error(
+           env,
+           meta,
+           "a law has a body, and knows only the options :requires, :uses and :tactics."
+         )
 
     uses = Keyword.get(opts, :uses, [])
 

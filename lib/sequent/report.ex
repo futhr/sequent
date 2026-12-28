@@ -328,7 +328,12 @@ defmodule Sequent.Report do
       "A contract or a law can only use pure functions."
     ]
 
+  defp claim_lines(_, :proved, %{about: %{tactic: tactic}}), do: ["Tactic #{inspect(tactic)}"]
   defp claim_lines(_, :proved, _), do: []
+
+  defp claim_lines(_, :proved_if, %{about: %{tactic: tactic}} = answer),
+    do: ["Tactic #{inspect(tactic)}" | conditions(answer)]
+
   defp claim_lines(_, :proved_if, answer), do: conditions(answer)
   defp claim_lines(_, :aborted, answer), do: [Message.aborted(answer)]
 

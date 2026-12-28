@@ -19,6 +19,7 @@ defmodule Sequent.Induction do
   alias Sequent.Engine.Session
   alias Sequent.Facts
   alias Sequent.Goal
+  alias Sequent.Induction.Prefix
   alias Sequent.Program
   alias Sequent.State
   alias Sequent.Term
@@ -33,7 +34,7 @@ defmodule Sequent.Induction do
   How a claim was proved: from the code as it stands, by looking at each shape of its variables, or by induction with a
   measure.
   """
-  @type way :: :direct | :cases | {:induction, tuple()}
+  @type way :: :direct | :cases | :prefix | {:tactic, module()} | {:induction, tuple()}
 
   @doc """
   Looks for a proof. Gives the way that worked, and the state that was read for it. When no values pass `requires`, there is
@@ -59,6 +60,40 @@ defmodule Sequent.Induction do
         ) ++
         if(strict, do: [fn session -> direct(program, goal, session, opts) end], else: [])
 
+    case first_proof(steps, session) do
+      {{:open, _} = open, session} ->
+        case Prefix.prove(program, goal, session, opts) do
+          {:open, session} -> custom(program, goal, open, session, opts)
+          done -> done
+        end
+
+      done ->
+        done
+    end
+  catch
+    {:sequent, :out_of_fuel} -> {{:open, nil}, short(session, opts)}
+  end
+
+  # A proposal only chooses the next obligation. It supplies no terms or evidence.
+  defp custom(program, goal, open, session, opts) do
+    Enum.reduce_while(goal.tactics, {open, session}, fn {mod, step}, {_, session} ->
+      case attempt(step, program, goal, session, opts) do
+        {{:proved, _, state}, session} -> {:halt, {{:proved, {:tactic, mod}, state}, session}}
+        {_, session} -> {:cont, {open, session}}
+      end
+    end)
+  end
+
+  defp attempt({:prefixes, words}, program, goal, session, opts),
+    do: Prefix.propose(program, goal, words, session, opts)
+
+  defp attempt({:induct, {slots, depth}}, program, goal, session, opts) do
+    by_induction(program, goal, session, {Enum.map(slots, &(&1 - 1)), depth}, opts)
+  catch
+    {:sequent, :out_of_fuel} -> {:open, session}
+  end
+
+  defp first_proof(steps, session) do
     Enum.reduce_while(steps, {{:open, nil}, session}, fn step, {_, session} ->
       case step.(session) do
         {{:proved, _, _}, _} = done -> {:halt, done}
@@ -66,8 +101,6 @@ defmodule Sequent.Induction do
         other -> {:cont, other}
       end
     end)
-  catch
-    {:sequent, :out_of_fuel} -> {{:open, nil}, short(session, opts)}
   end
 
   # A limit that somebody set for this very question is there to be used up. It says nothing about the claim.

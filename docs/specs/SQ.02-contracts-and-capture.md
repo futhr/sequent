@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-28"
   tags: ["contracts", "macros", "zero-cost", "reader"]
   depends_on: ["SQ.01", "R.03", "R.13"]
 ---
@@ -187,6 +187,16 @@ While two versions are compared there are no models. A call of the same function
   about the function are `unknown`, kind `wrong_example`, and the answer names the line.
 - **SQ02-R24** `defghost` writes a private function that only contracts and laws use. Like them it leaves nothing in the bytecode.
 
+### Custom tactics
+
+- **SQ02-R25** A law may name up to four tactic modules with `tactics:`.
+  At compilation each module's `plan/1` receives the law name and ordered
+  argument names. The compiler records the module and its proposed steps
+  as contract data. A plan may decline with `[]`. Reject malformed or
+  oversized plans at compilation. Reading a law never loads or calls a
+  tactic. A changed plan changes the reviewed digest. With no tactics the
+  declarations and runtime bytecode stay unchanged.
+
 ## Evidence
 
 A module was compiled with and without contracts, laws and ghosts. The stripped BEAM file had
@@ -229,6 +239,7 @@ internal compiler behaviour, so SQ02-R5 is tested on every supported version.
 | SQ02-T16 | Of two `@ensures`, one is wrong, first or last: each gets its own answer, and nothing leans on the function | `promises_test.exs` | R21 |
 | SQ02-T17 | Functions that raise what they say, and others that raise something else: earlier, in place of it, in the library, or by `throw`. The table of exceptions is compared with the VM | `errors_test.exs` | R22 |
 | SQ02-T18 | Conditions that random inputs do not pass, with an example and without; examples of the wrong type, outside the condition, that raise, and that have an effect | `examples_written_test.exs` | R23 |
+| SQ02-T19 | Read a plan after removing the tactic module. Reject invalid steps, check the digest and compare runtime code. | `tactic_test.exs` | R25 |
 
 ## Not planned
 

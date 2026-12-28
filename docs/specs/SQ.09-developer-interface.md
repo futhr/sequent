@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: high
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   tags: ["mix", "messages", "sweep", "ci"]
   depends_on: ["SQ.01", "SQ.05", "SQ.08", "SQ.13"]
 ---
@@ -258,6 +258,10 @@ environment.
   changing a pinned function fails the comparison even if the new law is proved.
   Return the same verdicts, mismatch status and exit codes as in R34.
 
+- **SQ09-R37** When a custom step closes a law, name the tactic module in
+  the text report and in the JSON claim's `tactic` field. Omit the field for
+  ordinary proofs, open claims and refutations.
+
 ## Testing strategy
 
 | Test | Verifies | Where | Covers |
@@ -282,6 +286,7 @@ environment.
 | SQ09-T18 | Check the packaged index, its vertical diagrams and the HexDocs renderer | `test/doc_markdown_test.exs` `package_test.exs` | R32 |
 | SQ09-T19 | Keep the digest across a rewrite and reject changed, weakened, deleted and empty claims, including attempts to allow a verdict | `command_test.exs` | R33 R34 |
 | SQ09-T20 | Compare a patch against a pinned policy, change both sides, drop the pin, vary the order and reject missing or unreadable references and ambiguous expectations | `claim_set_test.exs` `command_test.exs` | R34 R35 R36 |
+| SQ09-T21 | A checked custom step names the module in text and JSON. Ordinary answers omit it. | `tactic_test.exs` | R37 |
 
 ## Sources
 

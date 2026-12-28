@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-26"
+  updated: "2026-12-28"
   tags: ["induction", "budgets", "facts", "refutation"]
   depends_on: ["SQ.03", "SQ.04", "SQ.06", "R.01", "R.02", "R.13", "R.15"]
 ---
@@ -116,7 +116,8 @@ is a constant in the module that uses it. A change to one is a change to this ta
      do. The claim is given for the values with which the functions in it call themselves. At most four functions
      are followed like this, one after the other;
   3. all variables taken apart together;
-  4. steps 2 and 3 again, with the parts of those values looked at too.
+  4. steps 2 and 3 again, with the parts of those values looked at too;
+  5. prefix induction for eligible laws (SQ05-R25), before the search for facts.
 - **SQ05-R14** When two functions change different variables, the claim is also given with both changes
   made. At most eight instances are given, all in one question, and those that take a variable apart come first. There is one question for each
   measure of SQ06-R2. Measures that are seen to get smaller come first, such as `n` when the next call has `n - 1`. When no function calls itself with a smaller value, looking at each shape of
@@ -168,6 +169,31 @@ is a constant in the module that uses it. A change to one is a change to this ta
   second VM is ended from outside. A new one starts, and the work that was going on is done once more, one piece at a time. The
   piece that blocks the VM again counts as a call over the limit.
 
+### Prefix induction
+
+- **SQ05-R25** For a law with one proper list argument, no precondition and no
+  named lemmas, try a stronger invariant. Accept only a list that includes the
+  empty list and whose element type is one literal or a flat union of at most
+  six literal atoms or integers. Decline the entire attempt if any alternative
+  is unsupported. For a law `P`, prove `P(xs)` together with `P([a | xs])`
+  for every allowed `a`. Check the base and step together as in SQ06-R26.
+  Spend at most 18,000 evaluator steps and use the existing solver budget and
+  certificate policy. If the check cannot finish or fails, keep the previous
+  open result and continue the usual search. Never infer a counterexample
+  from failure of the stronger claim.
+
+### Custom tactics
+
+- **SQ05-R26** After ordinary induction and the default prefix proof leave a
+  law open, try its proposals in declaration order. Accept at most four
+  steps in total. `{:induct, {positions, depth}}` names distinct one-based
+  argument positions and depth one or two. Use the existing induction
+  procedure, including its type, measure, return and certificate checks.
+  `{:prefixes, words}` proposes at most six nonempty words of up to four
+  literal atoms or integers each. Keep the eligibility and budgets of
+  SQ05-R25 and use SQ06-R27. A proposal that fails or does not apply
+  leaves the original search available. Stop at the first successful proof.
+
 ## Evidence
 
 Changes to the first prototype, and their effect on 86 public induction problems:
@@ -217,6 +243,8 @@ second one 26 and 62 of 74. [R.15](../research/R.15-facts-found-by-running.md) h
 | SQ05-T15 | A narrow `@requires` gets 20 inputs, and a false `@ensures` behind it is refuted | `candidate_test.exs` | R22 |
 | SQ05-T16 | A value of each kind comes back from the engine; one that contains itself is left out; every one fits its type | `candidate_test.exs` | R23 |
 | SQ05-T17 | A result that only looks small; a comparison that never ends while three other checks are running: they get their answers, and the old VM is gone | `peer_test.exs` | R24 |
+| SQ05-T18 | A recursive classifier needs another starting state. Reject a bad transition, a missed alternative and a precondition. | `prefix_test.exs` | R25 |
+| SQ05-T19 | Prove a three-state loop with two custom prefixes, compare with automatic search and try an inapplicable step first. | `tactic_test.exs` | R26 |
 
 ## Sources
 

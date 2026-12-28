@@ -50,8 +50,14 @@ defmodule Sequent.Report.JSON do
         for(part <- answer.unknowns, do: located_part(program, Message.part(part.what), part.at))
     }
 
-    line(fields)
+    fields |> with_tactic(answer) |> line()
   end
+
+  defp with_tactic(fields, %{verdict: v, about: %{tactic: tactic}})
+       when v in [:proved, :proved_if],
+       do: Map.put(fields, :tactic, inspect(tactic))
+
+  defp with_tactic(fields, _), do: fields
 
   @doc "A place with a missing clause or a lost error as a JSON object, on a line of its own."
   @spec unhandled(Unhandled.t()) :: iodata()

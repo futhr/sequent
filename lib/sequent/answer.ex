@@ -125,7 +125,8 @@ defmodule Sequent.Answer do
           detail: term(),
           file: String.t() | nil,
           line: non_neg_integer() | nil,
-          about: %{text: String.t() | nil, names: [String.t()]} | nil,
+          about:
+            %{optional(:tactic) => module(), text: String.t() | nil, names: [String.t()]} | nil,
           example: example() | nil,
           stuck_at: [term()] | nil,
           up_to: pos_integer() | nil,

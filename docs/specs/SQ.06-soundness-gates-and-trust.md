@@ -6,7 +6,7 @@ sequent:
   status: accepted
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   tags: ["soundness", "termination", "vacuity", "trust"]
   depends_on: ["SQ.03", "SQ.05", "R.01", "R.07"]
 ---
@@ -30,10 +30,11 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   same integer with its sign turned around; the distance between two integers; the sum of all
   sizes; and the same sum in which each integer above zero counts as many as it says, for a counter inside a
   value. One measure is used for all calls of a function to itself. At most eight are tried.
-- **SQ06-R3** A smaller instance of a claim is given only for values that have the declared types,
+- **SQ06-R3** In a proof by measure, a smaller instance of a claim is given only for values that have the declared types,
   that pass `requires`, and whose measure is smaller than that of the variables and not below zero.
   All instances in one question use the same measure. The engine has to show these conditions. They
-  are never taken from the way the code looks.
+  are never taken from the way the code looks. Structural induction over all list constructors
+  has a separate rule (SQ06-R26).
 - **SQ06-R4** A claim says that everything in it returns. A proof may lean on "this function returns
   for all arguments that its `@spec` allows" only if that was settled by itself (SQ06-R18). If it was
   not, another proof is looked for that does not need it. If there is none, the answer names the
@@ -112,6 +113,25 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   a comprehension, or in the result. It is read once for what it can get there. That is an element of the collection, what the `@spec` of a
   function of the project says, or anything at all. A call in it that may break the condition is reported at its own line.
 
+- **SQ06-R26** Prefix induction uses structural descent on a proper list.
+  For `H(t) = P(t) and (for every a, P([a | t]))` prove `H([])` and, for
+  every allowed `a`, `H(t) implies H([a | t])`. Each occurrence of `P`
+  includes return and truth. Use one fresh, unrestricted tail and one
+  symbolic state for the whole implication. The hypothesis may help only
+  the step. The list in the step has one more element than the tail.
+  Do not assume callee specifications, endings or postconditions. Keep
+  model assumptions visible. Missing cases, fuel exhaustion and an
+  unconfirmed solver answer cannot close the induction.
+
+- **SQ06-R27** Custom tactics may only propose steps. Validate the compiled
+  data again before use. For a set of prefixes `W` always include the
+  empty word. Every symbol must be in the declared alphabet. Define `H(t)`
+  as the conjunction of return and truth of `P(w ++ t)` for every `w` in
+  `W`. Check the entire base and the implication from `H(t)` to every
+  `H([a | t])` for every allowed `a`. Only identical hypotheses may be
+  omitted from the conclusion. Never use a tactic's own statement of the
+  alphabet, conclusion, assumptions, solver settings or proof status.
+
 ## Trusted parts
 
 No proof covers these. If one of them is wrong, a `proved` can be wrong.
@@ -128,6 +148,7 @@ No proof covers these. If one of them is wrong, a `proved` can be wrong.
 | Implementations of `Enumerable`, `Collectable` and `String.Chars` in the project | They are taken to give what the protocol asks for | Nothing yet |
 | Scan of a proof's commands, SQ07-R19 | A few lines, written by us | Proofs with other commands |
 | Ethos and its proof rules | Small, widely used, written by others | Fixed versions with a digest, altered problems |
+| Prefix induction | The checker verifies the base and step. Sequent must include every constructor and use the same tail throughout. | Omit a transition, break the base, raise on one pair or fail after five cells (SQ06-T15). |
 | Elixir compiler and Erlang VM | They run the code | Compare with the VM. Allow for arithmetic rewrites (SQ03-R36) and leave potentially improper appends open (SQ03-R49). Optimiser differences still fail the generated checks. The `min`/`max` case in [R.19](../research/R.19-random-claims.md) remains unexplained. |
 
 Ethos checks every solver result used to establish a proof against the problem Sequent supplied
@@ -182,6 +203,8 @@ to break it, and what they find joins the set.
 | SQ06-T12 | A claim that holds without the `@spec` of a callee does not name it; one that needs it does. A function that raises for a value outside of its own `@spec` can still raise | `trusted_specs_test.exs` | R21 R22 |
 | SQ06-T13 | A function that is called in two branches, where only one of them keeps its `@requires`; its result breaks its `@spec` in the other one. The twin that keeps it is proved | `required_test.exs` | R23 R24 |
 | SQ06-T14 | 18 ways to hand on a function that breaks a `@requires`, and 11 twins that keep it; what library functions give to a function is compared with the real ones; random functions with conditions and their callers, without any runs | `handed_test.exs` `primitives/walks_test.exs` `generated_test.exs` | R7 R23 R24 R25 |
+| SQ06-T15 | A false base, a later raise or an omitted pair cannot be proved. The total twin must pass. | `prefix_test.exs` | R26 |
+| SQ06-T16 | Reject forged results and malformed steps. A missing transition, a raised call or an incorrect base stays unproved. | `tactic_test.exs` | R27 |
 
 ## Sources
 

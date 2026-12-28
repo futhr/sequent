@@ -33,7 +33,8 @@ defmodule Sequent.Goal do
     :text,
     :versions,
     names: [],
-    uses: []
+    uses: [],
+    tactics: []
   ]
 
   @typedoc """
@@ -57,6 +58,7 @@ defmodule Sequent.Goal do
           text: String.t() | nil,
           versions: {version(), version()} | nil,
           names: [String.t()],
+          tactics: Sequent.Tactic.plan(),
           uses: [atom()]
         }
 
@@ -91,6 +93,7 @@ defmodule Sequent.Goal do
         file: Program.file(program, :new, contract.module),
         line: contract.line,
         text: contract.text,
+        tactics: if(kind == :law, do: Contract.tactics(program, contract), else: []),
         uses: if(kind == :law, do: Contract.uses(program, contract), else: []),
         names: names(program, contract)
       }

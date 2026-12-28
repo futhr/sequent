@@ -446,6 +446,12 @@ defmodule Sequent.Laws do
         all = for {:proved, _, state} <- results, lean <- leans(state) |> flat(), do: lean
         leans_on = all |> Enum.map(&assumption/1) |> Enum.uniq() |> Enum.sort()
 
+        answer =
+          case results do
+            [{:proved, {:tactic, mod}, _}] -> put_in(answer.about[:tactic], mod)
+            _ -> answer
+          end
+
         Specs.without_refuted(
           %{
             answer

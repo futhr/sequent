@@ -149,7 +149,7 @@ defmodule Sequent.ContractTest do
           {"law one(x :: atom()), do: x == x\nlaw one(y :: atom()), do: y == y", 4,
            "two laws with the name one/1"},
           {"law one(x :: atom()), require: true, do: x == x", 3,
-           "knows only the options :requires and :uses"}
+           "knows only the options :requires, :uses and :tactics"}
         ] do
       assert {^line, description} = failure(module.(body))
       assert description =~ part
