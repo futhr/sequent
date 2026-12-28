@@ -6,8 +6,8 @@ defmodule Sequent.MixProject do
   @source_ref if String.ends_with?(@version, "-dev"), do: "main", else: "v" <> @version
   @docs_url "https://hexdocs.pm/sequent"
   # In the order in which they are read.
-  @guides ~w(getting-started writing-contracts reviewing-agent-changes when-it-says-unknown comparing-versions benchmarks)
-  @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof agent-decisions)
+  @guides ~w(getting-started writing-contracts extensions reviewing-agent-changes when-it-says-unknown comparing-versions benchmarks)
+  @notebooks ~w(first-sweep discount-contract split-cents empty-range inside-a-proof agent-decisions custom-tactics)
 
   @spec project() :: keyword()
   def project do
@@ -127,6 +127,13 @@ defmodule Sequent.MixProject do
           ["CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", LICENSE: [title: "License"]],
       groups_for_modules: [
         "Writing checks": [Sequent, Sequent.ExUnit],
+        Extensions: [
+          Sequent.Extension,
+          Sequent.Tactic,
+          Sequent.DecisionModel,
+          Sequent.ProofAdvisor,
+          Sequent.Estimator
+        ],
         "Comparing revisions": ~r/^Sequent\.(Against|Identity|Longhand|Revision)\b/,
         "Contracts and claims":
           ~r/^Sequent\.(Check|Claim|ClaimSet|Contract|Goal|Laws|Modelled|Sweep|Twin)\b/,

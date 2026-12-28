@@ -1,0 +1,104 @@
+# Write a custom proof tactic
+
+```elixir
+# In a checkout, run mix setup first. A published copy installs the tools below.
+version = "0.1.0-dev"
+checkout = System.get_env("SEQUENT_PATH")
+root = checkout || Path.expand("..", __DIR__)
+
+cond do
+  File.regular?(Path.join(root, "lib/sequent.ex")) ->
+    Mix.install([{:sequent, path: root}])
+
+  checkout != nil or String.ends_with?(version, "-dev") ->
+    raise "Set SEQUENT_PATH to your Sequent checkout, then restart the runtime."
+
+  true ->
+    Mix.install([{:sequent, version}])
+    Mix.Tasks.Sequent.Setup.run([])
+end
+
+case Sequent.Engine.ready() do
+  :ok -> :ok
+  {:error, reason} -> raise Sequent.Engine.Pinned.explain(reason)
+end
+```
+
+## Give the checker a different starting point
+
+A dial has three positions. One implementation advances the dial before
+it reads the rest of the list. Another reads the rest and advances on
+the way back. They should agree for any sequence of ticks and pauses.
+
+Start with a reusable tactic. Each proposal has a short ID. A host can
+rank those IDs outside the build. Here we replay a saved order, so this
+notebook works offline. Try replacing `"cycle"` with `"invented"` in
+the reply. Sequent will keep the original order.
+
+```elixir
+defmodule DialSteps do
+  @behaviour Sequent.Tactic
+
+  @impl true
+  def plan(%{arguments: [:xs]}) do
+    steps = [
+      {"split", Sequent.Tactic.induct([1])},
+      {"cycle", Sequent.Tactic.prefixes([[:tick], [:tick, :tick]])}
+    ]
+
+    Sequent.ProofAdvisor.order(steps, {:ok, ["cycle", "split"]})
+  end
+
+  def plan(_), do: []
+end
+```
+
+## Keep the law fixed
+
+The first law leaves proof search to Sequent. The second gives it
+`DialSteps` as a fallback. Both start the dial at `:a`. Prepending
+one tick to a list starts the rest of the computation at `:b`. Two
+ticks start it at `:c`. The tactic asks Sequent to establish all three
+statements together.
+
+```elixir
+{:module, name, beam, _} =
+  defmodule Dial do
+    @compile :debug_info
+    use Sequent, check: :contracts
+
+    def next(:a), do: :b
+    def next(:b), do: :c
+    def next(:c), do: :a
+
+    def spin([], s), do: s
+    def spin([:tick | xs], s), do: spin(xs, next(s))
+    def spin([:wait | xs], s), do: spin(xs, s)
+
+    def count([]), do: :a
+    def count([:tick | xs]), do: next(count(xs))
+    def count([:wait | xs]), do: count(xs)
+
+    law automatic(xs :: [:tick | :wait]), do: spin(xs, :a) == count(xs)
+
+    law guided(xs :: [:tick | :wait]), tactics: [DialSteps] do
+      spin(xs, :a) == count(xs)
+    end
+  end
+```
+
+## Check every transition
+
+Set the sampling budget to zero. Sequent checks the empty list and
+the step for both `:tick` and `:wait`. The tactic never mentioned
+`:wait`. Try changing the third `spin/2` clause to reset the dial
+on a pause and rerun the previous cell and this one. The guided proof
+should fail too.
+
+```elixir
+program = Sequent.Program.new(new: [beam], own: [name])
+goals = Sequent.Laws.goals(program, [name])
+{:ok, %{answers: answers}} = Sequent.Laws.run(program, goals, jobs: 1, runs: 0)
+Enum.each(answers, &IO.puts(Sequent.Report.claim(program, &1)))
+answers |> Enum.sort_by(& &1.line) |> Enum.map(& &1.verdict)
+```

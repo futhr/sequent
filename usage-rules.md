@@ -76,3 +76,14 @@ end
   the exit code. An allowed or accepted verdict keeps its original meaning.
   Record exceptions to project policy in `.sequent.exs` with a reason for each
   accepted claim. A refutation cannot be accepted.
+
+## Extend proof search
+
+- Use `tactics: [MySteps]` on a law. Implement `c:Sequent.Tactic.plan/1`
+  with fixed steps. Keep model calls and credentials outside compilation.
+- Review a changed plan with the claim. A model supplied through
+  `extensions:` has the same trust boundary as a direct `models:` entry.
+  A reviewed check cannot use either source of model substitutions.
+- Validate model replies before passing them to a policy. Include missing
+  replies and abstentions. `Sequent.Estimator.summarize/1` counts observed
+  errors and cannot establish a universal property.

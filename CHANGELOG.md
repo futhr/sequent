@@ -11,6 +11,18 @@ and the kind of claim to check again.
 
 ## Unreleased
 
+### Added
+
+- Try a stronger induction hypothesis for laws about lists of literal
+  atoms or integers. A law can request additional steps from a custom
+  `Sequent.Tactic`. The report names a tactic that closes the proof.
+- Preserve symbolic entries in short collections through mapping, sorting,
+  taking a prefix or suffix, and building a map or set.
+- Read model bindings from `Sequent.Extension` manifests. The JSON digest
+  now includes configured bindings. Reviewed checks still reject them.
+- Validate predictions, replay offline rankings and count errors on labelled
+  samples without contacting a model provider.
+
 ### Soundness
 
 - In `0.1.0-dev`, Sequent could prove an equality involving an improper

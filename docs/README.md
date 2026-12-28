@@ -18,6 +18,7 @@ account for every price and percentage the contract allows.
 | Check existing code | [Getting started](../guides/getting-started.md) | [Catch an overdraft](../notebooks/first-sweep.livemd) |
 | State a guarantee | [Contracts and laws](../guides/writing-contracts.md) | [Limit a discount](../notebooks/discount-contract.livemd) |
 | Relate several calls | [Write a law](../guides/writing-contracts.md#relate-calls-with-law) | [Split a payment](../notebooks/split-cents.livemd) |
+| Extend proof search | [Write a tactic](../guides/extensions.md) | [Prove a three-state loop](../notebooks/custom-tactics.livemd) |
 | Investigate an open claim | [When the answer is unknown](../guides/when-it-says-unknown.md) | [Find an impossible input range](../notebooks/empty-range.livemd) |
 | Review a change | [Compare two versions](../guides/comparing-versions.md) | [Trace a comparison](#comparing-git-revisions) |
 | Inspect the evidence | [What a proof means](specs/SQ.01-scope-and-verdicts.md#what-a-proof-means) | [Follow a proof to Ethos](../notebooks/inside-a-proof.livemd) |
@@ -252,6 +253,28 @@ from examples. `Sequent.Facts` has to prove an equation before using it.
 If only short lists can be covered, `Sequent.Short` records the bound. A proof
 up to length four leaves the general claim open.
 [Proof search](specs/SQ.05-proof-search.md) gives the order and budgets.
+
+### Checking a custom tactic
+
+A law can ask for more starting states. A three-position dial, for
+example, can start the same computation after one or two ticks.
+
+```mermaid
+flowchart TD
+    A["Compile a law and its tactic plans"] --> B["Try automatic proof search"]
+    B -->|Open| C["Validate the next proposal"]
+    C -->|Prefixes| D["Include the original law and every allowed symbol"]
+    C -->|Induction| E["Check argument types and a decreasing measure"]
+    D --> F["Check the base and every step"]
+    E --> F
+    F -->|Confirmed| G["Name the tactic in the verdict"]
+    F -->|Open| H["Try another proposal or continue normal search"]
+```
+
+`Sequent.Extension` publishes model bindings and optional host interfaces.
+A decision model can rank a fixed list of steps outside a check. Only the
+saved order is needed to [replay the proof](../guides/extensions.md).
+No provider supplies evidence to the checker.
 
 ### Checking a proof
 

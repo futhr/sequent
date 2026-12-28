@@ -70,6 +70,11 @@ defmodule Sequent do
 
   Sequent checks the supporting law and reports any unresolved assumptions.
 
+  A law can name a list of modules with `tactics:`. Each implements
+  `Sequent.Tactic` and proposes steps at compile time. Sequent checks
+  the steps when automatic search leaves the law open.
+  See [Extend Sequent](extensions.html).
+
   ## Options
 
     * `check: :contracts` checks only explicit claims. By default Sequent also checks

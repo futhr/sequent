@@ -136,6 +136,7 @@ In a checkout, run `mix setup`, open a file from `notebooks/` and choose
 | [Find an impossible precondition](notebooks/empty-range.livemd) | See why Sequent refuses to prove a claim with no valid inputs. |
 | [Follow a proof to Ethos](notebooks/inside-a-proof.livemd) | Compare two bounds and inspect the question sent to cvc5. |
 | [Who can get a refund?](notebooks/agent-decisions.livemd) | Check every decision an agent can return and spot a missing requirement. |
+| [Write a custom proof tactic](notebooks/custom-tactics.livemd) | Prove two implementations agree for every sequence of ticks and pauses. |
 
 For a development notebook opened outside the checkout, set `SEQUENT_PATH` to
 the checkout's absolute path before starting Livebook. A released notebook
@@ -199,6 +200,17 @@ on `same_if` and inspect `open` functions yourself.
 Use comparisons to find regressions. In the [held-out study](docs/research/R.17-comparing-versions-held-out.md),
 Sequent proved only 2 of 115 edited functions `same` in commits with at most twelve edits.
 
+## Extend a check
+
+If a loop changes state before it recurses, the original law may be too
+weak for induction. [Write a tactic in Elixir](notebooks/custom-tactics.livemd)
+to propose the extra cases. Sequent checks each step against the law.
+
+[Extension packages](guides/extensions.md) can share function models and
+proof tactics. A model that supplies a missing function makes the result
+conditional. A prediction from a classifier is ordinary input to the policy.
+Check the policy across all replies and measure prediction errors separately.
+
 ## Why use Sequent instead of Lynx?
 
 Choose Sequent if you want to check a pure function from its Elixir typespec
@@ -211,6 +223,10 @@ We [checked the same policy with Sequent, Lynx and Cedar](docs/research/R.22-ver
 When we let an approval override a pause, Sequent returned a failing Elixir
 call. Lynx left our Lean proof unfinished. Cedar found a request that
 distinguished the two sets of rules.
+
+We also [changed a rule and its implementation together](docs/research/R.27-when-a-patch-changes-its-test.md).
+Both tools proved the weaker rule. Sequent rejected the change when the
+reviewed claims digest stayed fixed in CI.
 
 ## How to evaluate Sequent
 

@@ -10,7 +10,7 @@ A box is ticked when the work is done and its tests pass, not before.
 | # | Milestone | What a user gets | Status |
 |---|-----------|------------------|--------|
 | E | Evaluation | Evidence that this can work | Done |
-| M0 | Foundation | A repository that checks itself | In progress |
+| M0 | Foundation | A repository that checks itself | CI matrix running |
 | M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | Works. One number of its exit test is just missed |
 | M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
 | M3 | Contracts, laws and induction | Claims about money, permissions, state | Done |
@@ -18,8 +18,8 @@ A box is ticked when the work is done and its tests pass, not before.
 | M5 | Use on real projects, then 0.1 | The first release | Blocked pending comparative and field evidence |
 | M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
 | M7 | Coverage, Lean and receipts | Harder claims, results that others can check | After 0.1 |
-| M8 | Hints from a language model | Fewer unknowns | After 0.1 |
-| M9 | Statistical estimates | Evidence for what cannot be proved | After 0.1 |
+| M8 | Hints from a language model | Fewer unknowns | Offline ranking available. Hint generation pending |
+| M9 | Statistical estimates | Evidence for what cannot be proved | Labelled counts available. Inference pending |
 
 ## E - Evaluation
 
@@ -45,8 +45,10 @@ of this repository.
 - [x] Name: Sequent. Licence: Apache-2.0.
 - [x] Every requirement has a test in its spec, and every open design question has an answer.
 - [x] Mix project: formatter, Credo, Dialyzer, Doctor, dependency audits, ExDoc, `mix check`, changelog.
-- [ ] CI on Linux and macOS, on the oldest and the newest supported Elixir. The workflow is written, and the tests pass by hand
-      with Elixir 1.18, 1.19 and 1.20 on macOS, and with 1.20 on Debian and Alpine. It has not run on GitHub yet.
+- [x] [Hosted CI](https://github.com/futhr/sequent/actions/runs/52148096714)
+      passed on the published base revision `563ee97`. Linux covered Elixir
+      1.18 through 1.20, including an ARM job and a small image. macOS
+      covered 1.20. Older macOS versions of Elixir were tested locally.
 - [x] A check of the documents: links, requirement numbers, and test coverage of requirements.
 - [x] Traps, attack laws and edits with a known answer in `test/`.
 
@@ -160,21 +162,22 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
       [Count compiler disagreements](../research/R.24-improper-append.md) in generated checks.
 - [x] [Compare a fold with an explicit loop](../research/R.25-a-fold-without-a-rewrite.md)
       in Sequent and Lynx, including a change that loses the starting value.
-- [ ] Compare an ordinary boundary test, Lynx and Sequent on the same edits. Record
-      what each example demonstrates and whether the caller can reach it. Include a
-      change that weakens both the implementation and its law.
+- [x] [Compare a boundary test, Lynx and Sequent](../research/R.27-when-a-patch-changes-its-test.md)
+      on the same edits, including a weaker rule and a weaker implementation.
+- [x] [Check proposed proof steps](../research/R.26-custom-proof-tactics.md)
+      on a recursive law and its faulty variants.
 - [ ] Run the [release comparison](../specs/SQ.12-benchmarks-and-conformance.md#release-comparison)
       against Lynx on independently selected claims and their false twins.
 - [x] [A worked policy change](../../guides/reviewing-agent-changes.md) checks a
       permitted extension and catches changes to the pinned reference in CI.
-- [ ] Evaluate intentional policy changes against a protected reference. Measure both newly
-      allowed and newly denied requests. Include a changed requirement in the candidate.
+- [x] [Count newly allowed and newly denied inputs](../research/R.27-when-a-patch-changes-its-test.md)
+      against a protected truth table, including an edited requirement.
 - [ ] `--against` in the checks of three real projects for one month. Count what it finds and what it
       costs.
 - [ ] Contracts for ten critical modules. No project depends on Sequent at run time.
 - [ ] Someone who did not write the prover attacks it again.
 - [x] [Guides](../../guides/getting-started.md) cover the first sweep, the first contract, unknowns and the limits of a proof.
-- [x] Six [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
+- [x] Seven [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
 - [x] [Release tooling](../../CONTRIBUTING.md#prepare-a-release) prepares the Hex archive, version commit and local tag.
 - [ ] The maintainer publishes the first release after the exit test.
 
@@ -217,7 +220,10 @@ the claim set. A second person checks a receipt on another machine and gets the 
 
 ## M8 - Hints from a language model
 
-> Specs: SQ.10. A separate package.
+> Specs: SQ.10. Inference belongs to the host.
+
+- [x] Validate a saved ranking without contacting a provider. The
+      [tactic notebook](../../notebooks/custom-tactics.livemd) replays it offline.
 
 - [ ] Compare fixed candidate ordering with model ranking and generated hints.
       Repeat accepted hints offline against the original claims.
@@ -227,9 +233,11 @@ causes `proved`.
 
 ## M9 - Statistical estimates
 
-> Specs: SQ.11. The same package as M8.
+> Specs: SQ.11. The statistical decision rule still needs review.
 
-- [ ] Measure incorrect approvals, refusals and unavailable replies under a fixed
-      decision policy. Start a new series after a threshold or model change.
+- [x] Measure incorrect approvals, refusals and unavailable replies under a fixed
+      decision policy. Reject mixed model, dataset or policy revisions.
+- [ ] Implement the stopping rule and ledger. Test coverage under repeated
+      looks and across multiple claims. Obtain independent statistical review.
 
 **Exit test:** a statistician approved the rule, and simulations hold the promised error rate.

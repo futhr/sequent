@@ -16,6 +16,15 @@ you think that someone could rely on it to get dangerous code accepted.
 
 Before the first release, fixes go to `main`. After that, we support the latest stable release.
 
+## Extension packages
+
+Treat a package and its compile-time macros as trusted build code. A custom
+tactic's `plan/1` runs when the host compiles a law. The checker reads the
+resulting steps as data. It never accepts a verdict from the tactic.
+`.sequent.exs` can select a compiled extension. Reading its manifest does
+not call providers. A user-supplied model remains an assumption even if
+every sampled call agrees. Keep provider credentials outside the build.
+
 ## What Sequent does on your machine
 
 Sequent is a tool for developers. Run it on code that you would also compile.
