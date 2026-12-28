@@ -17,7 +17,10 @@ and the kind of claim to check again.
   atoms or integers. A law can request additional steps from a custom
   `Sequent.Tactic`. The report names a tactic that closes the proof.
 - Preserve symbolic entries in short collections through mapping, sorting,
-  taking a prefix or suffix, and building a map or set.
+  taking a prefix or suffix, and building a map or set. Follow both outputs
+  of `Enum.map_reduce/3` on up to four list entries and both orders of
+  a two-entry plain map with known integer or binary keys. Compare
+  two-element lists with `Enum.sort/1`, including pairs and triples.
 - Read model bindings from `Sequent.Extension` manifests. The JSON digest
   now includes configured bindings. Reviewed checks still reject them.
 - Validate predictions, replay offline rankings and count errors on labelled

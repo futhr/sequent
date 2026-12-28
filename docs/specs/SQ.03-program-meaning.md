@@ -264,6 +264,19 @@ fact compared two expressions and returned `:error`.
   takes a prefix or, for a negative count, a suffix in the original order.
   Keep all possible lengths for a symbolic integer. A non-integer count
   cannot give a normal result. Decline the expansion on budget exhaustion.
+- **SQ03-R52** For `Enum.map_reduce/3`, follow a known pure binary function
+  over the lists and plain maps in R50. Each call receives the current
+  entry and the preceding accumulator. Keep the output list in traversal
+  order. The empty collection leaves the accumulator unchanged. A raise or
+  a result other than a pair prevents a normal return, even if the caller
+  discards the result. If both branches produce a key-value pair, preserve
+  the condition that connects each key with its value. Account for each
+  step and keep both map orders.
+- **SQ03-R53** For a proper list of up to two elements, follow `Enum.sort/1`
+  using Erlang term order. Compare pairs and triples of the same size
+  from left to right, including when used as keys in R51. Keep the
+  original order on a tie. Fall back to the ordinary call for unsupported
+  inputs. Both operations use the existing proof budget and failure gates.
 
 ## Always unknown in 0.1
 
@@ -330,6 +343,8 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T31 | Compare masks with the VM on negative and large integers. Reject a signed remainder for odd negatives and an absorbing mask on a float. | `eval/masks_test.exs` | R18 R19 |
 | SQ03-T32 | Preserve fixed entries, check both map orders, a hidden raise and duplicate keys. | `eval/collections_test.exs` | R50 |
 | SQ03-T33 | Ordered pairs, equal keys, negative counts, wrong types and a failing mapper. | `eval/collections_test.exs` | R51 |
+| SQ03-T34 | Check empty input, accumulator order, invalid callback returns, failures and improper tails. | `eval/collections_test.exs` | R52 |
+| SQ03-T35 | Sort map outputs and distinguish the second and third fields of a triple. | `eval/collections_test.exs` | R53 |
 
 ## Sources
 

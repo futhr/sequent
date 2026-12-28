@@ -88,6 +88,28 @@ Each price and count is non-negative. Their product is non-negative, and so is
 the sum. Properties that relate elements to one another, such as sorted order
 or uniqueness, may need a law or an `@ensures` on a recursive helper.
 
+## Check the shape of the collection
+
+For a known list of up to four entries, Sequent can follow both the
+output and the accumulator through `Enum.map_reduce/3`. The entries
+themselves can still be unknown. For example, the difference between
+the second reading and the first is always 2 here.
+
+```elixir
+law differences(n :: integer()) do
+  Enum.map_reduce([n, n + 2], 0, fn value, last ->
+    {value - last, value}
+  end) == {[n, 2], n + 2}
+end
+```
+
+With a plain map of two known integer or binary keys, the same claim
+must hold in both traversal orders. If the order matters, sort by the
+key before computing differences. Sequent can follow `Enum.sort/1` and
+`Enum.sort_by/2` on lists of up to two entries. A larger list can
+still be checked by the usual library models, which may lose the
+relationship between individual entries.
+
 ## Model a function Sequent cannot read
 
 Suppose `Tariff.price/1` is written in C. Sequent can read the summation in

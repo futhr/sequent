@@ -4,12 +4,17 @@ defmodule Sequent.Eval.Collections do
 
   Reading each callback keeps relationships between entries. For example,
   mapping two values to the same key makes the second value visible in
-  the resulting map. For a map input we consider both traversal orders.
-  Unsupported shapes go back to the ordinary call evaluator.
+  the resulting map. With `Enum.map_reduce/3`, each entry sees the
+  accumulator returned by the preceding call.
+
+  We follow up to four entries in a list and both traversal orders of a
+  two-entry plain map. Sorting is limited to two entries. Larger inputs
+  go back to the ordinary call evaluator.
   """
 
   alias Sequent.Eval
   alias Sequent.Eval.Call
+  alias Sequent.Eval.Pattern
   alias Sequent.Primitives.Maps
   alias Sequent.State
   alias Sequent.Term
@@ -23,21 +28,47 @@ defmodule Sequent.Eval.Collections do
     {Map, :new},
     {MapSet, :new}
   ]
-  @operations @transforms ++ [{Enum, :take}, {MapSet, :member?}]
+  @operations Enum.map(@transforms, fn {mod, name} -> {mod, name, 2} end) ++
+                [
+                  {Enum, :take, 2},
+                  {MapSet, :member?, 2},
+                  {Enum, :sort, 1},
+                  {Enum, :map_reduce, 3},
+                  {Map, :new, 1}
+                ]
   @max_items 4
 
   @doc "Reads an operation when all of its entries are available."
   @spec call(State.t(), Sequent.Program.function_id(), [Value.t()]) :: Eval.result() | :no
   def call(%{settings: %{equations: false}}, _, _), do: :no
 
-  def call(state, {_, mod, name, 2} = id, [%Value{known: {:either, test, left, right}}, arg])
-      when {mod, name} in @operations do
-    State.branch(
-      State.step(state),
-      test,
-      &Call.named(&1, id, [left, arg]),
-      &Call.named(&1, id, [right, arg])
-    )
+  def call(state, {_, mod, name, arity} = id, [%Value{known: {:either, test, left, right}} | args])
+      when {mod, name, arity} in @operations do
+    result =
+      State.branch(
+        State.step(state),
+        test,
+        &Call.named(&1, id, [left | args]),
+        &Call.named(&1, id, [right | args])
+      )
+
+    if name == :map_reduce, do: join_pair(result), else: result
+  end
+
+  def call(state, {_, Enum, :map_reduce, 3}, [collection, initial, fun]) do
+    if callback?(fun, 2) and Eval.pure_function?(state, fun),
+      do: join_pair(walk(state, {Enum, :map_reduce}, collection, {initial, fun})),
+      else: :no
+  end
+
+  def call(state, {_, Enum, :sort, 1}, [list]) do
+    case items(list, 2) do
+      entries when is_list(entries) ->
+        finish(State.step(state), {Enum, :sort_by}, entries, entries)
+
+      _ ->
+        :no
+    end
   end
 
   def call(state, {_, Enum, :take, 2}, [list, count]) do
@@ -48,20 +79,20 @@ defmodule Sequent.Eval.Collections do
   end
 
   def call(state, {_, mod, name, 2}, [collection, fun]) when {mod, name} in @transforms do
-    if unary?(fun) and Eval.pure_function?(state, fun),
+    if callback?(fun, 1) and Eval.pure_function?(state, fun),
       do: walk(state, {mod, name}, collection, fun),
       else: :no
   end
 
   def call(_, _, _), do: :no
 
-  defp unary?(%Value{known: {:function, {:capture, {_, _, _, 1}}}}), do: true
+  defp callback?(%Value{known: {:function, {:capture, {_, _, _, arity}}}}, arity), do: true
 
-  defp unary?(%Value{known: {:function, {:fn, clauses, _, _}}}) do
-    match?([{_, [_], _, _} | _], Eval.arrows(clauses))
+  defp callback?(%Value{known: {:function, {:fn, clauses, _, _}}}, arity) do
+    match?([{_, args, _, _} | _] when length(args) == arity, Eval.arrows(clauses))
   end
 
-  defp unary?(_), do: false
+  defp callback?(_, _), do: false
 
   defp walk(state, op, %Value{known: {:map, fields}} = map, fun)
        when map_size(fields) <= 2 and not is_map_key(fields, :__struct__) do
@@ -92,12 +123,17 @@ defmodule Sequent.Eval.Collections do
 
   defp orders(state, op, [left, right], fun) do
     {order, state} = State.fresh(state, :Bool)
+
     State.branch(state, order, &run(&1, op, [left, right], fun), &run(&1, op, [right, left], fun))
   end
 
   defp orders(state, op, items, fun), do: run(state, op, items, fun)
 
   defp run(state, {Enum, :all?}, items, fun), do: every(state, items, fun)
+
+  defp run(state, {Enum, :map_reduce}, items, {initial, fun}) do
+    map_reduce(state, items, fun, initial, [])
+  end
 
   defp run(state, {Enum, :sum_by}, items, fun) do
     Enum.reduce_while(items, State.literal(state, 0), fn item, {total, state} ->
@@ -117,6 +153,35 @@ defmodule Sequent.Eval.Collections do
 
     finish(state, op, items, values)
   end
+
+  defp map_reduce(%State{raised: true} = state, _, _, _, _), do: {State.nothing(), state}
+
+  defp map_reduce(state, [], _, acc, reversed) do
+    {list, state} = State.list(state, Enum.reverse(reversed))
+    State.tuple(state, [list, acc])
+  end
+
+  defp map_reduce(state, [item | rest], fun, acc, reversed) do
+    {pair, state} = join_pair(Call.value(State.step(state), fun, [item, acc]))
+    {fits, {entry, next}} = Pattern.pair(pair)
+    {entry, state} = join_pair({entry, state})
+    state = State.raise_if(state, Term.negate(fits), {:raises, {Enum, :map_reduce, 3}})
+    map_reduce(state, rest, fun, next, [entry | reversed])
+  end
+
+  # Keep the list and the accumulator under the same choice. Otherwise
+  # destructuring the result discards the known shape of both lists.
+  defp join_pair({%Value{known: {:either, test, left, right}}, state} = result) do
+    with {:tuple, [a, b]} <- left.known, {:tuple, [x, y]} <- right.known do
+      {head, state} = State.choose(state, test, a, x)
+      {tail, state} = State.choose(state, test, b, y)
+      State.tuple(state, [head, tail])
+    else
+      _ -> result
+    end
+  end
+
+  defp join_pair(result), do: result
 
   defp every(state, [], _), do: State.literal(state, true)
 
@@ -142,14 +207,21 @@ defmodule Sequent.Eval.Collections do
     Call.named(state, {state.side, module, name, arity}, [list])
   end
 
-  defp in_order(state, %Value{known: {:tuple, [x, a]}}, %Value{known: {:tuple, [y, b]}}) do
-    {tie, state} = ordered(state, a, b)
+  defp in_order(state, %Value{known: {:tuple, xs}}, %Value{known: {:tuple, ys}})
+       when length(xs) == length(ys) and length(xs) in [2, 3] do
+    compare_fields(state, xs, ys)
+  end
+
+  defp in_order(state, x, y), do: ordered(state, x, y)
+
+  defp compare_fields(state, [x], [y]), do: ordered(state, x, y)
+
+  defp compare_fields(state, [x | xs], [y | ys]) do
+    {tie, state} = compare_fields(state, xs, ys)
     {before, state} = ordered(state, x, y)
     {reverse, state} = ordered(state, y, x)
     {Term.all([before, Term.any([Term.negate(reverse), tie])]), state}
   end
-
-  defp in_order(state, x, y), do: ordered(state, x, y)
 
   defp ordered(state, x, y) do
     {ok, state} = Call.named(state, {state.side, :erlang, :"=<", 2}, [x, y])

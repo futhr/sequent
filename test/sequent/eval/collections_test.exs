@@ -11,6 +11,90 @@ defmodule Sequent.Eval.CollectionsTest do
   defmodule Batches do
     use Sequent, check: :contracts
 
+    defp labels(n) do
+      {pairs, _} = Enum.map_reduce([:tag], n, fn
+        key, 0 -> {{key, :zero}, 1}
+        _, x -> {{:rest, :other}, x}
+      end)
+      Map.new(pairs)
+    end
+
+    law classified(n :: integer()) do
+      labels(n) == if(n == 0, do: %{tag: :zero}, else: %{rest: :other})
+    end
+
+    law unconditional(n :: integer()) do
+      labels(n) == %{rest: :other}
+    end
+
+    law mixed_pair(n :: integer()) do
+      labels(n) == if(n == 0, do: %{tag: :zero}, else: %{tag: :other})
+    end
+
+    law unequal_sizes(n :: integer()) do
+      Enum.sort([{0,n,n},{1,n}]) == [{0,n,n},{1,n}]
+    end
+
+    law hidden_branch(n :: integer()) do
+      Enum.map_reduce([n], n, fn
+        0, _ -> {1,2,3}
+        _, x -> {x,x}
+      end)
+      true
+    end
+
+    law compare_key(n :: integer()) do
+      Enum.sort_by([1,0], &{n, n, &1}) == [0,1]
+    end
+
+    law difference(n :: integer()) do
+      Enum.map_reduce([n, n+2], 1, fn x, a -> {x-a,a+x} end) == {[n-1,1],2*n+3}
+    end
+
+    law sum_by_key(n :: integer()) do
+      {keys, sum} = Enum.map_reduce(%{1 => n, 2 => n+1}, 0, fn {key,v}, a -> {key,a+v} end)
+      Enum.sort(keys) == [1,2] and sum == 2*n+1
+    end
+
+    law rearrange(n :: integer()) do
+      entries = Enum.sort([{0,n,3},{0,n,1}])
+      {pairs, count} = Enum.map_reduce(entries, 0, fn
+        {_,x,y}, 0 -> {{:head,x+y},1}
+        {_,x,y}, i -> {{:tail,x-y},i+1}
+      end)
+      count == 2 and Map.new(pairs) == %{head: n+1, tail: n-3}
+    end
+
+    law by_value(n :: integer()) do
+      Enum.sort([{1,n,0},{1,n+1,-1}]) == [{1,n,0},{1,n+1,-1}]
+    end
+
+    law empty(n :: integer()) do
+      Enum.map_reduce([], n, fn x, a -> {div(1,x),a} end) == {[],n}
+    end
+
+    law stale_accumulator(n :: integer()) do
+      Enum.map_reduce([n,n+2], 1, fn x, a -> {x-a,a+x} end) == {[n-1,n+1],2*n+3}
+    end
+
+    law dropped_result(n :: integer()) do
+      Enum.map_reduce([n,n+1], 0, fn x, a -> if x == n, do: {x,a+1}, else: :bad end)
+      true
+    end
+
+    law fails_late(n :: integer()) do
+      Enum.map_reduce([n,n-1], 2, fn x, a -> {x,div(a,x)} end)
+      true
+    end
+
+    law wrong_order(n :: integer()) do
+      Enum.sort([{0,n,3},{0,n,1}]) == [{0,n,3},{0,n,1}]
+    end
+
+    law invalid_list(n :: integer()) do
+      Enum.map_reduce([1 | n], n, &{&1,&2}) == {[1],n}
+    end
+
     law total(n :: integer()) do
       entries = Enum.map(%{1 => n, 2 => n+1}, fn {key, value} -> {key, value-key} end)
       Enum.sum_by(entries, &elem(&1,1)) == 2*(n-1)
@@ -92,14 +176,23 @@ defmodule Sequent.Eval.CollectionsTest do
   end
   """
 
-  @false_laws ~w(first missing failing_key bad_count order bad_pair improper short wrong_arity unstable backwards)a
+  @false_laws ~w(
+    first missing failing_key bad_count order bad_pair improper short wrong_arity
+    unstable backwards stale_accumulator dropped_result fails_late wrong_order
+    invalid_list unconditional mixed_pair unequal_sizes hidden_branch
+  )a
+  @true_laws ~w(
+    total behind last tied second_key suffix member difference sum_by_key rearrange
+    by_value empty classified compare_key
+  )a
 
-  test "SQ03-R50 and SQ03-R51 keep each entry and every possible length" do
+  test "SQ03-R50 to SQ03-R53 preserve traversal order and callback results" do
     answers = check(0)
+    assert Map.keys(answers) |> Enum.sort() == Enum.sort(@true_laws ++ @false_laws)
 
-    for name <- ~w(total behind last tied second_key suffix member)a do
-      assert %{verdict: :proved, assumptions: []} = Map.fetch!(answers, name),
-             inspect({name, answers[name].verdict})
+    for name <- @true_laws do
+      answer = Map.fetch!(answers, name)
+      assert match?(%{verdict: :proved, assumptions: []}, answer), inspect({name, answer.verdict})
     end
 
     for name <- @false_laws do
