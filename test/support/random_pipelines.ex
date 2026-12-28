@@ -51,7 +51,7 @@ defmodule Sequent.Test.RandomPipelines do
   end
 
   defp step({:list, :int} = same) do
-    case uniform(16) do
+    case uniform(18) do
       1 -> {same, "Enum.map(#{mapper()})"}
       2 -> {same, "Enum.map(#{mapper()})"}
       3 -> {same, "Enum.filter(#{test()})"}
@@ -68,6 +68,8 @@ defmodule Sequent.Test.RandomPipelines do
       14 -> {{:list, :pair}, "Enum.map(&{&1, #{value()}})"}
       15 -> {{:list, :pair}, "Enum.with_index(#{pick(["", "1", "-1", "y"])})"}
       16 -> {{:list, {:list, :int}}, "Enum.chunk_every(#{pick([1, 2, 3, 2, "y"])})"}
+      17 -> {same, "then(fn _ -> Enum.take([y, y + 1, -y], y) end)"}
+      18 -> {same, "then(fn _ -> Enum.sort_by([y, -y], &{abs(&1), &1}) end)"}
     end
   end
 

@@ -20,6 +20,7 @@ defmodule Sequent.Eval.Call do
   alias Sequent.Calls
   alias Sequent.Contract
   alias Sequent.Eval
+  alias Sequent.Eval.Collections
   alias Sequent.Eval.ConstantFolding
   alias Sequent.Eval.Handed
   alias Sequent.Identity
@@ -161,7 +162,8 @@ defmodule Sequent.Eval.Call do
   defp call(state, function, arguments), do: dispatch(state, function, arguments)
 
   defp dispatch(state, function, arguments) do
-    with :no <- longhand(state, function, arguments),
+    with :no <- Collections.call(state, function, arguments),
+         :no <- longhand(state, function, arguments),
          :no <- assumed(state, function, arguments),
          :no <- ConstantFolding.call(state, function, arguments),
          :no <- equation(state, function, arguments),

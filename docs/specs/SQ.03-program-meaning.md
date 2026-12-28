@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   tags: ["semantics", "purity", "primitives", "open-world"]
   depends_on: ["SQ.01", "SQ.02", "R.03", "R.09"]
 ---
@@ -248,6 +248,23 @@ Some functions touch nothing, and still no two of their results are equal. Since
 The first of these was found by comparing what is read with what is run, for the whole library. Before, Sequent proved that a function returns `:ok` which in
 fact compared two expressions and returned `:error`.
 
+### Short collections with symbolic elements
+
+- **SQ03-R50** In a proof, preserve the elements of a known proper list
+  with at most four entries when reading `Enum.map/2`, `Enum.all?/2`,
+  `Enum.sum_by/2`, `Map.new/2` and `MapSet.new/2`. For a plain map with
+  at most two known keys consider both enumeration orders. Use only a
+  known, pure, unary callback. Respect short-circuiting, callback failures
+  and duplicate key replacement. If an entry, callback or collection shape
+  cannot be read, use the ordinary evaluator.
+- **SQ03-R51** For a proper list of at most two elements, `Enum.sort_by/2`
+  with a pure unary key function must keep the original order of ties.
+  Evaluate each key once. A comparison of pairs compares the second
+  component only on a tie. For up to four known elements, `Enum.take/2`
+  takes a prefix or, for a negative count, a suffix in the original order.
+  Keep all possible lengths for a symbolic integer. A non-integer count
+  cannot give a normal result. Decline the expansion on budget exhaustion.
+
 ## Always unknown in 0.1
 
 Floats and `/`, processes, time, randomness, module or function names that are only known at run time,
@@ -311,6 +328,8 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T29 | Compare an improper append with explicit cells without sampling. Keep the proper and empty-prefix twins. Count optimiser-dependent false proofs as failures. | `eval/append_test.exs` | R49 |
 | SQ03-T30 | Start a fold with the first element. Compare calls, failures and empty inputs with the library. Keep an absorbing value and catch a reducer that loses it. | `models_test.exs` `eval/reduce_test.exs` | R18 R19 |
 | SQ03-T31 | Compare masks with the VM on negative and large integers. Reject a signed remainder for odd negatives and an absorbing mask on a float. | `eval/masks_test.exs` | R18 R19 |
+| SQ03-T32 | Preserve fixed entries, check both map orders, a hidden raise and duplicate keys. | `eval/collections_test.exs` | R50 |
+| SQ03-T33 | Ordered pairs, equal keys, negative counts, wrong types and a failing mapper. | `eval/collections_test.exs` | R51 |
 
 ## Sources
 
