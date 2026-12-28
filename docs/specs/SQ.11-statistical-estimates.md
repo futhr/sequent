@@ -36,12 +36,16 @@ failures, the input distribution, the fingerprint of the system and the date.
   and what a lost run means.
 - **SQ11-R4** One run uses one fresh, independent input. Repeating a prompt adds nothing.
 - **SQ11-R5** A lost run is a failure by default.
-- **SQ11-R6** Several claims together share one error level, split between them.
+- **SQ11-R6** Split the family error level equally across the claims,
+  including repeat attempts. For a plan that can conclude in either
+  direction, split each share equally again. Register the number of claims
+  and directions before sampling. A one-sided plan can only report
+  `met` or `undecided`.
 
 ## The rule for stopping
 
 The default may be checked after every run without raising the error rate. With `n` runs and `k`
-failures, target rate `p` and error level `a`:
+failures, target rate `0 < p < 1` and error share `a` for one direction, use
 
 ```text
 E = sum over j of  w[j] * r[j]^k * ((1 - r[j]*p) / (1 - p))^(n - k)
@@ -50,11 +54,20 @@ met when E >= 1/a
 ```
 
 - **SQ11-R7** It is computed with whole numbers, so every machine gives the same answer.
-- **SQ11-R8** `missed` uses the same formula with rates above the target. Otherwise the result is
-  `undecided`.
-- **SQ11-R9** A plan with a fixed number of runs is offered as an option. The number is recorded first.
+- **SQ11-R8** For `missed` use the same weights and likelihood ratios
+  with alternative rates `q = p / (p + r * (1 - p))`. The two factors
+  become `q / p` and `(1 - q) / (1 - p)`. Stop at the first crossing.
+  Return `undecided` if neither direction crosses or if the sample
+  violates the plan.
+- **SQ11-R9** For a fixed plan, compare the exact binomial lower or upper
+  tail under `p` with that direction’s share once, at the registered
+  sample size. An earlier look gives no verdict.
 
-Clean runs needed at 95%: 36 for "under 10%", 371 for "under 1%", 3,724 for "under 0.1%".
+For a single one-sided claim at 95%, the sequential rule needs 36 clean
+runs for “under 10%”, 371 for “under 1%” and 3,724 for “under 0.1%”.
+Allowing either conclusion increases those counts to 43, 453 and 4,547.
+These are first crossings on an error-free sequence, not sample sizes
+that guarantee a decision.
 
 This rule was built for this project from standard results, and nobody has reviewed it. A
 statistician reviews it before any release. That is part of the exit test of M9.
@@ -92,8 +105,10 @@ statistician reviews it before any release. That is part of the exit test of M9.
 | SQ11-T5 | A removed or edited ledger entry is detected; an old fingerprint, an ended estimate and an earlier attempt | not built, M9 | R10 R11 R12 R13 |
 | SQ11-T6 | Replay a labelled sample with retries, abstentions and lost requests. Change one threshold and require a new claim | not built, M9 | R14 |
 | SQ11-T7 | Check exact counts on a labelled sample. Reject a retried ID, a changed policy and an empty sample. | `providers_test.exs` | R15 |
+| SQ11-T8 | Count first crossings exactly over 200 looks. Unsplit directions and early fixed tests exceed 5%. Check both clean-run thresholds. | `stopping_test.exs` | R6 R7 R8 R9 |
 
 ## Sources
 
+- [R.28](../research/R.28-two-directions.md)
 - [R.05](../research/R.05-llm-assistance-and-statistics.md)
 - [R.22](../research/R.22-verification-for-elixir-agents.md#where-jev-fits)

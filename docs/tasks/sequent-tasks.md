@@ -10,7 +10,7 @@ A box is ticked when the work is done and its tests pass, not before.
 | # | Milestone | What a user gets | Status |
 |---|-----------|------------------|--------|
 | E | Evaluation | Evidence that this can work | Done |
-| M0 | Foundation | A repository that checks itself | CI matrix running |
+| M0 | Foundation | A repository that checks itself | CI passed on the published base |
 | M1 | Trustworthy reading | A report: never raises, keeps its `@spec` | Works. One number of its exit test is just missed |
 | M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
 | M3 | Contracts, laws and induction | Claims about money, permissions, state | Done |
@@ -237,7 +237,9 @@ causes `proved`.
 
 - [x] Measure incorrect approvals, refusals and unavailable replies under a fixed
       decision policy. Reject mixed model, dataset or policy revisions.
-- [ ] Implement the stopping rule and ledger. Test coverage under repeated
-      looks and across multiple claims. Obtain independent statistical review.
+- [x] [Count first crossings](../research/R.28-two-directions.md) for a
+      fixed plan, repeated looks, two directions and four claims.
+- [ ] Implement the statistical API and ledger. Check further rates and
+      horizons and obtain independent statistical review.
 
 **Exit test:** a statistician approved the rule, and simulations hold the promised error rate.

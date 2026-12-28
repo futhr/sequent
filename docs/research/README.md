@@ -36,6 +36,7 @@ decision is changed by a new note, not by editing an old one.
 | [R.25](R.25-a-fold-without-a-rewrite.md) | Does a proof need a hand-written recursive loop? | Both tools proved this fold. Sequent now handles the first step of `Enum.reduce/2`. |
 | [R.26](R.26-custom-proof-tactics.md) | How can a tactic strengthen a law safely? | Propose additional starting states and check every transition. |
 | [R.27](R.27-when-a-patch-changes-its-test.md) | What if a patch changes its own test? | Both tools proved the edited rule. The protected digest caught the edit. |
+| [R.28](R.28-two-directions.md) | What if an estimate can go either way? | Giving each direction 5% exceeded the total allowance. Split it before sampling. |
 
 Every number is marked as measured here, read in a source, or inferred. The code that the prototypes were
 tried on is not published, so those numbers cannot be repeated from here. The sets that anyone can rerun are in [SQ.12](../specs/SQ.12-benchmarks-and-conformance.md).
