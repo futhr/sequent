@@ -1,8 +1,11 @@
 name: Long checks
 
-# Started by hand, before a release or after a change to the evaluator or the gates. Nothing here runs on a schedule.
+# Also started by hand, before a release or after a change to the evaluator or the gates.
 on:
   workflow_dispatch:
+  schedule:
+    # Fridays, so that the results are in for the weekend.
+    - cron: "17 4 * * 5"
 
 permissions:
   contents: read
