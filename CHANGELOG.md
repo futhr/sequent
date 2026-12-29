@@ -64,6 +64,10 @@ and the kind of claim to check again.
   sources that only exist in the checkout.
 - Links to the overview, spec index and research index open the correct page in HexDocs.
 - The CI documentation build excludes test fixtures and their broken anchors.
+- `mix sequent --against REVISION` could list functions as edited that nobody
+  edited, when a macro makes their clauses from a map. An earlier revision now
+  compiles to the same code each time. The working tree is still compiled by
+  Mix, so a function of this kind can appear there.
 
 ### Changed
 

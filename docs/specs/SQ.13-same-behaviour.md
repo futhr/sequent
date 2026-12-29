@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-26"
-  updated: "2026-12-27"
+  updated: "2026-12-29"
   tags: ["equivalence", "refactoring", "diff"]
   depends_on: ["SQ.03", "SQ.06", "R.10", "R.14", "R.20"]
 ---
@@ -169,6 +169,13 @@ same_if    Card.normalize/1                                   lib/card.ex:91
   for which the engine sees a difference is run in both versions, like every other example.
 - **SQ13-R30** Functions, processes, references and regular expressions cannot be compared after a run: two of them are different even if they do the
   same. In a result they are left out, and everything around them is compared.
+- **SQ13-R31** The same commit always gives the same code. A macro can go through a map, and the VM orders the atoms in a map of up to 32
+  keys by when it first saw them. That depends on which file the compiler takes first, and on every name that stands before the map
+  somewhere. So before an earlier version is compiled, all names in its sources become atoms, in alphabetical order. Then the clauses
+  that a macro makes from such a map do not change because of an edit elsewhere. Three things are left. In a larger map, the order also
+  depends on how many names there are, so an edit that adds one can change it. A name that a macro puts together while it runs is not
+  known before. And the working tree is compiled by Mix as usual (SQ13-R1), where the order is left to chance. In these cases a
+  function can be listed as edited although nobody edited it.
 
 ## Limits
 
@@ -207,6 +214,7 @@ same_if    Card.normalize/1                                   lib/card.ex:91
 | SQ13-T19 | 30 harmless rewrites of list code, 6 that collect something, 9 harmful ones, with and without runs | `against/loops_test.exs` | R28 R29 |
 | SQ13-T20 | Random edits of random pipelines, compared without a run and then run | `generated_test.exs` `bench/generated.exs` | R19 R27 R28 R29 |
 | SQ13-T21 | Results with an expression in them, that differ only there, and that differ elsewhere too | `new_things_test.exs` | R30 |
+| SQ13-T22 | Clauses that are made from a map with atoms as keys, and an edit that names these atoms in the opposite order: only the edited function is listed | `revision_test.exs` | R31 |
 
 ## Sources
 

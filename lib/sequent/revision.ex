@@ -7,6 +7,8 @@ defmodule Sequent.Revision do
   version uses the ones that the project uses now. Nothing is downloaded.
 
   Compiling an earlier version runs its macros and its configuration, exactly as `mix compile` would on that commit.
+  Before that, the names in its sources become atoms in a fixed order. So the same commit always gives the same code, also
+  where a macro goes through a map.
 
   Only the compiled modules are kept, for the five versions that were used last.
   """
@@ -102,7 +104,7 @@ defmodule Sequent.Revision do
 
   # The compiled code depends on all of these. The last part changes when Sequent stores something else.
   defp name(project, commit),
-    do: Enum.join([commit, System.version(), System.otp_release(), project.env, "1"], "-")
+    do: Enum.join([commit, System.version(), System.otp_release(), project.env, "2"], "-")
 
   # -- Packages ----------------------------------------------------------------------------------
 
@@ -197,7 +199,7 @@ defmodule Sequent.Revision do
            :ok <- write_files(project.root, commit, work),
            source = Path.join([work, "source", prefix]),
            :ok <- project_there(source, prefix),
-           :ok <- compile(project, source, Path.join(work, "build"), limit) do
+           :ok <- compile(project, source, work, limit) do
         keep(work, kept, moves(project, prefix, work))
       end
     after
@@ -224,7 +226,10 @@ defmodule Sequent.Revision do
          do: :ok
   end
 
-  defp compile(project, source, build, limit) do
+  defp compile(project, source, work, limit) do
+    build = Path.join(work, "build")
+    names = Path.join(work, "names")
+    File.write!(names, source |> names() |> :erlang.term_to_binary())
     lib = Path.join(build, "lib")
     File.mkdir_p!(lib)
 
@@ -240,14 +245,21 @@ defmodule Sequent.Revision do
       {"MIX_EXS", nil}
     ]
 
+    make_atoms =
+      "#{inspect(names)} |> File.read!() |> :erlang.binary_to_term() |> Enum.each(&String.to_atom/1)"
+
     arguments = [
+      "-e",
+      make_atoms,
+      "-S",
+      "mix",
       "compile",
       "--no-deps-check",
       "--no-protocol-consolidation",
       "--no-warnings-as-errors"
     ]
 
-    case Command.run(System.find_executable("mix"), arguments, limit,
+    case Command.run(System.find_executable("elixir"), arguments, limit,
            folder: source,
            environment: environment
          ) do
@@ -261,9 +273,51 @@ defmodule Sequent.Revision do
         {:error, {:compile, "It was stopped after #{div(limit, 1000)} seconds."}}
 
       {:error, {:start, reason}} ->
-        {:error, {:compile, "Mix could not be started: #{:file.format_error(reason)}."}}
+        {:error, {:compile, "Elixir could not be started: #{:file.format_error(reason)}."}}
     end
   end
+
+  # The VM orders the atoms in a small map by when it first saw them. Code that a macro makes from such a map has that order too. Files are
+  # compiled side by side, so without this two builds of one commit could differ, and any edit could change the order somewhere else.
+  # Here a name stays text, so the atoms are only made in the VM that compiles. See SQ13-R31.
+  defp names(source) do
+    source
+    |> Path.join("**/*.{ex,exs}")
+    |> Path.wildcard()
+    |> Task.async_stream(&names_in/1, timeout: :infinity, ordered: false)
+    |> Enum.flat_map(fn {:ok, names} -> names end)
+    |> Enum.uniq()
+    # Nothing longer can be an atom.
+    |> Enum.filter(&(String.valid?(&1) and length(String.to_charlist(&1)) <= 255))
+    |> Enum.sort()
+  end
+
+  # Runs in a process of its own, which collects the names. A file with a mistake in it gives those before the mistake.
+  defp names_in(file) do
+    encoder = fn name, _ ->
+      Process.put({:name, name}, true)
+      {:ok, name}
+    end
+
+    made =
+      case Code.string_to_quoted(File.read!(file),
+             static_atoms_encoder: encoder,
+             emit_warnings: false
+           ) do
+        {:ok, code} -> code |> Macro.prewalker() |> Enum.flat_map(&made_from/1)
+        {:error, _} -> []
+      end
+
+    for({{:name, name}, true} <- Process.get(), do: name) ++ made
+  end
+
+  # Modules, and the words in `~w(a b)a`.
+  defp made_from({:__aliases__, _, parts}) do
+    if Enum.all?(parts, &is_binary/1), do: [Enum.join(["Elixir" | parts], ".")], else: []
+  end
+
+  defp made_from({_, _, [{:<<>>, _, [text]}, ~c"a"]}) when is_binary(text), do: String.split(text)
+  defp made_from(_), do: []
 
   # What is not a link was compiled here, so it belongs to the project.
   defp keep(work, kept, moves) do

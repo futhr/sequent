@@ -1,6 +1,8 @@
 defmodule Sequent.RevisionTest do
   use ExUnit.Case, async: true
 
+  alias Sequent.Against.Changes
+  alias Sequent.Program
   alias Sequent.Reader
   alias Sequent.Revision
   alias Sequent.Test.Repository
@@ -87,6 +89,40 @@ defmodule Sequent.RevisionTest do
     assert {:{}, _, [^lib, file, text]} = value(binaries)
     assert file == String.to_charlist(Path.join(lib, "shop.ex"))
     assert text == "in #{lib}!"
+  end
+
+  # The VM orders the atoms in a map by when it first saw them. Here that is the only thing that the edit changes for `code/1`.
+  test "SQ13-R31 code that is made from a map does not look edited because of another edit", %{
+    tmp_dir: folder
+  } do
+    shop = fn first ->
+      """
+      defmodule Shop do
+        def first, do: #{first}
+
+        for {kind, code} <- %{Kind.Date => 5, kind_pear: 1, kind_fig: 2, kind_plum: 3, "kind of nut": 4} do
+          def code(unquote(kind)), do: unquote(code)
+        end
+      end
+      """
+    end
+
+    firsts = [
+      "[:kind_pear, :kind_fig, :kind_plum, :\"kind of nut\", Kind.Date]",
+      "[Kind.Date, :\"kind of nut\", :kind_plum, :kind_fig, :kind_pear]"
+    ]
+
+    [old, new] = for first <- firsts, do: %{"lib/shop.ex" => shop.(first)}
+    Repository.create(folder, [{"main", nil, old}, {"main", 1, new}])
+
+    [new, old] =
+      for revision <- ["HEAD", "HEAD~1"] do
+        {:ok, commit} = Revision.commit(folder, revision, false)
+        {:ok, binaries} = Revision.beams(Repository.project(folder), commit)
+        binaries
+      end
+
+    assert Changes.list(Program.new(new: new, old: old)).edited == [{Shop, :first, 0}]
   end
 
   test "five versions are kept, and nothing else in the folder is touched", %{tmp_dir: folder} do
