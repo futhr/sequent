@@ -101,13 +101,12 @@ A failed proof tactic alone counts as `open`. Report any wrong answer even
 if another run corrected it.
 
 The command compares recorded outcomes. It cannot verify the reviewer's
-independence or the truth of a submission. Both local release preparation
-and publication tag verification run this check. A dry run only previews
-the release.
+independence or the truth of a submission. Preparing and publishing a stable
+release both require this check.
 
 ## Prepare a release
 
-The maintainer decides when the [release criteria](docs/tasks/sequent-tasks.md#release-criteria)
+The maintainer decides when the [stable release criteria](docs/tasks/sequent-tasks.md#release-criteria)
 are met. Work from a clean checkout of `main` with the full tag history.
 Run `mix setup` once, then check the candidate.
 
@@ -124,9 +123,16 @@ three hours. It also runs every Friday, like CI.
 `mix hex.build --unpack --output tmp/package` and open `doc/index.html` to review the guides and
 Livebooks. The preview also runs as `mix release.dry_run`.
 
+Before the first stable release, use `mix release --dev --dry-run` to preview
+a development package. Run `mix release --dev` to prepare it. This changes
+`0.1.0-dev` to `0.1.0-dev.1`, then increments the last number on each run.
+The examples and notebooks pin that exact version. Developers can try it
+while the independent comparison is pending. Run the same package and CI
+checks for development builds.
+
 In this library, `mix release` prepares a **local** version commit and annotated
-tag. It asks for confirmation before writing. The first release drops `-dev`
-from the Mix version, dates the existing notes and pins the notebooks.
+tag. It asks for confirmation before writing. The first stable release drops the
+development suffix, dates the existing notes and pins the notebooks.
 After that, [GitOps](https://hexdocs.pm/git_ops/Mix.Tasks.GitOps.Release.html)
 uses Conventional Commits since the previous tag to update the changelog,
 `mix.exs`, the installation examples and the notebooks. Preview with
@@ -141,14 +147,14 @@ Run `mix release.check` again on the tagged commit before publishing.
 Before the first release, configure the GitHub environment `hex` with a
 `HEX_API_KEY` allowed to publish the package. Configure required reviewers there
 if publication needs approval. The [publish workflow](https://github.com/futhr/sequent/actions/workflows/publish.yml)
-runs when the maintainer pushes a version tag. It accepts a stable tag matching
-`mix.exs`, repeats the release checks and publishes the package and HexDocs
+runs when the maintainer pushes a version tag. It accepts a stable or numbered
+development tag matching `mix.exs`, repeats the release checks and publishes the package and HexDocs
 together. The API key is available only in the final step.
 
 After publication, check the [Hex package](https://hex.pm/packages/sequent),
 the [rendered guides](https://hexdocs.pm/sequent) and a notebook opened outside
 the checkout. Its setup cell installs the version that shipped with the notebook.
-Once the first release is live, replace the README's pre-release badge with
+Once the first stable release is live, replace the README's pre-release badge with
 the [Hex version badge](https://img.shields.io/hexpm/v/sequent.svg) linked to
 the package and point the docs badge at HexDocs.
 

@@ -1,6 +1,6 @@
 # Sequent
 
-[![Pre-release](https://img.shields.io/badge/pre--release-536479.svg)](#install-from-source)
+[![Pre-release](https://img.shields.io/badge/pre--release-536479.svg)](#installation)
 [![Docs](https://img.shields.io/badge/docs-68487f.svg)](guides/getting-started.md)
 [![CI](https://github.com/futhr/sequent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/futhr/sequent/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/futhr/sequent/branch/main/graph/badge.svg)](https://codecov.io/gh/futhr/sequent)
@@ -76,11 +76,11 @@ where an agent can raise an order limit only for approved jobs.
 
 ## Installation
 
-> **Pre-release** · [Install from source](#install-from-source) until the first Hex release.
-> See the [release criteria](docs/tasks/sequent-tasks.md#release-criteria).
+> **Pre-release** · Use this development build for evaluation. The independent
+> comparison required for a [stable release](docs/tasks/sequent-tasks.md#release-criteria) is pending.
 
 Use Elixir 1.18 or later and Erlang/OTP 27 or later on Linux or macOS.
-For a [published release](https://hex.pm/packages/sequent), add Sequent to `deps/0` in `mix.exs`.
+To install this version from [Hex](https://hex.pm/packages/sequent), add Sequent to `deps/0` in `mix.exs`.
 
 ```elixir
 {:sequent, "~> 0.1.0", runtime: false}
@@ -138,7 +138,7 @@ In a checkout, run `mix setup`, open a file from `notebooks/` and choose
 | [Who can get a refund?](notebooks/agent-decisions.livemd) | Check every decision an agent can return and spot a missing requirement. |
 | [Write a custom proof tactic](notebooks/custom-tactics.livemd) | Prove two implementations agree for every sequence of ticks and pauses. |
 
-For a development notebook opened outside the checkout, set `SEQUENT_PATH` to
+For an unpublished notebook opened outside the checkout, set `SEQUENT_PATH` to
 the checkout's absolute path before starting Livebook. A released notebook
 can install its matching Hex package and the pinned tools in the setup cell.
 

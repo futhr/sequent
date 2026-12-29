@@ -202,12 +202,18 @@ defmodule Sequent.MixProject do
     ]
   end
 
-  defp verify_release(args) do
-    unless args == ["v" <> @version] and Version.parse!(@version).pre == [] do
-      Mix.raise("Expected one stable release tag matching mix.exs (v#{@version}).")
+  defp verify_release(["v" <> @version]) do
+    case Version.parse!(@version) do
+      %Version{pre: [], build: nil} -> review_release([])
+      %Version{pre: ["dev", n], build: nil} when is_integer(n) and n > 0 -> :ok
+      _ -> invalid_release!()
     end
+  end
 
-    review_release([])
+  defp verify_release(_args), do: invalid_release!()
+
+  defp invalid_release! do
+    Mix.raise("Expected a stable or numbered dev tag matching mix.exs (v#{@version}).")
   end
 
   defp review_release([]) do

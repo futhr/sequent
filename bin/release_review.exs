@@ -37,7 +37,10 @@ defmodule Sequent.ReleaseReview do
 
     # The release commit changes this one value between review and publication.
     normalized =
-      String.replace(project, ~r/^  @version "\d+\.\d+\.\d+(?:-dev)?"$/m, "  @version",
+      String.replace(
+        project,
+        ~r/^  @version "\d+\.\d+\.\d+(?:-dev(?:\.[1-9]\d*)?)?"$/m,
+        "  @version",
         global: false
       )
 

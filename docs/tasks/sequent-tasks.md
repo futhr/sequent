@@ -15,7 +15,7 @@ A box is ticked when the work is done and its tests pass, not before.
 | M2 | Same behaviour as before | `mix sequent --against main` | Works. Missed its exit test |
 | M3 | Contracts, laws and induction | Claims about money, permissions, state | Done |
 | M4 | Daily use | Fast, cached, clear messages | Works. Too slow for its exit test, and people have not tried it |
-| M5 | Use on real projects, then 0.1 | The first release | Blocked pending comparative and field evidence |
+| M5 | Use on real projects, then 0.1 | The first stable release | Blocked pending comparative and field evidence |
 | M6 | Rules as data | Questions about policies and prices at run time | After 0.1 |
 | M7 | Coverage, Lean and receipts | Harder claims, results that others can check | After 0.1 |
 | M8 | Hints from a language model | Fewer unknowns | Offline ranking available. Hint generation pending |
@@ -184,11 +184,12 @@ ms. What is left are functions with hundreds of places that can go wrong. The wa
 - [x] [Guides](../../guides/getting-started.md) cover the first sweep, the first contract, unknowns and the limits of a proof.
 - [x] Seven [Livebooks](../../README.md#try-it-in-livebook) run against the checkout and ship with HexDocs.
 - [x] [Release tooling](../../CONTRIBUTING.md#prepare-a-release) prepares the Hex archive, version commit and local tag.
-- [ ] The maintainer publishes the first release after the exit test.
+- [ ] The maintainer publishes the first stable release after the exit test.
 
 ### Release criteria
 
-Release requires a demonstrated advantage on matched tasks, at least one
+Numbered development packages are for evaluation while this work continues.
+Stable release requires a demonstrated advantage on matched tasks, at least one
 real defect or unintended change that tests missed, and no open soundness
 issue. [R.22](../research/R.22-verification-for-elixir-agents.md) is a pilot.
 It supplies no independent release evidence.

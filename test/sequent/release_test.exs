@@ -172,7 +172,61 @@ defmodule Sequent.ReleaseTest do
     assert git(dir, ~w(status --porcelain)) == ""
   end
 
-  test "SQ01-R15 only a matching stable release tag can be published", %{tmp_dir: dir} do
+  test "SQ01-R15 reject unsupported versions even when the tag matches", %{tmp_dir: dir} do
+    for version <- ~w(0.1.0-dev 0.1.0-dev.0 0.1.0-dev.x 0.1.0-dev.1+build 0.1.0-rc.1 0.1.0+build) do
+      path = Path.join(dir, "mix.exs")
+
+      File.write!(
+        path,
+        String.replace(File.read!(path), ~r/@version "[^"]+"/, ~s(@version "#{version}"))
+      )
+
+      assert {error, 1} = verify(dir, "v" <> version)
+      assert error =~ "Expected"
+    end
+  end
+
+  test "SQ01-R19 a dev tag cannot authorize a stable release", %{tmp_dir: dir} do
+    head = git(dir, ~w(rev-parse HEAD))
+    assert {preview, 0} = release(dir, ["--dev", "--dry-run"])
+    assert preview =~ "v0.1.0-dev.1"
+    assert git(dir, ~w(rev-parse HEAD)) == head
+    assert git(dir, ~w(status --porcelain)) == ""
+    assert git(dir, ~w(tag --list)) == ""
+
+    for n <- [1, 2] do
+      version = "0.1.0-dev.#{n}"
+      tag = "v" <> version
+      assert {_, 0} = release(dir, ["--dev", "--yes"])
+      assert git(dir, ["cat-file", "-t", tag]) == "tag"
+      assert git(dir, ~w(status --porcelain)) == ""
+      assert git(dir, ~w(show HEAD:README.md)) =~ "Pre-release"
+      assert git(dir, ~w(show HEAD:notebooks/demo.livemd)) =~ ~s(version = "#{version}")
+
+      for path <- ["README.md", "guides/getting-started.md"] do
+        assert git(dir, ["show", "HEAD:#{path}"]) =~ ~s({:sequent, "#{version}", runtime: false})
+      end
+
+      assert {_, 0} = verify(dir, tag)
+      assert {_, 1} = verify(dir, "v0.1.0")
+      assert {_, 1} = verify(dir, "v0.1.0-dev.3")
+      assert {error, 1} = release(dir, ["--yes"])
+      assert error =~ "Release blocked"
+    end
+
+    record(dir, evidence(dir))
+    assert {_, 0} = release(dir, ["--yes"])
+    assert {_, 0} = verify(dir, "v0.1.0")
+    assert git(dir, ~w(show HEAD:README.md)) =~ ~s("~> 0.1.0")
+    refute git(dir, ~w(show HEAD:README.md)) =~ "Pre-release"
+    notes = git(dir, ~w(show HEAD:CHANGELOG.md))
+    assert notes =~ "v0.1.0-dev.1"
+    assert notes =~ "v0.1.0-dev.2"
+    assert notes =~ "The original notes."
+    assert {_, 1} = release(dir, ["--dev", "--yes"])
+  end
+
+  test "SQ01-R15 only a matching stable release tag can publish a stable version", %{tmp_dir: dir} do
     record(dir, evidence(dir))
     assert {_, 1} = verify(dir, "v0.1.0-dev")
     assert {_, 0} = release(dir, ["--initial", "--yes"])

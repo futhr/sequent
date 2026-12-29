@@ -125,7 +125,7 @@ that change and `open` right after it, and no other answer about `jason` differs
 
 The [initial comparison](../research/R.22-verification-for-elixir-agents.md)
 used examples chosen by the author. It cannot settle the release decision.
-Use the independent laws from the new laws set before the first release.
+Use the independent laws from the new laws set before the first stable release.
 Pair each with a faulty implementation or false claim. Freeze the expected
 answers and budgets before running either tool. Do not tune on this set.
 

@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-29"
   tags: ["scope", "verdicts", "claims"]
   depends_on: ["R.01", "R.06", "R.08", "R.09", "R.22"]
 ---
@@ -136,23 +136,29 @@ An `aborted` has one of these kinds. The first three belong to one claim, and th
   Run Dialyzer on the library even when CI sets `MIX_ENV=test`. Only the test suite should
   exercise the deliberately invalid typespecs in `test/support`.
 - **SQ01-R13** `mix release --dry-run` must preview a release without changing tracked files, commits
-  or tags. The first release preserves the existing changelog and drops the development suffix.
-  Later releases use GitOps and Conventional Commits. A release must start from a clean checkout
+  or tags. The first stable release preserves the existing changelog and drops the development suffix.
+  Later stable releases use GitOps and Conventional Commits. A release must start from a clean checkout
   and only create a local commit and an annotated `vVERSION` tag. The maintainer controls publication.
 - **SQ01-R14** Hex and HexDocs link to the project's source, issues and changelog. Source links
-  use `main` for development builds and the matching version tag for releases. HexDocs must
+  use `main` for unnumbered development builds and the matching version tag for releases. HexDocs must
   omit the `Sequent.Test` fixtures even when built with `MIX_ENV=test`.
-- **SQ01-R15** The publish workflow accepts only a version tag matching the stable Mix version.
+- **SQ01-R15** The publish workflow requires the exact `vVERSION` tag for a stable Mix version
+  or a numbered development release under SQ01-R19. Reject other suffixes and build metadata.
   Run the release checks before publishing the archive and docs. Only the publish step needs
   the Hex API key.
 - **SQ01-R16** The README badges for cvc5 and Ethos must show the versions that setup
   verifies and link to those releases.
 - **SQ01-R17** The Hex archive must include `usage-rules.md` at its root. HexDocs must
   publish the same file. The examples must run with the pinned tools.
-- **SQ01-R18** Local release creation and the publication tag check both require
+- **SQ01-R18** Stable release creation and the stable publication tag check both require
   the comparative review in [SQ.12](SQ.12-benchmarks-and-conformance.md#release-comparison).
   A missing, stale or unsuccessful review stops the release before a write.
   A dry run still previews the version without granting approval.
+- **SQ01-R19** Before the first stable release, `mix release --dev` changes `X.Y.Z-dev`
+  to `X.Y.Z-dev.1` and increments the positive number on subsequent development releases.
+  Keep the pre-release notice, pin installation examples and notebooks to the exact version,
+  date the release notes and preserve earlier entries. These builds allow testing before
+  the comparison is complete. They do not satisfy SQ01-R18. The usual release checks still run.
 
 ## Scope
 
@@ -331,10 +337,11 @@ The proposed `Sequent.Rules` entry point belongs to [SQ.14](SQ.14-rules-as-data.
 | SQ01-T11 | Check the coverage threshold, produce a Cobertura report and analyse the library with Dialyzer in CI | `package_test.exs` `ci.yml` | R12 |
 | SQ01-T12 | Preview a release, reject a dirty checkout and check the first release and a later patch in a temporary Git repository | `release_test.exs` | R13 |
 | SQ01-T13 | Check the Hex links, the source revision and which modules ExDoc includes | `package_test.exs` | R14 |
-| SQ01-T14 | Reject development versions and mismatched tags before the publication step | `release_test.exs` `publish.yml` | R15 |
+| SQ01-T14 | Reject unnumbered, unsupported and mismatched tags before the publication step | `release_test.exs` `publish.yml` | R15 |
 | SQ01-T15 | Compare the badges and release links with the pinned tool versions | `package_test.exs` | R16 |
 | SQ01-T16 | Check the packaged usage rules and run their examples | `package_test.exs` `guides_test.exs` | R17 |
-| SQ01-T17 | Refuse a missing or outdated comparison before tagging, including with automatic confirmation. Check it again before publication | `release_test.exs` | R18 |
+| SQ01-T17 | Refuse a missing or outdated comparison before stable tagging, including with automatic confirmation. Check it again before publication | `release_test.exs` | R18 |
+| SQ01-T18 | Preview and tag numbered development builds, check exact pins and require review for promotion to stable | `release_test.exs` | R13 R15 R18 R19 |
 
 ## Sources
 

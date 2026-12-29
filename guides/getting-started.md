@@ -28,7 +28,7 @@ For a published release, add this entry to `deps/0` in your project's `mix.exs`.
 {:sequent, "~> 0.1.0", runtime: false}
 ```
 
-Until the first release, put the checkout next to your project and use the local path instead.
+To test a checkout, put it next to your project and use the local path instead.
 
 ```elixir
 {:sequent, path: "../sequent", runtime: false}
