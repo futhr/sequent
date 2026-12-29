@@ -11,6 +11,7 @@ defmodule Sequent.Test.GeneratedPipelines do
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Sweep
+  alias Sequent.Test.Assumed
   alias Sequent.Test.RandomPipelines
   alias Sequent.Test.Versions
 
@@ -50,13 +51,13 @@ defmodule Sequent.Test.GeneratedPipelines do
             into: %{},
             do: {claim, example}
 
-      Enum.map(asked, &judged(&1, examples[&1.claim]))
+      Enum.map(asked, &judged({program, peer}, &1, examples[&1.claim]))
     after
       Peer.stop(peer)
     end
   end
 
-  defp judged(%{claim: {claim, {module, name, _}}} = answer, example) do
+  defp judged(where, %{claim: {claim, {module, name, _}}} = answer, example) do
     %{
       seed: seed(module),
       claim: claim,
@@ -65,7 +66,7 @@ defmodule Sequent.Test.GeneratedPipelines do
       kind: answer.kind,
       assumptions: answer.assumptions,
       example: example,
-      wrong: example != nil and says?(claim, answer) and not excused?(answer, example)
+      wrong: example != nil and says?(claim, answer) and not excused?(where, answer, example)
     }
   end
 
@@ -73,9 +74,13 @@ defmodule Sequent.Test.GeneratedPipelines do
   defp says?(_, answer), do: answer.verdict in [:proved, :proved_if, :proved_if_returns]
 
   # An answer can take for granted that some call returns.
-  defp excused?(answer, example) do
-    match?({:raised, _, _}, example.outcome) and
-      Enum.any?(answer.assumptions, &match?({:returns, _, _}, &1))
+  defp excused?({program, peer}, %{claim: {_, {module, name, _}}} = answer, example) do
+    call = {module, name, example.arguments}
+
+    Enum.any?(answer.assumptions, fn
+      {:returns, function, _} -> Assumed.raises?(program, peer, function, call)
+      _ -> false
+    end)
   end
 
   @doc "The code of the function to which a result belongs."

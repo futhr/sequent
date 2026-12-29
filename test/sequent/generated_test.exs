@@ -31,8 +31,10 @@ defmodule Sequent.GeneratedTest do
     assert exact > 0.95 * 12 * claims
   end
 
+  # In the last seed, two proofs take for granted that a function returns which raises. One law rescues that, and the other one ends
+  # before it calls the function.
   test "no law about random loops is proved that a run breaks" do
-    results = GeneratedLoops.run([2, 7, 8, 10, 20], 12)
+    results = GeneratedLoops.run([2, 7, 8, 10, 20, 1_798_551_428_221], 12)
 
     assert for(
              %{wrong: true} = result <- results,

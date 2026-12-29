@@ -15,9 +15,11 @@ defmodule Sequent.Test.GeneratedLoops do
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Sweep
+  alias Sequent.Test.Assumed
   alias Sequent.Test.Generated
   alias Sequent.Test.RandomCode
   alias Sequent.Test.Versions
+  alias Sequent.Twin
 
   @runs 300
 
@@ -45,7 +47,8 @@ defmodule Sequent.Test.GeneratedLoops do
       goals = Laws.goals(program, names)
       {:ok, %{answers: proved}} = Laws.run(program, goals, [runs: 0, peer: peer] ++ opts)
       {:ok, %{answers: tried}} = Laws.run(program, goals, [runs: @runs, peer: peer] ++ opts)
-      judged({program, peer}, Enum.zip(proved, tried), count)
+      bodies = for [goal | _] <- goals, into: %{}, do: {goal.claim, elem(goal.body, 2)}
+      judged({program, peer, bodies}, Enum.zip(proved, tried), count)
     end)
   end
 
@@ -117,9 +120,11 @@ defmodule Sequent.Test.GeneratedLoops do
   defp proved?(answer), do: answer.verdict in [:proved, :proved_if, :proved_if_returns]
 
   # An answer with an assumption says nothing if the assumption is wrong. Then a run breaks that one as well.
-  defp excused?(where, answer, trial) do
+  defp excused?({program, peer, bodies} = where, %{claim: {_, {module, _, _}}} = answer, trial) do
+    call = {Twin.of(program, module), bodies[answer.claim], trial.example.arguments}
+
     Enum.any?(answer.assumptions, fn
-      {:returns, _, _} -> not match?({:returned, _}, trial.example.outcome)
+      {:returns, function, _} -> Assumed.raises?(program, peer, function, call)
       {:spec, function} -> breaks_spec?(where, function)
       {:spec_for, function, _} -> breaks_spec?(where, function)
       _ -> false
@@ -127,7 +132,7 @@ defmodule Sequent.Test.GeneratedLoops do
   end
 
   # The specs of Erlang and Elixir are taken as true.
-  defp breaks_spec?({program, peer}, {module, name, arity}) do
+  defp breaks_spec?({program, peer, _}, {module, name, arity}) do
     functions = if module in program.versions.new, do: [{:new, module, name, arity}], else: []
     {:ok, answers} = Sweep.run(program, functions, runs: @runs, peer: peer)
     Enum.any?(answers, &match?(%{claim: {:keeps_spec, _}, verdict: :refuted}, &1))

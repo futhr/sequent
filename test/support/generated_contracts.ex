@@ -12,6 +12,7 @@ defmodule Sequent.Test.GeneratedContracts do
   alias Sequent.Peer
   alias Sequent.Program
   alias Sequent.Sweep
+  alias Sequent.Test.Assumed
   alias Sequent.Test.RandomCode
   alias Sequent.Test.Versions
 
@@ -47,7 +48,7 @@ defmodule Sequent.Test.GeneratedContracts do
       asked = answers(program, written, [runs: 0, peer: peer] ++ opts)
       tried = answers(program, written, [runs: @runs, peer: peer] ++ opts)
       strict = answers(program, checked, [runs: @runs, peer: peer] ++ opts)
-      for {key, answer} <- asked, do: judged(key, answer, tried, strict)
+      for {key, answer} <- asked, do: judged({program, peer}, {key, answer}, tried, strict)
     after
       Peer.stop(peer)
     end
@@ -63,7 +64,7 @@ defmodule Sequent.Test.GeneratedContracts do
   end
 
   # A broken condition shows in the version that throws. What is returned after it shows in the other one.
-  defp judged({seed, name, claim} = key, answer, tried, strict) do
+  defp judged(where, {{seed, name, claim} = key, answer}, tried, strict) do
     example =
       if claim == :never_raises,
         do: example(strict[key]) || example(tried[key]),
@@ -77,7 +78,8 @@ defmodule Sequent.Test.GeneratedContracts do
       assumptions: answer.assumptions,
       example: example,
       wrong:
-        example != nil and says?(claim, answer) and not excused?(seed, answer, example, tried)
+        example != nil and says?(claim, answer) and
+          not excused?(where, seed, answer, {example, tried})
     }
   end
 
@@ -88,9 +90,16 @@ defmodule Sequent.Test.GeneratedContracts do
   defp says?(_, answer), do: answer.verdict in [:proved, :proved_if, :proved_if_returns]
 
   # That a call returns is an assumption about what it does when it is allowed.
-  defp excused?(seed, answer, example, tried) do
+  defp excused?(
+         {program, peer},
+         seed,
+         %{claim: {_, {module, name, _}}} = answer,
+         {example, tried}
+       ) do
+    call = {module, name, example.arguments}
+
     Enum.any?(answer.assumptions, fn
-      {:returns, _, _} -> match?({:raised, :error, _}, example.outcome)
+      {:returns, function, _} -> Assumed.raises?(program, peer, function, call)
       {:spec, {_, name, _}} -> example(tried[{seed, name, :keeps_spec}]) != nil
       {:spec_for, {_, name, _}, _} -> example(tried[{seed, name, :keeps_spec}]) != nil
       _ -> false
