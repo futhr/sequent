@@ -2,6 +2,8 @@ defmodule Sequent.Termination do
   @moduledoc """
   Checks whether each function returns on all inputs allowed by its typespec.
 
+  To return is to give a value. A function that always ends, but raises for some input, does not return in this sense.
+
   A call that is not followed may run forever. An answer that rests on such a call says so. Here that is settled where it
   can be: a function returns if every call that it makes returns, and if the calls that it makes to itself get smaller by
   one of the measures in `Sequent.Termination.Measure`.

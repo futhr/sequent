@@ -76,7 +76,7 @@ defmodule Sequent.Answer do
   @typedoc """
   Something that an answer rests on:
 
-    * `{:returns, what, position}` - this call returns;
+    * `{:returns, what, position}` - this call gives a value: it ends, and does not raise;
     * `{:spec, function}` - this function keeps its `@spec`;
     * `{:spec_for, function, types}` - this function keeps its `@spec` for these types, see `Sequent.Types.Generic`;
     * `{:ensures, function}` - this function keeps its `@ensures`;

@@ -6,7 +6,7 @@ sequent:
   status: accepted
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-28"
+  updated: "2026-12-29"
   tags: ["soundness", "termination", "vacuity", "trust"]
   depends_on: ["SQ.03", "SQ.05", "R.01", "R.07"]
 ---
@@ -132,6 +132,11 @@ prototype, or a tool in [R.02](../research/R.02-prior-art-in-automatic-induction
   omitted from the conclusion. Never use a tactic's own statement of the
   alphabet, conclusion, assumptions, solver settings or proof status.
 
+- **SQ06-R28** "It returns" means that a call gives a value: it ends, and it does not raise, throw or exit. That is what a proof
+  takes for granted about a call that was not followed, and that is what has to be shown before the condition is dropped. A `rescue`
+  around the call changes nothing about this. If a function ends but raises, a law that rescues it is `proved_if` at best, and the answer
+  names the function. An answer whose condition is wrong says nothing.
+
 ## Trusted parts
 
 No proof covers these. If one of them is wrong, a `proved` can be wrong.
@@ -205,6 +210,7 @@ to break it, and what they find joins the set.
 | SQ06-T14 | 18 ways to hand on a function that breaks a `@requires`, and 11 twins that keep it; what library functions give to a function is compared with the real ones; random functions with conditions and their callers, without any runs | `handed_test.exs` `primitives/walks_test.exs` `generated_test.exs` | R7 R23 R24 R25 |
 | SQ06-T15 | A false base, a later raise or an omitted pair cannot be proved. The total twin must pass. | `prefix_test.exs` | R26 |
 | SQ06-T16 | Reject forged results and malformed steps. A missing transition, a raised call or an incorrect base stays unproved. | `tactic_test.exs` | R27 |
+| SQ06-T17 | 14 false laws that rescue, catch or drop what a function does that calls itself and raises, for each input or for one only: none is `proved`, and each one that a run breaks names a function that raises there. Three twins are proved. No function that raises is found to return | `rescued_test.exs` | R28 |
 
 ## Sources
 
