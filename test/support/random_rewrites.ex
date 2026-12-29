@@ -20,13 +20,30 @@ defmodule Sequent.Test.RandomRewrites do
 
   defp line("  def pipe_" <> _ = line) do
     [head, body] = String.split(line, "do: ", parts: 2)
-    [list | steps] = String.split(body, " |> ")
+    [list | steps] = steps(body)
     steps = if steps == [], do: steps, else: List.update_at(steps, place(steps), &other/1)
     steps = if uniform(2) == 1, do: mistake(steps), else: steps
     head <> "do: " <> Enum.join([list | steps], " |> ")
   end
 
   defp line(line), do: line
+
+  # A step can have a pipe of its own, inside of its brackets.
+  defp steps(body) do
+    body
+    |> String.split(" |> ")
+    |> Enum.chunk_while(
+      "",
+      fn part, open ->
+        step = if open == "", do: part, else: open <> " |> " <> part
+        if depth(step) == 0, do: {:cont, step, ""}, else: {:cont, step}
+      end,
+      fn "" -> {:cont, ""} end
+    )
+  end
+
+  defp depth(code), do: count_of(code, "(") - count_of(code, ")")
+  defp count_of(code, bracket), do: length(String.split(code, bracket)) - 1
 
   # Most steps have no other form here, so one that has is looked for.
   defp place(steps) do

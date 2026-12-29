@@ -6,6 +6,7 @@ defmodule Sequent.GeneratedTest do
   alias Sequent.Test.GeneratedLoops
   alias Sequent.Test.GeneratedPipelines
   alias Sequent.Test.GeneratedRewrites
+  alias Sequent.Test.RandomRewrites
 
   @moduletag :soundness
 
@@ -62,6 +63,18 @@ defmodule Sequent.GeneratedTest do
     assert length(results) == 240
     assert Enum.count(results, &(&1.example != nil)) > length(results) / 10
     assert Enum.count(results, &(&1.verdict == :proved)) > length(results) / 4
+  end
+
+  test "both versions of a random pipeline are code, also when a step has a pipe of its own" do
+    modules = for seed <- 1..200, do: RandomRewrites.modules(Example, seed, 20)
+
+    for module <- modules,
+        side <- [:old, :new],
+        do: assert({:ok, _} = Code.string_to_quoted(module[side]))
+
+    # Seen in this many modules, so the step is not left out to get there.
+    nested = "|> elem(0) end)"
+    assert Enum.count(modules, &(&1.old =~ nested and &1.new =~ nested)) > 100
   end
 
   test "no random edit is called harmless when a run shows a difference" do
