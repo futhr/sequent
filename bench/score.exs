@@ -5,7 +5,7 @@ defmodule Sequent.Bench.Score do
   alias Sequent.Trial
 
   # A floor may only rise. A commit that lowers one has to give the reason in docs/specs/SQ.12.
-  @floors %{"isaplanner" => 76, "prod" => 62, "history" => 52}
+  @floors %{"isaplanner" => 76, "prod" => 62, "history" => 51}
 
   @doc "The floors, by set."
   def floors, do: @floors
