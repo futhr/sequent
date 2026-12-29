@@ -1,9 +1,11 @@
 defmodule Sequent.Eval.ConstantFoldingTest do
   use ExUnit.Case, async: true
 
+  alias Sequent.Eval.Call
   alias Sequent.Eval.ConstantFolding
   alias Sequent.Program
   alias Sequent.State
+  alias Sequent.Test.Concrete
   alias Sequent.Value
 
   @moduletag :soundness
@@ -33,6 +35,28 @@ defmodule Sequent.Eval.ConstantFoldingTest do
 
     assert {value, %{raised: false, sites: []}} = fold(:erlang, :div, [3, 2])
     assert {:ok, 1} = Value.literal(value)
+  end
+
+  test "SQ03-R54 declines a private function, because the VM cannot reach it by its name" do
+    refute function_exported?(List, :do_insert_at, 3)
+    assert :no = fold(List, :do_insert_at, [[], 0, "a"])
+
+    assert {value, %{raised: false, sites: []}} = fold(List, :insert_at, [[], 0, "a"])
+    assert {:ok, ["a"]} = Value.literal(value)
+  end
+
+  test "SQ03-R54 reads the end of a list like the VM when only the rest is known" do
+    for name <- [:insert_at, :replace_at], at <- -3..3 do
+      real = apply(List, name, [[:x, 1], at, "a"])
+      state = State.new(Program.new(), repeatable: true)
+      {x, state} = Concrete.hidden(state, :x)
+      {[one, at, text], state} = Enum.map_reduce([1, at, "a"], state, &State.literal(&2, &1))
+      {list, state} = State.list(state, [x, one])
+      {result, state} = Call.read(state, {:new, List, name, 3}, [list, at, text])
+
+      assert {:known, {:ok, ^real}, []} = Concrete.run(state, result)
+      assert Concrete.wrong(state, result, {:ok, real}) == []
+    end
   end
 
   defp fold(module, name, terms) do

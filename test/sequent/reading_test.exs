@@ -27,8 +27,8 @@ defmodule Sequent.ReadingTest do
       wrong = for {function, %{verdict: {:wrong, _}} = one} <- compared, do: {function, one}
       assert wrong == []
 
-      # The comparison means something only if it would see a wrong result. For these two shares it does.
-      for {how, share} <- [model: 0.5, code: 0.3] do
+      # The comparison means something only if it would see a wrong result. For these shares it does.
+      for {how, share} <- [model: 0.5, code: 0.3, known: 0.3] do
         noticed =
           for {_, %{how: ^how, noticed?: noticed?}} when noticed? != nil <- compared, do: noticed?
 

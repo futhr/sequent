@@ -5,6 +5,9 @@ defmodule Sequent.Test.Reading do
   Each function that has no effects is called with random arguments that fit its `@spec`. Sequent reads the same call twice: by what it
   knows about the function, and by its code. It gets the arguments as unknown values. Then the real result is put in place of the
   unknown one. Nothing that was read may contradict it: not the result, not whether the call returns, and none of the facts.
+
+  A third time, its code is read with the arguments as they are. Then calls inside of the library get known values too, also those of
+  private functions.
   """
 
   alias Sequent.Answer
@@ -25,7 +28,7 @@ defmodule Sequent.Test.Reading do
   result would have been a contradiction. It is `nil` for a call that raised.
   """
   @type one :: %{
-          how: :model | :code,
+          how: :model | :code | :known,
           verdict: :exact | :open | {:wrong, [term()]},
           arguments: [term()],
           noticed?: boolean() | nil
@@ -53,7 +56,7 @@ defmodule Sequent.Test.Reading do
       {:ok, inputs} ->
         for {arguments, real} <- Enum.zip(inputs, Runner.each(inputs, &quietly(module, name, &1))),
             real != :limit,
-            how <- [:model, :code],
+            how <- [:model, :code, :known],
             do: one(program, function, arguments, real(real), how)
 
       _ ->
@@ -129,8 +132,8 @@ defmodule Sequent.Test.Reading do
   defp real({:raised, _, _}), do: :raise
 
   defp one(program, function, arguments, real, how) do
-    {values, state} =
-      Enum.map_reduce(arguments, State.new(program, repeatable: true), &Concrete.hidden(&2, &1))
+    given = if how == :known, do: &State.literal(&2, &1), else: &Concrete.hidden(&2, &1)
+    {values, state} = Enum.map_reduce(arguments, State.new(program, repeatable: true), given)
 
     {result, state} =
       if how == :model,

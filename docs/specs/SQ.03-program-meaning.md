@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: critical
   created: "2026-12-25"
-  updated: "2026-12-28"
+  updated: "2026-12-29"
   tags: ["semantics", "purity", "primitives", "open-world"]
   depends_on: ["SQ.01", "SQ.02", "R.03", "R.09"]
 ---
@@ -292,6 +292,13 @@ rewrite (SQ03-R36). A VM error counts as a failure of the call. If the evaluator
 call, it continues with the usual models and compiled clauses. It must keep that distinction
 when a work limit is reached.
 
+- **SQ03-R54** A call is folded only if the module exports the function. `apply/3` cannot reach a
+  private function (SQ03-R37), and the error that it gives says nothing about the function. While the
+  code of the library is read, its private functions are called with literals too. Such a call is
+  read from its clauses. Found by the generator: before, `List.insert_at([x], 1, "a")` was read as a
+  failure. The library promises that this function returns, and from the two together any claim
+  followed.
+
 ## How many primitives
 
 In the survey of [R.08](../research/R.08-where-it-helps.md), pure code used 783 different library
@@ -345,6 +352,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T33 | Ordered pairs, equal keys, negative counts, wrong types and a failing mapper. | `eval/collections_test.exs` | R51 |
 | SQ03-T34 | Check empty input, accumulator order, invalid callback returns, failures and improper tails. | `eval/collections_test.exs` | R52 |
 | SQ03-T35 | Sort map outputs and distinguish the second and third fields of a triple. | `eval/collections_test.exs` | R53 |
+| SQ03-T36 | A private function of the library is not folded, and a false law about `List.insert_at/3` with its true twin is asked without sampling. Every function of the library is read with known arguments and compared with the VM | `eval/constant_folding_test.exs` `laws_test.exs` `reading_test.exs` | R54 |
 
 ## Sources
 

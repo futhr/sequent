@@ -158,8 +158,15 @@ defmodule Sequent.Test.Concrete do
         do: {symbol, key}
   end
 
-  defp questions(history),
-    do: history |> Enum.map(fn {_, question} -> question end) |> Enum.reverse()
+  # The test's own world is asked one thing at a time. The library can also ask without an argument, or with several.
+  defp questions(history) do
+    history
+    |> Enum.map(fn
+      {_, question} -> question
+      call -> call
+    end)
+    |> Enum.reverse()
+  end
 
   defp open?(:open), do: true
   defp open?([head | tail]), do: open?(head) or open?(tail)

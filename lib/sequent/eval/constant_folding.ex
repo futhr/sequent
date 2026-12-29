@@ -5,6 +5,10 @@ defmodule Sequent.Eval.ConstantFolding do
   The module list limits which implementations can run. `Sequent.Library` checks
   the individual function and `Sequent.Runner` limits the work. Compiler rewrites
   can change the result of some arithmetic expressions, so those stay symbolic.
+
+  Only an exported function can be run by its name. While library code is read,
+  its private functions get known arguments as well, and those calls are read
+  from their clauses. See SQ03-R54.
   """
 
   alias Sequent.Eval
@@ -46,12 +50,13 @@ defmodule Sequent.Eval.ConstantFolding do
   Returns `:no` when the caller should continue with symbolic evaluation.
   """
   @spec call(State.t(), Program.function_id(), [Value.t()]) :: Eval.result() | :no
-  def call(state, {_, module, name, arity}, arguments) do
+  def call(state, {_, module, name, arity} = function, arguments) do
     with true <- module in @computed or {module, name, arity} == {String.Chars, :to_string, 1},
          {:ok, terms} <- Value.literals(arguments),
          :pure <- Library.purity({module, name, arity}),
          true <- Enum.all?(terms, &small?/1) and simple?(module, terms),
-         false <- Neutral.depends?({module, name, arity}, terms) do
+         false <- Neutral.depends?({module, name, arity}, terms),
+         false <- Program.absent?(state.program, function) do
       case Runner.run(fn -> apply(module, name, terms) end,
              reductions: 100_000,
              heap_words: 500_000

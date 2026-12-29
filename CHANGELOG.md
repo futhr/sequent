@@ -37,6 +37,11 @@ and the kind of claim to check again.
   the same timestamp. A check could then report `proved` or `same` for the
   previous code. Rerun affected checks with `--fresh`. It now recompiles
   the project, even after another Mix task compiled it in the same VM.
+- In `0.1.0-dev`, Sequent could prove any claim about code that reaches
+  a private function of the standard library with literal arguments, such as
+  `List.insert_at([x], 1, "a")`. It ran the private function by name and took
+  the VM's refusal for an error of the call. Recheck claims about code that
+  calls the standard library with `--fresh`.
 - In `0.1.0-dev`, `:maps.take/2` was read as always raising for a tuple as key.
   This also affects `Map.pop/3`, `Map.pop!/2` and `Map.pop_lazy/3`. Recheck
   claims about them with `--fresh`.

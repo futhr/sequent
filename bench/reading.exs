@@ -119,18 +119,18 @@ defmodule Sequent.Bench.Reading do
     wrong = for %{verdict: {:wrong, problems}} = one <- compared, do: {one, problems}
 
     for {one, problems} <- Enum.take(wrong, 40) do
-      IO.puts("wrong, by its #{one.how}: #{words(one.function)} for #{inspect(one.arguments)}")
+      IO.puts("wrong, #{by(one.how)}: #{words(one.function)} for #{inspect(one.arguments)}")
       IO.puts("  #{inspect(problems, limit: 20)}")
     end
 
     for function <- late, do: IO.puts("took too long: #{words(function)}")
 
-    for how <- [:model, :code] do
+    for how <- [:model, :code, :known] do
       own = for %{how: ^how} = one <- compared, do: one
       returned = for %{noticed?: noticed?} when noticed? != nil <- own, do: noticed?
 
       IO.puts(
-        "by its #{how}: #{length(own)} calls, #{share(own, &(&1.verdict == :exact))} known exactly. " <>
+        "#{by(how)}: #{length(own)} calls, #{share(own, &(&1.verdict == :exact))} known exactly. " <>
           "Another result would be noticed in #{share(returned, & &1)} of those that return."
       )
     end
@@ -138,6 +138,9 @@ defmodule Sequent.Bench.Reading do
     IO.puts("#{length(functions)} functions, #{length(wrong)} calls read wrongly")
     if wrong != [] or late != [], do: System.halt(1)
   end
+
+  defp by(:known), do: "by its code with known arguments"
+  defp by(how), do: "by its #{how}"
 
   defp words({_, module, name, arity}), do: "#{inspect(module)}.#{name}/#{arity}"
 
