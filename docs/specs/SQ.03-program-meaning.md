@@ -299,6 +299,14 @@ when a work limit is reached.
   failure. The library promises that this function returns, and from the two together any claim
   followed.
 
+### Positions in a tuple
+
+- **SQ03-R55** `:lists.keyfind/3` and `:lists.keymember/3` look at the position before they look at the
+  list. A position that is no integer or is below 1 is an error, also for an empty list. A position
+  beyond the end of a tuple is none, and that tuple does not match. The largest position that the VM
+  takes depends on its word size, so beyond 2^27 - 1 it is not known whether the call returns. With a
+  position that is accepted, the call fails only at the end of an improper list.
+
 ## How many primitives
 
 In the survey of [R.08](../research/R.08-where-it-helps.md), pure code used 783 different library
@@ -353,6 +361,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T34 | Check empty input, accumulator order, invalid callback returns, failures and improper tails. | `eval/collections_test.exs` | R52 |
 | SQ03-T35 | Sort map outputs and distinguish the second and third fields of a triple. | `eval/collections_test.exs` | R53 |
 | SQ03-T36 | A private function of the library is not folded, and a false law about `List.insert_at/3` with its true twin is asked without sampling. Every function of the library is read with known arguments and compared with the VM | `eval/constant_folding_test.exs` `laws_test.exs` `reading_test.exs` | R54 |
+| SQ03-T37 | Both functions against the VM: positions of every kind and size with empty, proper and improper lists | `primitives/lists_test.exs` `laws_test.exs` | R55 |
 
 ## Sources
 

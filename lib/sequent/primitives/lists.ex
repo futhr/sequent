@@ -21,6 +21,9 @@ defmodule Sequent.Primitives.Lists do
   # How many elements of an open list are looked at when membership is asked for.
   @looked_at 8
 
+  # The largest position in a tuple that every VM takes. It has to be a small integer, and with 32 bits this is the largest one.
+  @last_position 134_217_727
+
   @doc "What the function gives for these arguments, or `nil` when there is no model."
   @spec call(State.t(), mfa(), [Value.t()]) :: Eval.result() | nil
   def call(state, {:lists, name, arity}, arguments), do: erlang(state, name, arity, arguments)
@@ -506,10 +509,10 @@ defmodule Sequent.Primitives.Lists do
     {no, state} = State.literal(state, false)
     first? = match?({:literal, 1}, index.known)
 
-    # A proper list and a position in the tuples are all that is needed.
+    # The VM looks at the position before the list, so an empty list does not make up for a wrong one. See SQ03-R55.
+    {wrong, large} = position(index)
     {improper, state} = improper(state, list)
-    unsafe = if first?, do: improper, else: Term.negate(Value.is(:N, list))
-    fails = Term.all([unsafe, fails])
+    fails = Term.any([wrong, Term.all([Term.any([large, improper]), fails])])
 
     has_key =
       if first? do
@@ -529,6 +532,17 @@ defmodule Sequent.Primitives.Lists do
     state = State.fact(state, Term.any([fails, Value.same(found, no), hit]))
     state = State.fact(state, Term.any([Term.negate(Value.is(:N, list)), Value.same(found, no)]))
     {found, State.raise_if(state, fails, {:bad_argument, {:lists, :keyfind, 3}})}
+  end
+
+  # The conditions that a position is refused by every VM, and that it may be too large for some.
+  defp position(%Value{known: {:literal, index}}) when is_integer(index),
+    do: {index < 1, index > @last_position}
+
+  defp position(index) do
+    number = Term.field(:i, index.term)
+
+    {Term.any([Term.negate(Value.is(:I, index)), {:<, [number, 1]}]),
+     {:>, [number, @last_position]}}
   end
 
   @doc "`length/1`: a number that fits what is known about the first elements."

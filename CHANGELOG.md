@@ -42,6 +42,10 @@ and the kind of claim to check again.
   `List.insert_at([x], 1, "a")`. It ran the private function by name and took
   the VM's refusal for an error of the call. Recheck claims about code that
   calls the standard library with `--fresh`.
+- In `0.1.0-dev`, `List.keyfind/4`, `List.keymember?/3` and their `:lists`
+  forms were read as returning for an empty list and a position that the VM
+  refuses. Recheck claims with `--fresh` unless the position is a small
+  positive literal.
 - In `0.1.0-dev`, `:maps.take/2` was read as always raising for a tuple as key.
   This also affects `Map.pop/3`, `Map.pop!/2` and `Map.pop_lazy/3`. Recheck
   claims about them with `--fresh`.

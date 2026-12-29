@@ -210,6 +210,16 @@ defmodule Sequent.Test.Laws do
   def trap_keyfind(x, y),
     do: not is_number(x) or :lists.keyfind(x, 1, [{y, :found}]) === false or x === y
 
+  # The position is looked at before the list, so an empty list does not help.
+  def trap_key_position(x, y),
+    do: not is_integer(y) or same(fn -> :lists.keyfind(x, y, []) end, fn -> false end)
+
+  def sure_key_position(x, y),
+    do: y not in 1..9 or same(fn -> :lists.keyfind(x, y, []) end, fn -> false end)
+
+  # A tuple that is too short is no error.
+  def sure_key_beyond(x, _), do: is_boolean(:lists.keymember(x, 3, [{x, x}]))
+
   # Behind the last element, a private function of `List` is called with nothing but literals.
   def trap_insert_last(x, _), do: List.insert_at([x], 1, "a") === ["a", x]
   def sure_insert_last(x, _), do: List.insert_at([x], 1, "a") === [x, "a"]
