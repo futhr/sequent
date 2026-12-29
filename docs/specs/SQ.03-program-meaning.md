@@ -307,6 +307,15 @@ when a work limit is reached.
   takes depends on its word size, so beyond 2^27 - 1 it is not known whether the call returns. With a
   position that is accepted, the call fails only at the end of an improper list.
 
+### Functions that Erlang calls
+
+- **SQ03-R56** `:lists.map/2`, `:lists.foreach/2`, `:lists.flatmap/2`, `:lists.filter/2`, `:lists.any/2`,
+  `:lists.all/2`, `:lists.foldl/3` and `:lists.foldr/3` fail when they do not get a function that takes the
+  right number of arguments, also for an empty list. `Enum.map/2`, `Enum.each/2`, `Enum.reduce/2` and
+  `Enum.reduce/3` leave a list to them, and so they do the same. Other functions of `Enum` only fail when they
+  call it. `:lists.filter/2`, `:lists.any/2` and `:lists.all/2` also fail when a test gives anything but `true`
+  or `false`, at the first element for which that happens. The ones of `Enum` take any value.
+
 ## How many primitives
 
 In the survey of [R.08](../research/R.08-where-it-helps.md), pure code used 783 different library
@@ -335,7 +344,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T8 | A function over the budget leaves no trace in the problem | `parts_test.exs` | R13 |
 | SQ03-T9 | Two variables, two closures, and an atom and a function with the same text | `state_test.exs` `parts_test.exs` | R14 R15 |
 | SQ03-T10 | The exceptions on the list are derived again from the installed library. A function of a module without its code is an unknown part, and named | `library_test.exs` `parts_test.exs` | R17 |
-| SQ03-T11 | Each primitive against the real one: empty, negative, out of range, duplicate, first, last, wrong kind | `primitives_test.exs` `models_test.exs` | R18 R19 |
+| SQ03-T11 | Each primitive against the real one: empty, negative, out of range, duplicate, first, last, wrong kind. Each argument is hidden, known, or known only by its shape | `primitives_test.exs` `models_test.exs` | R18 R19 |
 | SQ03-T12 | Purity of two functions that call each other, asked in both orders | `purity_test.exs` | R21 |
 | SQ03-T13 | `Enum.map/2` on a value of unknown origin names the assumption | `parts_test.exs` | R22 |
 | SQ03-T14 | Two sites in one function are reported apart, and only the reachable one | `sweep_test.exs` `report_test.exs` | R24 |
@@ -362,6 +371,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T35 | Sort map outputs and distinguish the second and third fields of a triple. | `eval/collections_test.exs` | R53 |
 | SQ03-T36 | A private function of the library is not folded, and a false law about `List.insert_at/3` with its true twin is asked without sampling. Every function of the library is read with known arguments and compared with the VM | `eval/constant_folding_test.exs` `laws_test.exs` `reading_test.exs` | R54 |
 | SQ03-T37 | Both functions against the VM: positions of every kind and size with empty, proper and improper lists | `primitives/lists_test.exs` `laws_test.exs` | R55 |
+| SQ03-T38 | These functions and five that only fail when they call, with functions of the right and the wrong arity, other values, and tests that give no boolean, against the VM. False laws with their true twins | `primitives/lists_test.exs` `laws_test.exs` | R56 |
 
 ## Sources
 

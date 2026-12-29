@@ -1,10 +1,13 @@
 defmodule Sequent.Primitives.ListsTest do
   use ExUnit.Case, async: true
 
+  alias Sequent.Eval.Call
   alias Sequent.Primitives
   alias Sequent.Program
+  alias Sequent.Runner
   alias Sequent.State
   alias Sequent.Test.Concrete
+  alias Sequent.Test.Versions
   alias Sequent.Value
 
   @moduletag :soundness
@@ -61,6 +64,55 @@ defmodule Sequent.Primitives.ListsTest do
     # Whether these are accepted depends on the machine.
     for position <- [134_217_728, 18_446_744_073_709_551_616],
         do: refute(is_boolean(keyfind(position).raised))
+  end
+
+  # `x` is a value that nothing is known about.
+  @functions [
+               "fn v -> v end",
+               "fn _ -> nil end",
+               "fn _ -> true end",
+               "&is_atom/1",
+               "fn v -> [v] end"
+             ] ++
+               [
+                 "fn a, _ -> a end",
+                 "fn _, b -> b end",
+                 "fn a, b -> [a | b] end",
+                 "fn -> 1 end",
+                 "0",
+                 "nil",
+                 "x"
+               ]
+  @walked ["[]", "[x]", "[x, 1]", "[true, x]", "[[x], []]", "[x | 1]"]
+  @calls for(name <- ~w[map foreach flatmap filter any all], do: ":lists.#{name}(F, L)") ++
+           for(name <- ~w[foldl foldr], do: ":lists.#{name}(F, x, L)") ++
+           ["Enum.map(L, F)", "Enum.each(L, F)", "Enum.reduce(L, F)", "Enum.reduce(L, x, F)"] ++
+           for(name <- ~w[filter any? all? find flat_map], do: "Enum.#{name}(L, F)")
+
+  test "SQ03-R56 a function that Erlang calls is checked as the VM does" do
+    codes =
+      for call <- @calls, function <- @functions, list <- @walked do
+        call |> String.replace("F", function) |> String.replace("L", list)
+      end
+
+    clauses = for {code, n} <- Enum.with_index(codes), do: "def call(#{n}, x), do: {x, #{code}}\n"
+    source = "defmodule CallsOfFunctions do\n#{clauses}end"
+    [binary] = Versions.compile(source)
+    {:module, module} = :code.load_binary(CallsOfFunctions, ~c"calls.ex", binary)
+    program = Program.new(new: [binary])
+
+    for {code, n} <- Enum.with_index(codes), x <- [1, true, nil, [], {}] do
+      real =
+        case Runner.run(fn -> module.call(n, x) end) do
+          {:returned, value} -> {:ok, value}
+          {:raised, _, _} -> :raise
+        end
+
+      {number, state} = State.literal(State.new(program, repeatable: true), n)
+      {hidden, state} = Concrete.hidden(state, x)
+      {result, state} = Call.read(state, {:new, module, :call, 2}, [number, hidden])
+      assert {code, x, []} == {code, x, Concrete.wrong(state, result, real)}
+    end
   end
 
   defp keyfind(position) do

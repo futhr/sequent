@@ -226,6 +226,21 @@ defmodule Sequent.Test.Laws do
   def trap_replace_beyond(x, _), do: List.replace_at([x], 1, "a") === ["a"]
   def sure_replace_beyond(x, _), do: List.replace_at([x], 1, "a") === [x]
 
+  # The function is looked at before the list, but not by every function of `Enum`.
+  def trap_map_nothing(x, _), do: same(fn -> Enum.map([], x) end, fn -> [] end)
+  def sure_map_nothing(x, _), do: not is_function(x, 1) or Enum.map([], x) === []
+  def trap_reduce_one(x, _), do: same(fn -> Enum.reduce([1], x) end, fn -> 1 end)
+  def sure_reduce_one(x, _), do: not is_function(x, 2) or Enum.reduce([1], x) === 1
+  def trap_fold_nothing(x, y), do: same(fn -> :lists.foldl(x, y, []) end, fn -> y end)
+  def sure_filter_nothing(x, _), do: Enum.filter([], x) === []
+
+  # Erlang does not take `nil` for `false`.
+  def trap_erlang_test(x, _),
+    do: x not in [nil, false] or same(fn -> :lists.any(fn _ -> x end, [1]) end, fn -> false end)
+
+  def sure_elixir_test(x, _),
+    do: x not in [nil, false] or Enum.any?([1], fn _ -> x end) === false
+
   # -- Tuples --------------------------------------------------------------------------------------
 
   def sure_tuple(x, y), do: elem({x, y}, 1) === y

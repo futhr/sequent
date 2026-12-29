@@ -27,6 +27,39 @@ defmodule Sequent.Test.Concrete do
     {Value.new(symbol), %{state | next: state.next + 1, items: [item | state.items]}}
   end
 
+  @doc """
+  A value of which only the outermost shape is known: a tuple of so many elements, a list of so many, or a map with these keys. The
+  parts are hidden. A model can treat such a value in another way than one that is hidden as a whole.
+  """
+  @spec shaped(State.t(), term()) :: {Value.t(), State.t()}
+  def shaped(state, [_ | _] = list) do
+    {elements, tail} = split(list, [])
+    {elements, state} = Enum.map_reduce(elements, state, &hidden(&2, &1))
+    {tail, state} = if tail == [], do: State.literal(state, []), else: hidden(state, tail)
+    State.list(state, elements, tail)
+  end
+
+  def shaped(state, tuple) when is_tuple(tuple) do
+    {elements, state} = tuple |> Tuple.to_list() |> Enum.map_reduce(state, &hidden(&2, &1))
+    State.tuple(state, elements)
+  end
+
+  def shaped(state, map) when is_map(map) do
+    {pairs, state} =
+      Enum.map_reduce(Map.to_list(map), state, fn {key, value}, state ->
+        {key, state} = State.literal(state, key)
+        {value, state} = hidden(state, value)
+        {{key, value}, state}
+      end)
+
+    State.map(state, pairs)
+  end
+
+  def shaped(state, other), do: State.literal(state, other)
+
+  defp split([head | tail], elements), do: split(tail, [head | elements])
+  defp split(tail, elements), do: {Enum.reverse(elements), tail}
+
   @doc "What the function gives and what it asked the world, or `:open` if something is not known."
   @spec run(State.t(), Value.t()) :: {:known, {:ok, term()} | :raise, [term()]} | {:open, term()}
   def run(state, result) do
@@ -280,7 +313,7 @@ defmodule Sequent.Test.Concrete do
 
   defp real({:float, :abs}, [value], _) when is_float(value), do: abs(value)
 
-  defp real(:has_arity, [function, arity], _) when is_integer(arity),
+  defp real(:has_arity, [function, arity], _) when is_integer(arity) and arity >= 0,
     do: is_function(function, arity)
 
   defp real(:improper, [value], _), do: not proper?(value)

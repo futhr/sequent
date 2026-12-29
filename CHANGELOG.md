@@ -49,6 +49,12 @@ and the kind of claim to check again.
 - In `0.1.0-dev`, `:maps.take/2` was read as always raising for a tuple as key.
   This also affects `Map.pop/3`, `Map.pop!/2` and `Map.pop_lazy/3`. Recheck
   claims about them with `--fresh`.
+- In `0.1.0-dev`, `Enum.map/2`, `Enum.each/2`, `Enum.reduce/2`, `Enum.reduce/3`
+  and the functions of `:lists` that take a function were read as returning when
+  they got something that cannot be called and had nothing to call it on.
+  `:lists.filter/2`, `:lists.any/2` and `:lists.all/2` also accepted a test that
+  gives neither `true` nor `false`. Recheck claims where the function is
+  an argument, or where Erlang gets such a test, with `--fresh`.
 
 ### Fixed
 

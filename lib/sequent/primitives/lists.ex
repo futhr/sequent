@@ -51,9 +51,17 @@ defmodule Sequent.Primitives.Lists do
     case Value.elements(collection) || pairs(state, collection) do
       nil -> open(state, name, collection, rest)
       {elements, state} -> loop(state, name, elements, rest)
-      elements -> loop(state, name, elements, rest)
+      elements -> state |> handed_on(name, rest) |> loop(name, elements, rest)
     end
   end
+
+  # For a list these leave the work to `:lists`, and so they fail like it. The others look at a function only when they call it.
+  defp handed_on(state, name, rest) when name in [:map, :each, :reduce] do
+    takes = if name == :reduce, do: 2, else: 1
+    needs_function(state, {Enum, name, length(rest) + 1}, List.last(rest), takes)
+  end
+
+  defp handed_on(state, _, _), do: state
 
   # A known map is walked as a list of pairs, if the order is known.
   defp pairs(state, collection) do
@@ -93,32 +101,73 @@ defmodule Sequent.Primitives.Lists do
     end
   end
 
-  @same_as_enum %{
-    map: :map,
-    filter: :filter,
-    any: :any?,
-    all: :all?,
-    foreach: :each,
-    flatmap: :flat_map,
-    reverse: :reverse,
-    sum: :sum
-  }
-  defp erlang(state, name, _, arguments) when is_map_key(@same_as_enum, name) do
-    {list, rest} = List.pop_at(arguments, -1)
-
+  # Erlang wants `true` or `false` from a test. `Enum` takes any value.
+  defp erlang(state, name, 2, [function, list]) when name in [:filter, :any, :all] do
     with elements when elements != nil <- Value.elements(list) do
-      loop(state, @same_as_enum[name], elements, rest)
+      state = needs_function(state, {:lists, name, 2}, function, 1)
+
+      if name == :filter do
+        {tests, state} = Enum.map_reduce(elements, state, &test(&2, name, function, &1))
+        keep(state, :filter, Enum.zip(elements, tests))
+      else
+        first_hit(state, name, function, elements)
+      end
     end
+  end
+
+  defp erlang(state, name, 2, [function, list]) when name in [:map, :foreach, :flatmap] do
+    with elements when elements != nil <- Value.elements(list) do
+      same = %{map: :map, foreach: :each, flatmap: :flat_map}
+
+      state
+      |> needs_function({:lists, name, 2}, function, 1)
+      |> loop(same[name], elements, [function])
+    end
+  end
+
+  defp erlang(state, name, 1, [list]) when name in [:reverse, :sum] do
+    with elements when elements != nil <- Value.elements(list),
+         do: loop(state, name, elements, [])
   end
 
   defp erlang(state, name, 3, [function, start, list]) when name in [:foldl, :foldr] do
     with elements when elements != nil <- Value.elements(list) do
       elements = if name == :foldl, do: elements, else: Enum.reverse(elements)
-      loop(state, :reduce, elements, [start, function])
+
+      state
+      |> needs_function({:lists, name, 3}, function, 2)
+      |> loop(:reduce, elements, [start, function])
     end
   end
 
   defp erlang(_, _, _, _), do: nil
+
+  # Erlang looks at the function before the list, so an empty list does not make up for a value that cannot be called. SQ03-R56.
+  defp needs_function(state, called, function, takes) do
+    {fits, state} = Types.function?(state, function, takes)
+    State.raise_if(state, Term.negate(fits), {:no_clause, called})
+  end
+
+  defp test(state, name, function, element) do
+    {value, state} = Call.value(state, function, [element])
+    {value, state} = State.name_value(state, value)
+    wrong = Term.negate(Types.boolean?(value))
+    {value, State.raise_if(state, wrong, {:raises, {:lists, name, 2}})}
+  end
+
+  defp first_hit(state, name, _, []), do: State.literal(state, name == :all)
+
+  defp first_hit(state, name, function, [element | rest]) do
+    {value, state} = test(state, name, function, element)
+    hit = if name == :any, do: Value.truthy(value), else: Term.negate(Value.truthy(value))
+
+    State.branch(
+      state,
+      hit,
+      &State.literal(&1, name == :any),
+      &first_hit(&1, name, function, rest)
+    )
+  end
 
   # -- A list whose elements are known -----------------------------------------------------------
 

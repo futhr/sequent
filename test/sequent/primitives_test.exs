@@ -17,6 +17,7 @@ defmodule Sequent.PrimitivesTest do
     7,
     -7,
     256,
+    18_446_744_073_709_551_616,
     1.0,
     0.0,
     -0.0,
@@ -84,6 +85,9 @@ defmodule Sequent.PrimitivesTest do
     Tuple
   ]
 
+  # How much is known about an argument. Some models look only at what is known.
+  @given [:hidden, :shaped, :known]
+
   # Every function of these modules is tried, so a new model is tested without being named here.
   test "every model says what the real function does, or leaves it open" do
     state = State.new(Program.new(), repeatable: true)
@@ -110,35 +114,55 @@ defmodule Sequent.PrimitivesTest do
   defp compare(state, {_, _, arity} = function) do
     arguments = arguments(arity)
 
-    if arguments |> Enum.take_every(7) |> Enum.any?(&(read(state, function, &1) != nil)),
-      do: Enum.map(arguments, &compare(state, function, &1)),
-      else: []
+    given =
+      for given <- given(arity),
+          arguments
+          |> Enum.take_every(7)
+          |> Enum.any?(&(read(state, function, &1, given) != nil)),
+          do: given
+
+    if given == [], do: [], else: Enum.flat_map(arguments, &compare(state, function, &1, given))
   end
 
-  defp compare(state, {module, name, _} = function, arguments) do
+  defp compare(state, {module, name, _} = function, arguments, given) do
     {real, _} = World.watch(fn -> apply(module, name, arguments) end)
 
-    case read(state, function, arguments) do
-      {:known, ^real, _} ->
-        {:exact, function}
+    for given <- given, read = read(state, function, arguments, given) do
+      {value, state} = read
 
-      {:known, other, _} ->
-        {:wrong,
-         "#{inspect(function)} #{inspect(arguments)}: the VM gives #{inspect(real)}, read as #{inspect(other)}"}
+      case {Concrete.wrong(state, value, real), Concrete.run(state, value)} do
+        {[], {:known, _, _}} ->
+          {:exact, function}
 
-      _ ->
-        {:open, function}
+        {[], _} ->
+          {:open, function}
+
+        {wrong, _} ->
+          {:wrong,
+           "#{inspect(function)} #{inspect(arguments)}, #{inspect(given)}: the VM gives #{inspect(real)}, read as #{inspect(wrong)}"}
+      end
     end
   end
 
-  defp read(state, function, arguments) do
-    {values, state} = Enum.map_reduce(arguments, state, &Concrete.hidden(&2, &1))
+  # What a model gives for arguments of which this much is known, or `nil` without a model.
+  defp read(state, function, arguments, given) do
+    {values, state} =
+      arguments
+      |> Enum.zip(given)
+      |> Enum.map_reduce(state, fn
+        {argument, :hidden}, state -> Concrete.hidden(state, argument)
+        {argument, :shaped}, state -> Concrete.shaped(state, argument)
+        {argument, :known}, state -> State.literal(state, argument)
+      end)
 
     case Primitives.call(state, function, values) do
-      {value, state} -> Concrete.run(state, value)
+      {value, state} -> {value, state}
       _ -> nil
     end
   end
+
+  defp given(1), do: for(a <- @given, do: [a])
+  defp given(arity), do: for(a <- @given, rest <- given(arity - 1), do: [a | rest])
 
   defp arguments(1), do: for(a <- @values, do: [a])
   defp arguments(2), do: for(a <- @values, b <- @values, do: [a, b])
