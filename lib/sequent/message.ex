@@ -228,7 +228,6 @@ defmodule Sequent.Message do
   def site(:wrong_arity), do: "a function is called with the wrong number of arguments"
   def site(:empty_list), do: "the first element or the rest of an empty list is taken"
   def site(:not_a_map), do: "a value is not a map"
-  def site(:not_a_list), do: "a value is not a list"
   def site(:not_a_binary), do: "a value is not a string"
   def site(other), do: inspect(other)
 

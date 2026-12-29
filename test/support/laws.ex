@@ -220,6 +220,10 @@ defmodule Sequent.Test.Laws do
 
   def sure_put(x, y), do: not is_map(x) or Map.get(Map.put(x, :a, y), :a) === y
 
+  # Any value can be a key.
+  def trap_take(x, y),
+    do: not is_map(y) or same(fn -> :maps.take({x}, y) end, fn -> raise "no key" end)
+
   def sure_put_twice(x, y),
     do: not is_map(x) or Map.put(Map.put(x, :a, 1), :a, y) === Map.put(x, :a, y)
 

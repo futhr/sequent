@@ -60,9 +60,6 @@ defmodule Sequent.Primitives.Maps do
     State.delete(state, map, key)
   end
 
-  def call(state, {:maps, :take, 2}, [%Value{known: {:tuple, _}}, _]),
-    do: {State.nothing(), State.raise_if(state, true, :not_a_list)}
-
   def call(state, {:maps, :merge, 2}, [left, right]) do
     state =
       state
