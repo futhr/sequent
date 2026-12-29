@@ -351,7 +351,7 @@ given, and when they fail. Both are compared with the real functions on awkward 
 | SQ03-T15 | `1` and `1.0`, `0.0` and `-0.0`, alone and inside lists and maps | `laws_test.exs` | R25 R26 |
 | SQ03-T16 | Every function of the standard library that touches nothing, about 580 of them: the real result is put in place of the unknown one, and nothing that was read contradicts it. A result that is wrong on purpose would be noticed in more than half of the calls | `reading_test.exs` `bench/reading.exs` | R28 |
 | SQ03-T17 | The tests that compare fail with the call and with both results. The generator prints the code and the seed | `generated_test.exs` `reading_test.exs` | R29 |
-| SQ03-T18 | The generator: the same seeds on each change, new ones each night. No false claim is proved, no claim is read differently from the VM, and a third of all claims is proved | `generated_test.exs` `bench/generated.exs` | R28 R30 |
+| SQ03-T18 | The generator: the same seeds on each change, new ones in the long checks. No false claim is proved, no claim is read differently from the VM, and a third of all claims is proved | `generated_test.exs` `bench/generated.exs` | R28 R30 |
 | SQ03-T19 | The 234 attack laws of R.07, without random runs and with them | `attack_test.exs` | R1 R7 R8 R10 R15 R19 R26 |
 | SQ03-T20 | One small function for each detail, run with 60 values, together with what it asked of the outside world | `eval_test.exs` | R31 R32 R33 R34 R35 |
 | SQ03-T21 | Sums with a zero and divisions by one: next to the operator, by a condition, and in a function that is called from elsewhere | `laws_test.exs` `generated_test.exs` | R36 |

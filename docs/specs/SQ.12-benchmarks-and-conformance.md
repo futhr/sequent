@@ -34,9 +34,9 @@ repeat them.
 | Claims | 32 true claims about functions that look like real code: splitting an amount, permissions, sign-off, ranges, options. Each has a false twin | No twin proved, every twin refuted. All 32 true ones proved ([R.16](../research/R.16-claims-about-ordinary-code.md)) |
 | Planted bugs | Those functions with one small change | Refuted, or reported as not covered |
 | Constructs | One true and one false law for each row of [SQ.03](SQ.03-program-meaning.md) | Perfect |
-| Generator | Random claims about expressions, about loops, and about functions with a `@requires`: `bench/generated.exs`, new seeds each night ([R.19](../research/R.19-random-claims.md)) | 0 false ones proved, 0 read differently from the VM |
-| Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds each night ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
-| Reading | About 580 functions of the standard library that touch nothing, with random arguments. Then a sweep of Elixir, whose proofs are all run again: `bench/reading.exs`, new seeds each night | Nothing that was read or proved is contradicted by a run |
+| Generator | Random claims about expressions, about loops, and about functions with a `@requires`: `bench/generated.exs`, new seeds in each run of the long checks ([R.19](../research/R.19-random-claims.md)) | 0 false ones proved, 0 read differently from the VM |
+| Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds in each run of the long checks ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
+| Reading | About 580 functions of the standard library that touch nothing, with random arguments. Then a sweep of Elixir, whose proofs are all run again: `bench/reading.exs`, new seeds in each run of the long checks | Nothing that was read or proved is contradicted by a run |
 | History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 51 of 243 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured twice, and nothing was changed because of it: 367 of 845 are `same` and 259 more under a condition, but only 2 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
@@ -79,7 +79,7 @@ share of all functions together is given too, but nothing is decided by it. One 
 
 The floor was 56 of 247 until 2026-12-29. Four of these functions, all in `mint`, had not been edited. Their clauses are made from a map, and
 their order changed from one compilation to the next (SQ13-R31). They were `same`, of course. The number of such functions was
-not the same each night either: `mint` had 60, 62 or 64 edited functions, and really has 56. Compiled in a fixed order,
+not the same each time either: `mint` had 60, 62 or 64 edited functions, and really has 56. Compiled in a fixed order,
 the version of Sequent that set the floor reaches 52 of 243.
 
 One of these 52 was lost for a good reason, so the floor is 51. Since `83a6250`, an append to a list that may be improper is left open, because a
@@ -95,7 +95,7 @@ that change and `open` right after it, and no other answer about `jason` differs
 - **SQ12-R3** Whatever does not load counts as not proved, and is counted.
 - **SQ12-R4** Third-party code and TIP files are fetched at a fixed commit, whose name is a digest of all it
   contains. A tag that was moved to another commit ends the fetch. Nothing is copied into this repository.
-- **SQ12-R5** The nightly job runs the TIP sets twice, in two processes. Different verdicts fail it.
+- **SQ12-R5** The long checks run the TIP sets twice, in two processes. Different verdicts fail it.
 - **SQ12-R6** A copy of the edits, the claims and the laws about loops, with other names and in another order, gives the same
   verdicts.
 - **SQ12-R7** The history set reports its times as median, ninth decile and slowest. They are compared with the last release on
@@ -166,8 +166,8 @@ answers and budgets before running either tool. Do not tune on this set.
 | SQ12-T2 | The score is divided by the number of files, so a problem that cannot be written down or compiled lowers it. One of the 86 in `isaplanner` is such a problem | `bench/tip.exs` | R3 |
 | SQ12-T3 | Both scripts compare the commit before they use anything | `bench/tip.exs` `bench/history.exs` | R4 |
 | SQ12-T4 | A score begins with the set, its commit, all versions, the limits and the machine. The history set ends with times and with the number of functions that returned | `test/bench/score_test.exs` | R2 R7 R9 |
-| SQ12-T5 | The nightly job compares two runs of TIP. A copy of the claims has other names. The edits run without random inputs, both before and after renaming. Neither run may prove a harmful edit unchanged | `renamed_test.exs` `nightly.yml` | R5 R6 |
-| SQ12-T6 | The nightly job for TIP, on both systems | `nightly.yml` | R8 |
+| SQ12-T5 | The long checks compare two runs of TIP. A copy of the claims has other names. The edits run without random inputs, both before and after renaming. Neither run may prove a harmful edit unchanged | `renamed_test.exs` `long-checks.yml` | R5 R6 |
+| SQ12-T6 | The long checks for TIP, on both systems | `long-checks.yml` | R8 |
 | SQ12-T7 | The digest of what was selected is compared. No test can show that nobody looked at a held-out problem, so this stays a rule for people | `bench/history.exs` | R1 R11 |
 | SQ12-T8 | Check the measured answers and the published table, including the limits and the ExDoc entry | `test/bench/performance_test.exs` | R12 |
 | SQ12-T9 | The claim set has at least 32 true laws and as many false twins. Removing any expected answer fails the test | `claims_test.exs` | R3 R10 |

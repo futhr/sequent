@@ -117,6 +117,9 @@ $ mix release --dry-run
 $ mix release.review
 ```
 
+Before a release, start the `Long checks` workflow by hand. It tries new random claims and runs the benchmarks, and can take
+three hours. Nothing runs on a schedule.
+
 `mix release.check` runs CI, the dependency audits as errors, and the slow tests. Inspect the archive with
 `mix hex.build --unpack --output tmp/package` and open `doc/index.html` to review the guides and
 Livebooks. The preview also runs as `mix release.dry_run`.
