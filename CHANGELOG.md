@@ -11,6 +11,8 @@ and the kind of claim to check again.
 
 ## Unreleased
 
+## [v0.1.0-dev.1](https://github.com/futhr/sequent/tree/v0.1.0-dev.1) (2026-12-29)
+
 ### Added
 
 - Try a stronger induction hypothesis for laws about lists of literal

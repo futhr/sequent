@@ -83,7 +83,7 @@ Use Elixir 1.18 or later and Erlang/OTP 27 or later on Linux or macOS.
 To install this version from [Hex](https://hex.pm/packages/sequent), add Sequent to `deps/0` in `mix.exs`.
 
 ```elixir
-{:sequent, "~> 0.1.0", runtime: false}
+{:sequent, "0.1.0-dev.1", runtime: false}
 ```
 
 ### Install from source

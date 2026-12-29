@@ -25,7 +25,7 @@ You need Elixir 1.18 or later on OTP 27 or later, on macOS or Linux.
 For a published release, add this entry to `deps/0` in your project's `mix.exs`.
 
 ```elixir
-{:sequent, "~> 0.1.0", runtime: false}
+{:sequent, "0.1.0-dev.1", runtime: false}
 ```
 
 To test a checkout, put it next to your project and use the local path instead.

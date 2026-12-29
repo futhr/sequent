@@ -2,7 +2,7 @@
 
 ```elixir
 # In a checkout, run mix setup first. A published copy installs the tools below.
-version = "0.1.0-dev"
+version = "0.1.0-dev.1"
 checkout = System.get_env("SEQUENT_PATH")
 root = checkout || Path.expand("..", __DIR__)
 

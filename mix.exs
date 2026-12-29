@@ -1,7 +1,7 @@
 defmodule Sequent.MixProject do
   use Mix.Project
 
-  @version "0.1.0-dev"
+  @version "0.1.0-dev.1"
   @source_url "https://github.com/futhr/sequent"
   @source_ref if String.ends_with?(@version, "-dev"), do: "main", else: "v" <> @version
   @docs_url "https://hexdocs.pm/sequent"
