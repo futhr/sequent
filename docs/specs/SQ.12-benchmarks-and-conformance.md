@@ -6,7 +6,7 @@ sequent:
   status: implemented
   priority: high
   created: "2026-12-25"
-  updated: "2026-12-27"
+  updated: "2026-12-29"
   tags: ["benchmark", "conformance", "regression"]
   depends_on: ["SQ.05", "SQ.06", "R.01", "R.22"]
 ---
@@ -37,7 +37,7 @@ repeat them.
 | Generator | Random claims about expressions, about loops, and about functions with a `@requires`: `bench/generated.exs`, new seeds each night ([R.19](../research/R.19-random-claims.md)) | 0 false ones proved, 0 read differently from the VM |
 | Random edits | Random pipelines before and after an edit of one step, half of them with a mistake: `bench/generated.exs --rewrites`, new seeds each night ([R.20](../research/R.20-loops-written-in-another-way.md)) | No `same`, and no remark about short lists, that a run contradicts |
 | Reading | About 580 functions of the standard library that touch nothing, with random arguments. Then a sweep of Elixir, whose proofs are all run again: `bench/reading.exs`, new seeds each night | Nothing that was read or proved is contradicted by a run |
-| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 56 of 247 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
+| History | Refactoring commits of `plug`, `decimal`, `jason`, `mint` and `nimble_options` | `same` is never contradicted by a run. Floor: 52 of 243 are `same` ([R.14](../research/R.14-comparing-versions-on-public-history.md)) |
 | History, held out | The same rule for `ecto`, `gettext`, `nimble_parsec`, `makeup` and `earmark_parser` | Measured twice, and nothing was changed because of it: 367 of 845 are `same` and 259 more under a condition, but only 2 of 115 in commits of ordinary size ([R.17](../research/R.17-comparing-versions-held-out.md)) |
 | History, third set | The same rule for `req`, `tesla`, `oban`, `floki` and `credo` | Not looked at until there is a reason to expect a better result |
 | Rules | Sets of 5 to 200 rules with known answers | Perfect. From M6 |
@@ -76,6 +76,11 @@ A commit is never removed because of its result.
 
 A result is given commit by commit: the share of `same` in commits with up to twelve edited functions, and in the median commit. The
 share of all functions together is given too, but nothing is decided by it. One large commit would count as much as sixty small ones.
+
+The floor was 56 of 247 until 2026-12-29. Four of these functions, all in `mint`, had not been edited. Their clauses are made from a map, and
+their order changed from one compilation to the next (SQ13-R31). They were `same`, of course. The number of such functions was
+not the same each night either: `mint` had 60, 62 or 64 edited functions, and really has 56. Compiled in a fixed order,
+the version of Sequent that set the floor reaches 52 of 243, so that is the floor now.
 
 ## Requirements
 

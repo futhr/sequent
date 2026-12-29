@@ -33,7 +33,7 @@ defmodule Sequent.Bench.ScoreTest do
     text = File.read!("docs/specs/SQ.12-benchmarks-and-conformance.md")
     %{"isaplanner" => isaplanner, "prod" => prod, "history" => history} = Score.floors()
     assert text =~ "Floors: #{isaplanner} of 86 and #{prod} of 74"
-    assert text =~ "Floor: #{history} of 247 are `same`"
+    assert text =~ "Floor: #{history} of 243 are `same`"
   end
 
   test "a score says what it was measured with" do
