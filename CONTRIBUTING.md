@@ -29,6 +29,9 @@ Run the relevant test file as you work. Before you submit a change, `mix check`
 compiles with warnings as errors, checks formatting, runs Credo, Dialyzer and
 Doctor, audits dependencies, builds the docs and runs the tests with coverage.
 
+A security advisory about a dependency, or a retired one, is printed as a warning
+and does not fail `mix check`. `mix release.check` does fail on it.
+
 | Command | What it checks |
 |---------|----------------|
 | `mix precommit` | Runs the same checks as `mix check`. |
@@ -114,7 +117,7 @@ $ mix release --dry-run
 $ mix release.review
 ```
 
-`mix release.check` runs CI and the slow tests. Inspect the archive with
+`mix release.check` runs CI, the dependency audits as errors, and the slow tests. Inspect the archive with
 `mix hex.build --unpack --output tmp/package` and open `doc/index.html` to review the guides and
 Livebooks. The preview also runs as `mix release.dry_run`.
 

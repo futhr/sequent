@@ -184,7 +184,13 @@ defmodule Sequent.MixProject do
       ci: ["cmd mix check --no-retry", "hex.build"],
       precommit: ["check"],
       release: ["run --no-start bin/release.exs"],
-      "release.check": ["ci", "cmd mix test --only slow"],
+      # In `mix check` a finding of the audits is only a warning. A release does not go out with one.
+      "release.check": [
+        "ci",
+        "cmd mix deps.audit",
+        "cmd mix hex.audit",
+        "cmd mix test --only slow"
+      ],
       "release.dry_run": ["release --dry-run"],
       "release.review": &review_release/1,
       "release.verify": &verify_release/1,
